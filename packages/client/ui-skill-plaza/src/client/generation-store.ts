@@ -7,7 +7,7 @@
  * sufficient key.
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Stage a running generation reports, in the order it reaches them. */
 export type GenerationStage = 'harvest' | 'distill' | 'check' | 'save'

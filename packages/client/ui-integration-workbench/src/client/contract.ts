@@ -2,7 +2,7 @@
  * Fusion workbench contract: injected callbacks, observable availability, and
  * derived component props.
  */
-import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { FusionKey } from './locales.ts'
 import type {
@@ -18,7 +18,7 @@ import type {
 } from './api.ts'
 import type { FusionAvailability } from './controller.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** System-fusion workbench copy. */
     fusion: FusionKey

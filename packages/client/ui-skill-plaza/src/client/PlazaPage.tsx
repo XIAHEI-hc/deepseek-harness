@@ -6,7 +6,7 @@
  * carrying a detail page across.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   PlazaDraftContent, PlazaDraftView, PlazaIssue, PlazaMediaAsset, PlazaSkillEntry,
 } from '@deepseek-ai/dsh-skill-plaza/types'

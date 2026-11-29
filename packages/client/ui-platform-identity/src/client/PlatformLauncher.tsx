@@ -13,7 +13,7 @@ import clsx from 'clsx'
 import {
   Button, Menu, Modal, Toast, Tooltip,
   IconSettingsOutlineMedium, IconUserOutlineMedium,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PlatformLauncherComponentProps } from './contract.ts'
 import { initialOf } from './initials.ts'
 import css from './PlatformLauncher.module.css'
