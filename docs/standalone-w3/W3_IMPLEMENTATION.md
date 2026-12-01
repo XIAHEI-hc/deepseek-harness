@@ -94,10 +94,11 @@ S0 回归（2026-12-01）：
 - S6-04：中断的添加目录（无 meta）不出现在资料列表；随后同名添加成为完整版本，旧目录保持隐藏。
 - S5-05：Session 的显示归属与执行 cwd 分离（`sessionProjectIds` 移动不修改会话日志），project-context 按真实目录解析；平台 UI 不提供跨项目移动操作。
 - S6-01：浏览器第一条会话显示聊天附件「说明.txt」，同项目第二条会话不显示该附件；项目资料「项目资料.txt」独立存在并可列出。证据见 [s6-attachments.json](evidence/w3-browser/s6-attachments.json) 与 [s6-second-session.png](evidence/w3-browser/s6-second-session.png)。
+- S5-03 **FAIL**：项目 A 发起慢速流式回答后切到项目 B 并选中其会话，页面仍显示项目 A 的回答文本；B 的会话存储不含答案（`bShowsAnswer=true`，B 行 class 含 `selected`）。这是客户端视图泄漏，需要修复会话切换时的活动流展示后再测。证据见 [s5-streaming.json](evidence/w3-browser/s5-streaming.json) 与 [s5-streaming-b.png](evidence/w3-browser/s5-streaming-b.png)。
 
 ## 8 尚未完成（下一轮输入）
 
-1. S5-03：用可延迟的测试模型在流式回复中途切项目，核对事件与结果仍属于原 Session。
+1. S5-03（FAIL）：修复切到另一 Session 时仍显示上一会话活动流的问题——选中 B 会话后应只渲染 B 的对话状态，活动流继续写回原 Session；修复后用同一脚本重测。
 2. S7-03：后台任务、Job 与实时事件的跨身份隔离，在真实容器/任务探针上运行。
 3. S7-04：个人版 profile 的目录选择、建会话、问答与恢复的浏览器回归。
 4. 目标环境项（对应验收 BLOCKED）：真实 W3 租户与回调（S1-05）；正式模型与凭据边界（S3-01 至 S3-03、S6-02、S6-03）；旧绝对路径/缺失路径映射（S8-02）；目标机容量与长稳（S8-05）。
