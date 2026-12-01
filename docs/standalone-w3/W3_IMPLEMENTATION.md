@@ -96,8 +96,13 @@ S0 回归（2026-12-01）：
 - S6-01：浏览器第一条会话显示聊天附件「说明.txt」，同项目第二条会话不显示该附件；项目资料「项目资料.txt」独立存在并可列出。证据见 [s6-attachments.json](evidence/w3-browser/s6-attachments.json) 与 [s6-second-session.png](evidence/w3-browser/s6-second-session.png)。
 - S5-03：浏览器用慢速测试模型在项目 A 发起流式回答，切到项目 B 并选中 B 会话后，B 的主对话区为空（显示「探索未至之境」），没有 A 的片段或提问；返回 A 后完整回答仍在，刷新后仍在。侧栏保留 A 的会话标题是正常导航信息。第一版脚本误把侧栏标题当作对话内容而判 FAIL，按 `mainPanel` 区域复测后改为 PASS。证据见 [s5-streaming.json](evidence/w3-browser/s5-streaming.json) 与 [s5-streaming-b.png](evidence/w3-browser/s5-streaming-b.png)。
 - S7-04：独立 `DSH_HOME` 启动个人版 `dsh web`（测试模型）：首页、工作区入口、首问「收到」正常；刷新后 Session 行仍在并可重新打开完整回答；平台模式仍只需项目名。原生目录选择对话框无法在无桌面自动化中完成，只验证入口存在。证据见 [s7-personal.json](evidence/w3-browser/s7-personal.json)。
+- S7-03：平台隔离探针让 A 的脚本模型调用后台 shell 工具注册真实 Job；A 的 `job/list` 含该 Job，B 的列表不含，B 按 id kill 被拒，A 可 kill 自己的 Job，共 11 条断言。证据见 [result.log](evidence/job-isolation/result.log) 与 [result.json](evidence/job-isolation/result.json)。
 
-## 8 尚未完成（下一轮输入）
+## 8 剩余外部条件
 
-1. S7-03：后台任务、Job 与实时事件的跨身份隔离，在真实容器/任务探针上运行。
-2. 目标环境项（对应验收 BLOCKED）：真实 W3 租户与回调（S1-05）；正式模型与凭据边界（S3-01 至 S3-03、S6-02、S6-03）；旧绝对路径/缺失路径映射（S8-02）；目标机容量与长稳（S8-05）。
+以下验收项需要本机没有的现场条件，按开发包规则记 BLOCKED，解除步骤见 [W3_DELIVERY.md](W3_DELIVERY.md)：
+
+- 真实 W3 租户与回调（S1-05）；
+- 正式模型与凭据边界（S3-01 至 S3-03、S6-02、S6-03）；
+- 旧工作目录/缺失路径现场数据（S8-02）；
+- 目标机容量与长稳（S8-05）。

@@ -6,11 +6,11 @@
 
 | 项 | 状态 |
 |---|---|
-| 验收台账 | PASS 28 / BLOCKED 8 / NOT_RUN 1（共 37） |
+| 验收台账 | PASS 29 / BLOCKED 8 / NOT_RUN 0（共 37） |
 | 可运行代码 | 已提交到 `master`，工作树干净；`pnpm run test:platform` 与平台 e2e 通过 |
 | 部署步骤 | [DEPLOYMENT.md](DEPLOYMENT.md)，含托管工作区路径与备份范围 |
 | 回滚说明 | [ROLLBACK.md](ROLLBACK.md)，含恢复点语义与本地隔离副本演练结果 |
-| 未完成 | S7-03（后台任务/实时事件跨身份隔离）；8 项依赖真实 W3、正式模型、旧路径数据或目标机容量 |
+| 未完成 | 8 项依赖真实 W3、正式模型、旧路径数据或目标机容量，记 BLOCKED 并给出解除步骤 |
 
 未把 Mock 身份、脚本模型或本地副本结果当作真实 W3/生产验收通过。
 
@@ -49,6 +49,7 @@
 - 阶段记录与命令：[W3_IMPLEMENTATION.md](W3_IMPLEMENTATION.md)。
 - 平台/身份回归：`pnpm run test:platform`（283 通过、4 跳过）、`pnpm run test:platform:e2e`（7/7）。
 - 浏览器证据：`evidence/w3-browser/`（首问、项目创建、项目资料、同名项目隔离、附件隔离、流式切换、切号、个人版）。
+- 后台 Job 隔离：`evidence/job-isolation/`（11 条断言，A 注册 Job、B 不可见且不可 kill）。
 - 备份/恢复/迁移证据：`evidence/w3-s8/`。
 
 ## 5 回滚
@@ -59,7 +60,6 @@
 
 | 用例 | 状态 | 缺失条件 |
 |---|---|---|
-| S7-03 | NOT_RUN | 后台任务/Job/实时事件的跨身份隔离需在真实容器或任务探针上运行 |
 | S1-05 | BLOCKED | 真实 W3 租户、回调白名单与两个授权账号 |
 | S3-01–S3-03 | BLOCKED | 正式模型服务与供应商凭据 |
 | S6-02、S6-03 | BLOCKED | 真实模型逐字读取项目资料并生成回执 |

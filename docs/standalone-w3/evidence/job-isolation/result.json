@@ -1,15 +1,15 @@
 {
-  "sessionA": "session-d761a8c7-1c92-4172-a5ab-6619655a01a2",
-  "sessionB": "session-630a6ff1-e56b-4502-a065-2b3170154413",
-  "jobId": "pwsh-37d7748af1fd4025",
+  "sessionA": "session-15632d4d-3666-46c2-9c2f-049c854a0c72",
+  "sessionB": "session-b1e18632-c27e-4e3d-ae20-c592f79cef1a",
+  "jobId": "pwsh-34446d2df2cb4358",
   "ownJobs": [
     {
-      "id": "pwsh-37d7748af1fd4025",
+      "id": "pwsh-34446d2df2cb4358",
       "kind": "pwsh",
       "label": "Start-Sleep -Seconds 120",
-      "owner": "session-d761a8c7-1c92-4172-a5ab-6619655a01a2",
+      "owner": "session-15632d4d-3666-46c2-9c2f-049c854a0c72",
       "status": "running",
-      "startedAt": 1795444751026,
+      "startedAt": 1796149463624,
       "output": {
         "total": 0,
         "earliest": 0
@@ -21,10 +21,10 @@
     "ok": false,
     "error": {
       "code": "job/not-found",
-      "message": "JobError: unknown job pwsh-37d7748af1fd4025",
+      "message": "JobError: unknown job pwsh-34446d2df2cb4358",
       "details": {
-        "sessionId": "session-d761a8c7-1c92-4172-a5ab-6619655a01a2",
-        "jobId": "pwsh-37d7748af1fd4025"
+        "sessionId": "session-15632d4d-3666-46c2-9c2f-049c854a0c72",
+        "jobId": "pwsh-34446d2df2cb4358"
       }
     }
   }
