@@ -155,6 +155,13 @@ export const inject = ['contextMenus',
 export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConfig>): void {
   const sessions = ctx.get('sessions') as ISessions
   const workspaces = ctx.get('workspaces') as IWorkspaces
+  // Managed platform capability: resolved once per connection so the browsing
+  // region can offer name-only project creation instead of a directory picker.
+  const managedProjects = createSnapshotStore(false)
+  void Promise.resolve()
+    .then(() => workspaces.capabilities())
+    .then((capabilities) => { managedProjects.set(capabilities.managedProjects) })
+    .catch((reason: unknown) => { console.warn('workspace capabilities unavailable:', reason) })
   // One viewing-store instance, created here as ui-layout does for its layout
   // store: the browser declares the handle, and the UiWorkspace service writes
   // view order through the same instance the renderer hands the browser.
@@ -364,12 +371,13 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
     unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
     createWorkspace: input => workspaces.create(input),
+    createManagedProject: input => workspaces.createManaged(input),
     requestSearch: shortcutControls.search,
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { workspaceActionRequest, contextMenuTarget: ctx.contextMenus.active, directoryFlow: browserFlowSource, hostInfo,
-      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+      managedProjects, workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),

@@ -179,6 +179,9 @@ class FakeSessions implements ISessions {
 
 class FakeWorkspaces implements IWorkspaces {
   readonly initializeDefault = vi.fn<IWorkspaces['initializeDefault']>(async () => undefined)
+  readonly capabilities = vi.fn<IWorkspaces['capabilities']>(async () => ({ managedProjects: false }))
+  readonly ensurePersonal = vi.fn<IWorkspaces['ensurePersonal']>()
+  readonly createManaged = vi.fn<IWorkspaces['createManaged']>()
   readonly list: MutableSource<WorkspaceSnapshot>
   readonly archiveCalls: SessionId[] = []
   readonly unarchiveCalls: SessionId[] = []
@@ -343,6 +346,46 @@ describe('UiWorkspaceService', () => {
     expect(b.workspaces.initializeDefault).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
     expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('default') })
     expect(b.notify).not.toHaveBeenCalled()
+  })
+
+  it('restores the managed personal Workspace even when projects already exist', async () => {
+    const personal = workspace('personal')
+    const b = bench({
+      workspaces: workspaceState([workspace('project', [])]),
+      sessions: sessionState(),
+      configureWorkspaces: (workspaces) => {
+        workspaces.capabilities.mockResolvedValue({ managedProjects: true })
+        workspaces.ensurePersonal.mockImplementation(async () => {
+          workspaces.list.set(workspaceState([workspace('project', []), personal]))
+          return personal
+        })
+      },
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('personal') })
+    })
+    expect(b.workspaces.ensurePersonal).toHaveBeenCalledOnce()
+  })
+
+  it('starts a New Session in the managed personal Workspace after visiting a project', async () => {
+    const personal = workspace('personal')
+    const b = bench({
+      workspaces: workspaceState([workspace('project', [])]),
+      sessions: sessionState(),
+      configureWorkspaces: (workspaces) => {
+        workspaces.capabilities.mockResolvedValue({ managedProjects: true })
+        workspaces.ensurePersonal.mockImplementation(async () => {
+          workspaces.list.set(workspaceState([workspace('project', []), personal]))
+          return personal
+        })
+      },
+    })
+    await vi.waitFor(() => { expect(b.workspaces.ensurePersonal).toHaveBeenCalled() })
+    b.sessions.create.mockClear()
+    b.uiWorkspace.startSession()
+    await vi.waitFor(() => {
+      expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('personal') })
+    })
   })
 
   it('leaves an ineligible empty installation without a Session or failure notice', async () => {
@@ -616,6 +659,9 @@ describe('UiWorkspaceService', () => {
     })
     const staleReconcile = b.sessions.list.listenersSnapshot()[0]!
     b.sessions.list.set(sessionState())
+    // Startup waits for the managed-capability probe before connecting, so let
+    // that tick finish and the creation start before the disposal races it.
+    await new Promise(resolve => setTimeout(resolve, 0))
     await b.ctx.fiber.dispose()
     staleReconcile()
     created.reject(new Error('late failure'))

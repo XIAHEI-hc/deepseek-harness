@@ -154,7 +154,9 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
+    createManagedProject: vi.fn(async () => workspace('managed', [])),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
+    useManagedProjects: bindSnapshotSelector({ getSnapshot: () => false, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
     renderSlot: renderDirectoryFlowOnly,
     renderFactorySlot: renderMenuButton,
@@ -175,6 +177,20 @@ function rerender(b: ReturnType<typeof mount>, overrides: Partial<WorkspaceBrows
 }
 
 describe('WorkspaceBrowser', () => {
+  it('creates a named project in managed mode without opening a directory flow', async () => {
+    const b = mount({
+      useManagedProjects: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '项目一' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(b.props.createManagedProject).toHaveBeenCalledOnce())
+    const request = vi.mocked(b.props.createManagedProject).mock.calls[0]![0]
+    expect(request.title).toBe('项目一')
+    expect(request.requestId).toMatch(/^[0-9a-f-]{36}$/u)
+    await waitFor(() => expect(b.props.startSession).toHaveBeenCalledWith('managed', { clearPreviousDraft: false }))
+  })
+
   it.each(['workspace', 'flat', 'ungrouped'] as const)('passes the standard menu factory through the %s list', (mode) => {
     const preferences = createWorkspaceViewStore().create()
     preferences.actions.setGroupBy(mode === 'flat' ? 'flat' : 'workspace')

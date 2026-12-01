@@ -16,6 +16,7 @@
  */
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { NewProjectDialog } from './NewProjectDialog.tsx'
 import { WorkspaceDialogs } from './WorkspaceDialogs.tsx'
 import {
   AnimatedRows, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
@@ -924,9 +925,11 @@ export function WorkspaceBrowser({
   insertWorkspaceBefore,
   unarchiveSession,
   createWorkspace,
+  createManagedProject,
   searchSessions,
   searchResultLimit,
   useDirectoryFlow,
+  useManagedProjects,
   useHostInfo,
   useShortcuts,
   useWorkspaceShortcuts,
@@ -962,6 +965,10 @@ export function WorkspaceBrowser({
   // Live occupancy of this surface's directory-flow hole (the same source the
   // flow reads): a composition without a picking affordance can add nothing.
   const directoryFlowAvailable = useDirectoryFlow(occupied => occupied)
+  // A managed runtime creates projects from names alone; the directory flow is
+  // neither needed nor offered there.
+  const managedProjects = useManagedProjects(value => value)
+  const [newProjectOpen, setNewProjectOpen] = useState(false)
   const groupBy = useStore(s => s.groupBy)
   const orderBy = useStore(s => s.orderBy)
   // Persisted view blobs written before the archived filter existed rehydrate
@@ -1308,16 +1315,17 @@ export function WorkspaceBrowser({
           {/* Adding is the button's one action, so a composition with no
               picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
-            <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500} portal>
+          {(managedProjects || directoryFlowAvailable) && (
+            <Tooltip label={managedProjects ? t('project.new') : t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500} portal>
               <button
                 ref={wsPlusRef}
                 type="button"
                 className={css.iconButton}
-                aria-label={t('workspace.add')}
+                aria-label={managedProjects ? t('project.new') : t('workspace.add')}
                 aria-keyshortcuts={addShortcut?.aria}
                 onClick={() => {
-                  requestAddWorkspace()
+                  if (managedProjects) setNewProjectOpen(true)
+                  else requestAddWorkspace()
                 }}
               >
                 <IconProjectAddOutlineRegular size={wide ? 16 : 18} />
@@ -1443,6 +1451,18 @@ export function WorkspaceBrowser({
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}
         request={workspaceActionRequest} workspaces={workspaces} renameWorkspace={renameWorkspace} deleteWorkspace={deleteWorkspace}
         settleWorkspaceAction={settleWorkspaceAction} t={t} />}
+      {managedProjects && (
+        <NewProjectDialog
+          open={newProjectOpen}
+          t={t}
+          createProject={createManagedProject}
+          onCreated={(workspaceId) => {
+            setNewProjectOpen(false)
+            startSession(workspaceId, { clearPreviousDraft: false })
+          }}
+          onClose={() => { setNewProjectOpen(false) }}
+        />
+      )}
     </div>
   )
 }

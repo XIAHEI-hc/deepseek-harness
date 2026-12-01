@@ -178,6 +178,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
   private restorationNavigation: AbortSignal | undefined
+  /** Resolved managed-platform capability; absent until the first navigation asks. */
+  private managedMode: Promise<boolean> | undefined
+  /** Synchronous view of the capability probe, used by the click-driven New Session path. */
+  private managedKnown = false
+  /** One shared personal-Workspace resolution, reset after a failure so a retry can succeed. */
+  private personalWorkspace: Promise<WorkspaceView> | undefined
 
   /**
    * @param ctx - Client root Context.
@@ -200,6 +206,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   ) {
     super(ctx, 'uiWorkspace')
     this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
+    // Resolve the capability before the first user gesture: a New Session click
+    // reads the synchronous flag, and the probe normally settles during boot.
+    void this.managed()
     ctx.effect(() => {
       const stop = this.watchNavigation()
       const stopRecentViews = this.recentViews.start()
@@ -344,6 +353,28 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    // A New Session without an explicit project means the personal conversation
+    // on a managed platform, regardless of the project the user just viewed.
+    // Before the capability probe settles, the personal-product fallback runs.
+    if (workspaceId === undefined && this.managedKnown) {
+      void this.startPersonalSession(options)
+      return
+    }
+    this.startSessionIn(workspaceId, options)
+  }
+
+  /** Resolve the managed personal target before a caller started with no Workspace id. */
+  private async startPersonalSession(options?: StartSessionOptions): Promise<void> {
+    try {
+      const personal = await this.ensurePersonalWorkspace()
+      this.startSessionIn(personal.workspaceId, options)
+    } catch (reason: unknown) {
+      this.notify({ kind: 'createFailed', message: creationFailureMessage(reason) })
+      console.warn('personal session start failed:', reason)
+    }
+  }
+
+  private startSessionIn(workspaceId: WorkspaceId | undefined, options?: StartSessionOptions): void {
     const { agentPreset, ...draft } = options ?? {}
     const draftOptions = options === undefined ? undefined : draft
     const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
@@ -497,9 +528,52 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       if (navigation.aborted) return
       target = prepared?.workspaceId
     }
+    if (sessionId === undefined) {
+      // A managed runtime always restores into the personal conversation, even
+      // when projects or history would otherwise win the recent-Workspace rule.
+      const personal = await this.managedPersonal(navigation)
+      if (navigation.aborted) return
+      if (personal !== undefined) target = personal.workspaceId
+    }
     if (sessionId === undefined && target !== undefined) sessionId = await this.connectWorkspace(target)
     if (sessionId !== undefined && !navigation.aborted) {
       this.replaceMain(sessionId, navigation, 'preserve')
+    }
+  }
+
+  /**
+   * Whether the Host allocates project directories itself. A Host without the
+   * capability verb, or a failed probe, keeps the personal-product behavior.
+   */
+  private managed(): Promise<boolean> {
+    this.managedMode ??= Promise.resolve()
+      .then(() => this.workspaces.capabilities())
+      .then((capabilities) => {
+        this.managedKnown = capabilities.managedProjects
+        return this.managedKnown
+      })
+      .catch(() => false)
+    return this.managedMode
+  }
+
+  /** One personal Workspace per connection, shared by every caller that starts without a project. */
+  private ensurePersonalWorkspace(): Promise<WorkspaceView> {
+    this.personalWorkspace ??= this.workspaces.ensurePersonal().catch((reason: unknown) => {
+      this.personalWorkspace = undefined
+      throw reason
+    })
+    return this.personalWorkspace
+  }
+
+  /** Resolve the managed personal target for startup restoration, reporting a preparation failure once. */
+  private async managedPersonal(signal: AbortSignal): Promise<WorkspaceView | undefined> {
+    if (!await this.managed()) return undefined
+    try {
+      return await this.ensurePersonalWorkspace()
+    } catch (error: unknown) {
+      if (!signal.aborted) this.notify({ kind: 'defaultWorkspaceFailed' })
+      console.warn('personal Workspace preparation failed:', error)
+      return undefined
     }
   }
 

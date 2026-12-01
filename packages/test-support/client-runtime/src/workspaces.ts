@@ -1,7 +1,7 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, WorkspaceCapabilities, WorkspaceId, WorkspaceManagedCreateRequest, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -89,6 +89,45 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'initializeDefault', args: [signal] })
     const stub = this.stubs.get('initializeDefault')
     return await (stub?.(signal) as Promise<WorkspaceView | undefined> | undefined)
+  }
+
+  /**
+   * Report Workspace capabilities (recorded); the default is the personal product.
+   * @returns managed-project support, false for the default composition.
+   */
+  async capabilities(): Promise<WorkspaceCapabilities> {
+    this.calls.push({ method: 'capabilities', args: [] })
+    const stub = this.stubs.get('capabilities')
+    if (stub !== undefined) return await (stub() as Promise<WorkspaceCapabilities>)
+    return { managedProjects: false }
+  }
+
+  /**
+   * Resolve the personal Workspace (recorded). The default echoes a minimal view.
+   * @returns the personal Workspace view.
+   */
+  async ensurePersonal(): Promise<WorkspaceView> {
+    this.calls.push({ method: 'ensurePersonal', args: [] })
+    const stub = this.stubs.get('ensurePersonal')
+    if (stub !== undefined) return await (stub() as Promise<WorkspaceView>)
+    return { workspaceId: 'ws-personal' as WorkspaceId, title: 'personal', path: '/personal', sessionIds: [], personal: true }
+  }
+
+  /**
+   * Create one managed project (recorded). The default echoes a minimal view.
+   * @param input - title and request id.
+   * @returns the committed Workspace view.
+   */
+  async createManaged(input: WorkspaceManagedCreateRequest): Promise<WorkspaceView> {
+    this.calls.push({ method: 'createManaged', args: [input] })
+    const stub = this.stubs.get('createManaged')
+    if (stub !== undefined) return await (stub(input) as Promise<WorkspaceView>)
+    return {
+      workspaceId: `ws-${input.requestId}` as WorkspaceId,
+      title: input.title,
+      path: `/${input.requestId}`,
+      sessionIds: [],
+    }
   }
 
   /**
