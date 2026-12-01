@@ -1,0 +1,97 @@
+{
+  "text": "DSH 本地构建\n0.2.2-rc.3-cde24f6-dirty\n新会话\nCtrl\n+\nAlt\n+\nN\n插件\n技能广场\n自动化任务\n更多\n工作区\ndefault\n新会话\nU\nUser A\nW3 · uid-a\n更多\n探索未至之境\n预览版\ndefault\n标准模式\n描述你想要构建的内容, / 调用指令, @ 文件或对话\n工作区内修改\n选择 Skill\n请选择模型\n预览版说明\n\nDeepSeek Harness 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 DeepSeek Harness 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 DeepSeek Harness 将想法变成现实，与社区一起丰富插件生态。\n\n继续",
+  "buttons": [
+    {
+      "label": "新建会话",
+      "text": "DSH 本地构建0.2.2-rc.3-cde24f6-dirty"
+    },
+    {
+      "label": "收起侧边栏",
+      "text": ""
+    },
+    {
+      "label": "新建会话",
+      "text": "新会话Ctrl+Alt+N"
+    },
+    {
+      "label": "插件",
+      "text": "插件"
+    },
+    {
+      "label": "技能广场",
+      "text": "技能广场"
+    },
+    {
+      "label": "从侧边栏取消固定技能广场",
+      "text": ""
+    },
+    {
+      "label": "自动化任务",
+      "text": "自动化任务"
+    },
+    {
+      "label": "从侧边栏取消固定自动化任务",
+      "text": ""
+    },
+    {
+      "label": "更多",
+      "text": "更多"
+    },
+    {
+      "label": "搜索会话",
+      "text": ""
+    },
+    {
+      "label": "视图选项",
+      "text": ""
+    },
+    {
+      "label": "添加工作区",
+      "text": ""
+    },
+    {
+      "label": null,
+      "text": "UUser AW3 · uid-a"
+    },
+    {
+      "label": "账号菜单",
+      "text": "更多"
+    },
+    {
+      "label": "打开右侧边栏",
+      "text": ""
+    },
+    {
+      "label": "选择工作区",
+      "text": "default"
+    },
+    {
+      "label": null,
+      "text": "标准模式"
+    },
+    {
+      "label": "添加文件或调用指令",
+      "text": ""
+    },
+    {
+      "label": "访问模式，当前：工作区内修改",
+      "text": "工作区内修改"
+    },
+    {
+      "label": "请选择模型",
+      "text": "请选择模型"
+    },
+    {
+      "label": "发送消息",
+      "text": ""
+    },
+    {
+      "label": null,
+      "text": "继续"
+    }
+  ],
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

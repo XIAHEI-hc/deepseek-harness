@@ -58,10 +58,21 @@ S0 回归（2026-12-01）：
 
 测试：控制器 host 用例覆盖空列表、同名版本、读取内容、路径穿越/非法内容/超限/未知版本；`project-context.host.spec.ts` 覆盖资料以相对路径进入模型可见记录。
 
-## 5 尚未完成（下一轮输入）
+## 5 项目资料面板
 
-1. 浏览器级验收：用两个浏览器上下文登录 A/B，验证首页首问、项目内多会话、切项目、项目资料面板与刷新/重启恢复；本轮只有服务层与组件级证据。
-2. 项目资料面板：后端与管理面已可用，`ui-sidebar-files` 中的项目资料视图尚未接线。
-3. S6-02/S6-03 的真实模型回答与结果下载，需要 `DEEPSEEK_API_KEY` 或目标模型服务。
-4. S8 迁移/备份/回滚演练：使用隔离副本跑 `admin migrate-home`、`backup.sh`/`restore.sh`/`rollback.sh`，并对账。
-5. 本机 `pnpm run build:web` 的默认（esbuild 压缩）路径因 Windows 临时文件删除 `Access is denied` 失败；本轮用临时 `target: esnext`、关闭压缩完成一次本地构建以运行 e2e，构建配置已恢复，正式发布需在正常环境重跑默认构建。
+`ui-workspace` 在托管运行时的 Workspace 行菜单中增加「项目资料」：对话框按 Workspace ID 列出资料版本，可从本机添加文件（4 MiB 上限、base64 经 Remote 传输），可下载某个版本。添加成功后新版本立即出现在列表顶部；同一项目不同会话看到同一列表，Session 附件不出现在这里。托管个人工作区固定显示为「个人对话」，不以存储的 `default-workspace` 标题混入项目。
+
+浏览器验收（`docs/standalone-w3/evidence/w3-browser/`）在本地平台实例上进行：进程后端为每个身份启动真实 `dsh web`，W3 由脚本 Provider 提供，模型指向 `llm-mock-server`（仅测试用）。测试脚本：两个独立浏览器上下文，A 发送「请回复收到」得到「收到」，仅输入名称创建「项目一」「项目二」，分别为两个项目添加 `说明.txt`；B 登录后看不到 A 的项目，创建自己的同名「项目一」，其项目资料列表为空；A 刷新后项目与资料仍在；通过网关 RPC 读取两个项目的资料内容分别为「蓝色」与「绿色」，且 A/B 的 workspaceId 不同。结果与截图见 [result.log](evidence/w3-browser/result.log)、`a-01-home.png`、`a-02-first-answer.png`、`a-05-project-files.png`、`b-02-same-name-project.png`。
+
+浏览器启动时暴露了检出中若干客户端构建产物陈旧的问题：`ui-primitives` 与 `api-remotes` 的 `lib/` 早于当前源码，导致 `useHoverMarquee` 缺失、`workspace.capabilities` 未进入远端命名空间；重新 `tsdown` 这两个包并重建 `apps/web/dist` 后正常。默认 `pnpm run build:web` 在本机仍因 esbuild 临时文件删除 `Access is denied` 失败，本轮用临时 `target: esnext`、关闭压缩完成构建，配置已恢复；正式发布需在正常环境重跑默认构建。
+
+## 6 尚未完成（下一轮输入）
+
+1. S1-03：Runtime 休眠/唤醒与启动失败重试的端到端用例。
+2. S2-02/S2-04：旧数据三种状态（已有项目、仅有历史、默认登记被移除）的升级副本，以及默认登记失败后的刷新/重试与双标签页。
+3. S4-03/S4-04：目录创建后/注册后/响应前三处中断注入，以及托管项目改名后的旧链接、聊天和文件连续性。
+4. S5：项目内多条真实会话分组与续聊、切项目时的流式归属、Session 已创建但 attach 失败的重试。
+5. S6：聊天附件与项目资料并列的继承关系；真实模型逐字读取项目资料并生成 `回执.txt`（依赖 S3）；上传中断与同名冲突页面实测。
+6. S7：同一浏览器 A 退出 B 登录后的草稿/搜索/预览缓存、后台任务与实时事件隔离；个人版 profile 的浏览器回归。
+7. S8：隔离副本上的 `admin migrate-home`、备份、恢复、升级与回滚演练、容量与长稳数据。
+8. 外部条件：真实 W3 租户（S1-05）与正式模型/目标部署（S3、S8-05）。

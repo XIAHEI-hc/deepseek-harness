@@ -1,0 +1,85 @@
+{
+  "origin": "http://127.0.0.1:18180",
+  "steps": [
+    {
+      "name": "a-01-home",
+      "sidebar": "工作区\n个人对话\n新会话"
+    },
+    {
+      "name": "a-02-first-answer",
+      "sidebar": "工作区\n个人对话\n收到\n刚刚"
+    },
+    {
+      "name": "a-03-two-projects",
+      "sidebar": "工作区\n项目二\n新会话\n项目一\n个人对话\n收到\n刚刚"
+    },
+    {
+      "name": "a-04-project-one",
+      "sidebar": "工作区\n项目二\n新会话\n项目一\n个人对话\n收到\n刚刚"
+    },
+    {
+      "name": "a-05-project-files",
+      "sidebar": "工作区\n项目二\n新会话\n项目一\n个人对话\n收到\n刚刚"
+    },
+    {
+      "name": "b-01-home",
+      "sidebar": "工作区\n个人对话\n新会话"
+    },
+    {
+      "name": "b-01-visible-before",
+      "sidebar": "工作区\n个人对话\n新会话"
+    },
+    {
+      "name": "b-02-same-name-project",
+      "sidebar": "工作区\n项目一\n新会话\n个人对话"
+    },
+    {
+      "name": "a-06-after-reload",
+      "sidebar": "工作区\n项目二\n新会话\n项目一\n个人对话\n收到\n刚刚"
+    }
+  ],
+  "errors": [],
+  "chat": true,
+  "projects": {
+    "a": {
+      "user": "7b25efc2-db7d-4ddf-9589-b84a0c2d3a09",
+      "workspaces": [
+        {
+          "title": "项目二",
+          "workspaceId": "c842005d-9308-4cc9-895a-6c58397ada5e"
+        },
+        {
+          "title": "项目一",
+          "workspaceId": "ddba3970-d831-4ae9-bacb-1b5a794f85e0"
+        },
+        {
+          "title": "default",
+          "workspaceId": "ef56527c-62ec-4c71-8f1c-039da9735915"
+        }
+      ],
+      "blue": {
+        "name": "说明.txt",
+        "text": "蓝色\n"
+      },
+      "green": {
+        "name": "说明.txt",
+        "text": "绿色\n"
+      }
+    },
+    "b": {
+      "user": "915b1be2-4744-4f60-abfc-64cd57cf0cbb",
+      "workspaces": [
+        {
+          "title": "项目一",
+          "workspaceId": "d47895ae-5aa1-4553-aeaf-068a1c7df11a"
+        },
+        {
+          "title": "default",
+          "workspaceId": "9b666bbe-acb6-4942-ae99-5e3d78cffb67"
+        }
+      ],
+      "files": 0
+    }
+  },
+  "ok": true
+}
