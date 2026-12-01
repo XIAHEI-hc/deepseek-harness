@@ -111,6 +111,44 @@ describe('Session creation failures', () => {
     await failed.fiber.dispose()
   })
 
+  it('retries an already created Session after an attach failure without creating another', async () => {
+    const ctx = await baseContext()
+    let attempts = 0
+    const workspace = {
+      id: 'workspace-1' as WorkspaceId,
+      path: '/workspace',
+      sessionIds: [],
+      attachSession: vi.fn(async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error('read-only workspace')
+      }),
+    } as unknown as Workspace
+    ctx.provide('workspaceRegistry', {
+      get: () => workspace,
+      list: () => [workspace],
+      archivedSessionIds: [],
+    } as never)
+    const createSession = vi.fn(async (request: ApiSessionCreateRequest): Promise<ApiSessionCreated> => {
+      const sessionId = request.sessionId ?? brandString<SessionId>('minted-session')
+      const session = ctx.sessions.get(sessionId) ?? ctx.sessions.create(sessionId, { meta: { cwd: request.cwd } })
+      return { agent: { id: sessionId, session, status: 'idle', ctx } as Agent, agentPreset: undefined }
+    })
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace')
+
+    const failure = await controller.create({ workspaceId: workspace.id }).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    expect(failure).toMatchObject({ code: 'session/workspace-attach-failed' })
+    const failedSessionId = (failure as RemoteError).details.sessionId as SessionId
+    expect(failedSessionId).toBe('minted-session')
+
+    const retried = await controller.create({ workspaceId: workspace.id, sessionId: failedSessionId })
+    expect(retried.sessionId).toBe(failedSessionId)
+    expect(ctx.sessions.list()).toHaveLength(1)
+    expect(workspace.attachSession).toHaveBeenCalledTimes(2)
+  })
+
   it.each([
     {
       error: new RemoteError(

@@ -103,6 +103,43 @@ it('lists project material with paths relative to the working directory', async 
   }
 })
 
+it('injects the instructions of the project that owns each turn', async () => {
+  const dirA = await mkdtemp(join(tmpdir(), 'dsh-project-a-'))
+  const dirB = await mkdtemp(join(tmpdir(), 'dsh-project-b-'))
+  const workspaces = new Map([
+    [dirA, {
+      id: brandString<WorkspaceId>('workspace-a'), path: dirA, title: 'Alpha', instructions: 'Alpha rules', instructionsRevision: 1,
+    }],
+    [dirB, {
+      id: brandString<WorkspaceId>('workspace-b'), path: dirB, title: 'Beta', instructions: 'Beta rules', instructionsRevision: 3,
+    }],
+  ])
+  let current = dirA
+  const ctx = new Context()
+  ctx.provide('workspaceRegistry', { resolveByPath: async (value: string) => workspaces.get(value) } as never)
+  ctx.provide('workingDirectory', { ensure: async () => current } as never)
+  installProjectContext(ctx)
+  try {
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const first = await step(ctx, fakeAgent())
+    expect(first.kind).toBe('enter')
+    if (first.kind !== 'enter') return
+    expect(JSON.stringify(first.messages[0]?.content)).toContain('Alpha rules')
+    expect(first.messages[0]?.source).toMatchObject({ workspaceId: 'workspace-a', instructionsRevision: 1 })
+
+    current = dirB
+    const second = await step(ctx, fakeAgent())
+    expect(second.kind).toBe('enter')
+    if (second.kind !== 'enter') return
+    expect(JSON.stringify(second.messages[0]?.content)).toContain('Beta rules')
+    expect(JSON.stringify(second.messages[0]?.content)).not.toContain('Alpha rules')
+    expect(second.messages[0]?.source).toMatchObject({ workspaceId: 'workspace-b', instructionsRevision: 3 })
+  } finally {
+    await rm(dirA, { recursive: true, force: true })
+    await rm(dirB, { recursive: true, force: true })
+  }
+})
+
 it('leaves the turn untouched when the project has no instructions', async () => {
   const ctx = await mount('', 0)
   const decision = await step(ctx, fakeAgent())

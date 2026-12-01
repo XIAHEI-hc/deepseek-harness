@@ -767,6 +767,24 @@ describe('project material files', () => {
     expect(Buffer.from(read.contentBase64, 'base64').toString('utf8')).toBe('蓝色\n')
   })
 
+  it('hides an interrupted add and accepts the same name as a complete version', async () => {
+    const { controller, root } = await harness()
+    const project = await controller.create({ path: stageDir(root, 'interrupted') })
+    const workspaceId = project.workspace.workspaceId
+    const interruptedId = '22222222-2222-4222-8222-222222222222'
+    const interrupted = join(project.workspace.path, '.dsh-project-files', interruptedId)
+    mkdirSync(interrupted, { recursive: true })
+    writeFileSync(join(interrupted, '说明.txt'), '蓝色')
+    expect((await controller.projectFiles({ workspaceId })).files).toEqual([])
+    const storedFile = await controller.addProjectFile({
+      workspaceId,
+      name: '说明.txt',
+      contentBase64: encode('蓝色\n'),
+    })
+    expect((await controller.projectFiles({ workspaceId })).files.map(file => file.fileId))
+      .toEqual([storedFile.file.fileId])
+  })
+
   it('keeps a same-name add as another version instead of replacing the first', async () => {
     const { controller, root } = await harness()
     const project = await controller.create({ path: stageDir(root, 'versions') })

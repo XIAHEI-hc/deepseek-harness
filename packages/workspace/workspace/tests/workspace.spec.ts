@@ -1610,6 +1610,37 @@ describe('managed personal and project Workspaces', () => {
     expect(storedState(h.pool).defaultWorkspaceId).toBe(repaired.id)
   })
 
+  it('creates the personal Workspace when only Session history exists', async () => {
+    const h = await managed({ sessions: [header('older')] })
+    const personal = await h.registry.ensurePersonal(h.personal)
+    expect(personal.path).toBe(await realpath(h.personal))
+    expect(h.registry.list()).toEqual([personal])
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(personal.id)
+  })
+
+  it('rejects an occupied personal path, then succeeds on retry', async () => {
+    const h = await managed()
+    await mkdir(join(h.root, 'workspaces'), { recursive: true })
+    await writeFile(h.personal, 'occupied by a file')
+    await expect(h.registry.ensurePersonal(h.personal)).rejects.toThrow()
+    expect(h.registry.list()).toEqual([])
+    await rm(h.personal, { force: true })
+    const personal = await h.registry.ensurePersonal(h.personal)
+    expect(personal.path).toBe(await realpath(h.personal))
+    expect(h.registry.defaultWorkspaceId).toBe(personal.id)
+  })
+
+  it('serializes concurrent personal preparation into one Workspace', async () => {
+    const h = await managed()
+    const [first, second] = await Promise.all([
+      h.registry.ensurePersonal(h.personal),
+      h.registry.ensurePersonal(h.personal),
+    ])
+    expect(second).toBe(first)
+    expect(h.registry.list()).toEqual([first])
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(first.id)
+  })
+
   it('creates one project per request id and returns the committed project on retry', async () => {
     const h = await managed()
     const request = { title: 'My first project', requestId: 'request-1', root: h.projects }
