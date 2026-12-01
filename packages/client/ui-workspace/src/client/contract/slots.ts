@@ -49,7 +49,7 @@ import type { EmptyWorkspaceOwnerProps } from '@deepseek-ai/dsh-client-ui-conver
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { ProjectFileView, SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
@@ -355,6 +355,43 @@ export type SessionRowActionProps<Injected extends object = object> =
   PropsRuntime<'sidebar.workspaces.session.row.action'>
   & PropsLocale<'workspace'>
   & InjectFace<Injected>
+
+/** One project material view the workspace context menu raised. */
+export interface ProjectFilesRequest {
+  readonly workspaceId: WorkspaceId
+  /** Display title of the project, shown as the dialog description. */
+  readonly title: string
+}
+
+/** Project material read/write share and the pending dialog request. */
+export interface ProjectFilesInjected {
+  hooks: {
+    /** The request until the dialog consumes or cancels it. */
+    projectFilesRequest: HostObservable<ProjectFilesRequest | null>
+  }
+  /** Read the explicit material versions of one project. */
+  loadProjectFiles: (workspaceId: WorkspaceId) => Promise<readonly ProjectFileView[]>
+  /** Store one new material version. */
+  addProjectFile: (input: {
+    readonly workspaceId: WorkspaceId
+    readonly name: string
+    readonly contentBase64: string
+  }) => Promise<ProjectFileView>
+  /** Read one stored material version's bytes. */
+  readProjectFile: (workspaceId: WorkspaceId, fileId: string) => Promise<{
+    readonly file: ProjectFileView
+    readonly contentBase64: string
+  }>
+  /** Consume or cancel the pending request. */
+  settleProjectFiles: () => void
+}
+
+/** Props of the project material dialog entry in `shell.overlay`. */
+export type ProjectFilesDialogProps =
+  PropsRuntime<'shell.overlay'>
+  & PropsLocale<'workspace'>
+  & Omit<ProjectFilesInjected, 'hooks'>
+  & PropsHooks<ProjectFilesInjected['hooks']>
 
 /** One transient Workspace notice rendered by the overlay toast entry. */
 export type RowToast =

@@ -19,8 +19,9 @@ export type {
 export { WorkspaceArchiveError, WorkspaceController, WorkspaceCreateError } from './service.ts'
 export type { IWorkspaces, WorkspaceSource } from './service.ts'
 export type {
-  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, WorkspaceId,
-  WorkspaceView,
+  ProjectFileContentValue, ProjectFileListValue, ProjectFileValue, ProjectFileView,
+  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
+  WorkspaceCapabilities, WorkspaceId, WorkspaceManagedCreateRequest, WorkspaceView,
 } from '../types.ts'
 
 type WorkspaceBaselineFrame = Extract<WorkspaceFollowFrame, { type: 'baseline' }>

@@ -1,7 +1,7 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  IWorkspaces, WorkspaceCapabilities, WorkspaceId, WorkspaceManagedCreateRequest, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, ProjectFileView, WorkspaceCapabilities, WorkspaceId, WorkspaceManagedCreateRequest, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -110,7 +110,15 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'ensurePersonal', args: [] })
     const stub = this.stubs.get('ensurePersonal')
     if (stub !== undefined) return await (stub() as Promise<WorkspaceView>)
-    return { workspaceId: 'ws-personal' as WorkspaceId, title: 'personal', path: '/personal', sessionIds: [], personal: true }
+    return {
+      workspaceId: 'ws-personal' as WorkspaceId,
+      title: 'personal',
+      path: '/personal',
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      personal: true,
+    }
   }
 
   /**
@@ -127,6 +135,63 @@ export class TestWorkspaces implements IWorkspaces {
       title: input.title,
       path: `/${input.requestId}`,
       sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+  }
+
+  /**
+   * List one project's material versions (recorded); the default is empty.
+   * @param workspaceId - the project whose material is listed.
+   * @returns the stored versions.
+   */
+  async projectFiles(workspaceId: WorkspaceId): Promise<readonly ProjectFileView[]> {
+    this.calls.push({ method: 'projectFiles', args: [workspaceId] })
+    const stub = this.stubs.get('projectFiles')
+    if (stub !== undefined) return await (stub(workspaceId) as Promise<readonly ProjectFileView[]>)
+    return []
+  }
+
+  /**
+   * Store one project material version (recorded). The default echoes a minimal row.
+   * @param input - project, name, and base64 bytes.
+   * @returns the committed version row.
+   */
+  async addProjectFile(input: {
+    readonly workspaceId: WorkspaceId
+    readonly name: string
+    readonly contentBase64: string
+  }): Promise<ProjectFileView> {
+    this.calls.push({ method: 'addProjectFile', args: [input] })
+    const stub = this.stubs.get('addProjectFile')
+    if (stub !== undefined) return await (stub(input) as Promise<ProjectFileView>)
+    return {
+      fileId: 'file-1',
+      name: input.name,
+      path: `.dsh-project-files/file-1/${input.name}`,
+      size: input.contentBase64.length,
+      addedAt: '2026-01-01T00:00:00.000Z',
+    }
+  }
+
+  /**
+   * Read one stored project material version (recorded); the default returns empty bytes.
+   * @param workspaceId - the project holding the file.
+   * @param fileId - version identity.
+   * @returns the version row and its base64 bytes.
+   */
+  async readProjectFile(workspaceId: WorkspaceId, fileId: string): Promise<{
+    readonly file: ProjectFileView
+    readonly contentBase64: string
+  }> {
+    this.calls.push({ method: 'readProjectFile', args: [workspaceId, fileId] })
+    const stub = this.stubs.get('readProjectFile')
+    if (stub !== undefined) {
+      return await (stub(workspaceId, fileId) as Promise<{ file: ProjectFileView; contentBase64: string }>)
+    }
+    return {
+      file: { fileId, name: fileId, path: `.dsh-project-files/${fileId}/${fileId}`, size: 0, addedAt: '2026-01-01T00:00:00.000Z' },
+      contentBase64: '',
     }
   }
 

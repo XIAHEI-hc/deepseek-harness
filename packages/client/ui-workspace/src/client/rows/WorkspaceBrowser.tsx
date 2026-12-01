@@ -951,12 +951,17 @@ export function WorkspaceBrowser({
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.
   const defaultWorkspaceName = t('workspace.defaultName')
+  const personalTitle = t('personal.title')
   const workspaces = useMemo(
     () => storedWorkspaces.map(workspace => ({
       ...workspace,
-      title: workspaceDisplayTitle(workspace.title, defaultWorkspaceName),
+      // The managed personal conversation is not a project; it keeps a fixed
+      // label so it never competes with a user-named project.
+      title: workspace.personal === true
+        ? personalTitle
+        : workspaceDisplayTitle(workspace.title, defaultWorkspaceName),
     })),
-    [storedWorkspaces, defaultWorkspaceName],
+    [storedWorkspaces, defaultWorkspaceName, personalTitle],
   )
   const workspacePhase = useWorkspaces(state => state.phase)
   const workspaceStreamState = useWorkspaces(state => state.state)

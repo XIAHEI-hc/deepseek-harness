@@ -182,6 +182,9 @@ class FakeWorkspaces implements IWorkspaces {
   readonly capabilities = vi.fn<IWorkspaces['capabilities']>(async () => ({ managedProjects: false }))
   readonly ensurePersonal = vi.fn<IWorkspaces['ensurePersonal']>()
   readonly createManaged = vi.fn<IWorkspaces['createManaged']>()
+  readonly projectFiles = vi.fn<IWorkspaces['projectFiles']>(async () => [])
+  readonly addProjectFile = vi.fn<IWorkspaces['addProjectFile']>()
+  readonly readProjectFile = vi.fn<IWorkspaces['readProjectFile']>()
   readonly list: MutableSource<WorkspaceSnapshot>
   readonly archiveCalls: SessionId[] = []
   readonly unarchiveCalls: SessionId[] = []

@@ -177,6 +177,13 @@ function rerender(b: ReturnType<typeof mount>, overrides: Partial<WorkspaceBrows
 }
 
 describe('WorkspaceBrowser', () => {
+  it('labels the managed personal Workspace instead of showing its stored default title', () => {
+    const personal = { ...workspace('personal', []), title: 'default-workspace', personal: true }
+    mount({ useWorkspaces: hook(workspaceState([personal])) })
+    expect(screen.getByText('个人对话')).toBeTruthy()
+    expect(screen.queryByText('default-workspace')).toBeNull()
+  })
+
   it('creates a named project in managed mode without opening a directory flow', async () => {
     const b = mount({
       useManagedProjects: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
