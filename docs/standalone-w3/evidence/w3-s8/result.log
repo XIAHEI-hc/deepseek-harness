@@ -1,0 +1,9 @@
+dataDir: D:\Vibe_coding\deepseek-harness\.w3\s8-platform-data
+backupDir: D:\Vibe_coding\deepseek-harness\.w3\s8-backup
+A user: 490ac348-8554-44b7-819f-5b82661667b6
+B user: f4214873-f430-422c-9aba-827987aa842a
+A projects after restore: 回滚项目一
+B projects after restore: 回滚项目一
+project material: "蓝色\n"
+session: session-33ce076f-2386-4524-aa83-9952f2f041ee / null
+post-backup project removed by restore: true

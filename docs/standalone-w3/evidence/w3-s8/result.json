@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "phase": "seed",
+      "userA": "490ac348-8554-44b7-819f-5b82661667b6",
+      "userB": "f4214873-f430-422c-9aba-827987aa842a",
+      "projectA": "4a469892-49fe-4f60-8899-e1b7fc6eb8b8",
+      "projectB": "050b7e10-9f8e-49ce-935f-e708d2d73039",
+      "fileA": "b0bb7b7f-bf71-464f-bffe-8494ba7833d6",
+      "sessionA": "session-33ce076f-2386-4524-aa83-9952f2f041ee"
+    },
+    {
+      "phase": "backup",
+      "backupDir": "D:\\Vibe_coding\\deepseek-harness\\.w3\\s8-backup"
+    },
+    {
+      "phase": "mutate-after-backup",
+      "workspaceId": "5f4cf2ab-6e65-494c-9c5f-89ad3da8b2a5"
+    },
+    {
+      "phase": "restore",
+      "restoredFrom": "D:\\Vibe_coding\\deepseek-harness\\.w3\\s8-backup"
+    }
+  ],
+  "evidence": {
+    "titlesA": [
+      "回滚项目一"
+    ],
+    "titlesB": [
+      "回滚项目一"
+    ],
+    "material": "蓝色\n",
+    "sessionId": "session-33ce076f-2386-4524-aa83-9952f2f041ee",
+    "sessionTitle": null,
+    "postBackupAbsent": true
+  },
+  "ok": true
+}

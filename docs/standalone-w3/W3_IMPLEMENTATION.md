@@ -66,7 +66,23 @@ S0 回归（2026-12-01）：
 
 浏览器启动时暴露了检出中若干客户端构建产物陈旧的问题：`ui-primitives` 与 `api-remotes` 的 `lib/` 早于当前源码，导致 `useHoverMarquee` 缺失、`workspace.capabilities` 未进入远端命名空间；重新 `tsdown` 这两个包并重建 `apps/web/dist` 后正常。默认 `pnpm run build:web` 在本机仍因 esbuild 临时文件删除 `Access is denied` 失败，本轮用临时 `target: esnext`、关闭压缩完成构建，配置已恢复；正式发布需在正常环境重跑默认构建。
 
-## 6 尚未完成（下一轮输入）
+## 6 迁移、备份与回滚演练（S8）
+
+演练在隔离的本地进程后端实例上进行，数据目录与用户空间都在 `.w3/s8-platform-data`，不接触生产路径。脚本 `w3-s8-rehearsal.ts` 完成：A/B 各建同名项目、A 的项目加 `说明.txt`、A 建会话 → 停止并整体复制数据目录作为备份点 → 重启后新增「回滚后应当消失」→ 停止并恢复备份 → 重启并复核。结果：
+
+| 检查 | 结果 |
+|---|---|
+| 恢复后 A 的项目 | `回滚项目一` 保留，`回滚后应当消失` 不存在 |
+| 恢复后项目资料 | 名称 `说明.txt`，内容 `蓝色\n` |
+| 恢复后会话 | 会话 ID 保留且仍为 blank |
+| A/B 归属 | 两个身份都回到原 `user_id`，B 只看到自己的同名项目，资料列表为空 |
+| 备份点 | `backup-point.json` 记录时间与目录 |
+
+`admin migrate-home` 在同一副本上以 dry-run 与 `--confirm` 各执行一次：dry-run 后目标 `dsh-home` 没有迁移文件；`--confirm` 后只有 `w3-a` 的 `dsh-home/legacy-marker-b.txt` 出现，另一用户空间为 0 个，源目录仍在，manifest 写入 `<dataDir>/migrations/`。演练只覆盖 home 文件归属，未覆盖旧 `header.cwd` 绝对路径与缺失路径清单。
+
+证据：[result.log](evidence/w3-s8/result.log)、[result.json](evidence/w3-s8/result.json)、[backup-point.json](evidence/w3-s8/backup-point.json)、[migrate-home.log](evidence/w3-s8/migrate-home.log)。部署与回滚步骤已更新到 [DEPLOYMENT.md](DEPLOYMENT.md) §5 与 [ROLLBACK.md](ROLLBACK.md) §4。
+
+## 7 尚未完成（下一轮输入）
 
 1. S1-03：Runtime 休眠/唤醒与启动失败重试的端到端用例。
 2. S2-02/S2-04：旧数据三种状态（已有项目、仅有历史、默认登记被移除）的升级副本，以及默认登记失败后的刷新/重试与双标签页。
@@ -74,5 +90,5 @@ S0 回归（2026-12-01）：
 4. S5：项目内多条真实会话分组与续聊、切项目时的流式归属、Session 已创建但 attach 失败的重试。
 5. S6：聊天附件与项目资料并列的继承关系；真实模型逐字读取项目资料并生成 `回执.txt`（依赖 S3）；上传中断与同名冲突页面实测。
 6. S7：同一浏览器 A 退出 B 登录后的草稿/搜索/预览缓存、后台任务与实时事件隔离；个人版 profile 的浏览器回归。
-7. S8：隔离副本上的 `admin migrate-home`、备份、恢复、升级与回滚演练、容量与长稳数据。
+7. S8：旧 `header.cwd` 与缺失路径的映射清单、compose/目标机上的镜像升级与回滚、容量与长稳数据（本地副本演练已完成）。
 8. 外部条件：真实 W3 租户（S1-05）与正式模型/目标部署（S3、S8-05）。

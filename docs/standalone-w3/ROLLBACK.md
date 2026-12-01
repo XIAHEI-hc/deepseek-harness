@@ -34,6 +34,7 @@
 3. 回滚后重启 platform；`generation` 由注册表单调递增，旧实例的断言（含旧 generation）失效。
 4. 校验同一 W3 subject 的 user_id 与 `space_key` 连续：`HMAC(realm, user_id)` 不变；数据目录不迁移。
 5. 禁止把 A 的空间挂给 B：space 目录只由 `space_key` 定位。
+6. 校准恢复点语义：恢复只回到备份时刻；备份后新增的项目、项目资料与会话会消失，备份前的内容保持原 Workspace ID 和 Session ID。2026-12-01 的本地隔离副本演练验证了项目、`说明.txt` 内容「蓝色」和会话 ID 在恢复后仍属于 A，备份后新增的项目不存在，B 的空间不受影响；记录见 [evidence/w3-s8/result.log](evidence/w3-s8/result.log)。
 
 ## 5. 故障处理矩阵
 

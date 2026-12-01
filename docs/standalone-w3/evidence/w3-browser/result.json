@@ -42,19 +42,19 @@
   "chat": true,
   "projects": {
     "a": {
-      "user": "7b25efc2-db7d-4ddf-9589-b84a0c2d3a09",
+      "user": "630f4f5a-677f-4018-831f-668bf9a8ca91",
       "workspaces": [
         {
           "title": "项目二",
-          "workspaceId": "c842005d-9308-4cc9-895a-6c58397ada5e"
+          "workspaceId": "d197bf7e-d86c-4af1-a277-ef73ed80ae3f"
         },
         {
           "title": "项目一",
-          "workspaceId": "ddba3970-d831-4ae9-bacb-1b5a794f85e0"
+          "workspaceId": "4814a79a-b11b-4c97-92ab-7cd1ceea92f4"
         },
         {
           "title": "default",
-          "workspaceId": "ef56527c-62ec-4c71-8f1c-039da9735915"
+          "workspaceId": "0d57bfb1-065d-4018-b15b-c9ab7b4a98b4"
         }
       ],
       "blue": {
@@ -67,15 +67,15 @@
       }
     },
     "b": {
-      "user": "915b1be2-4744-4f60-abfc-64cd57cf0cbb",
+      "user": "74514038-d0b7-4130-9177-ab30240aec4a",
       "workspaces": [
         {
           "title": "项目一",
-          "workspaceId": "d47895ae-5aa1-4553-aeaf-068a1c7df11a"
+          "workspaceId": "1cbd070a-e0e0-49b7-aff3-4cb4b0218998"
         },
         {
           "title": "default",
-          "workspaceId": "9b666bbe-acb6-4942-ae99-5e3d78cffb67"
+          "workspaceId": "4f656e71-ec53-492d-b330-ab0511f8bb3f"
         }
       ],
       "files": 0

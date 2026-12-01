@@ -1,0 +1,56 @@
+﻿=== dry run ===
+{
+  "dryRun": true,
+  "user": {
+    "id": "490ac348-8554-44b7-819f-5b82661667b6",
+    "subject": "w3-a",
+    "uid": "uid-a",
+    "displayName": "User A",
+    "email": "a@example.test"
+  },
+  "source": "D:\\Vibe_coding\\deepseek-harness\\.w3\\legacy-home-b",
+  "targetDshHome": "D:\\Vibe_coding\\deepseek-harness\\.w3\\s8-platform-data\\spaces\\854ceeec828323fa5ccd1a0094b7ddbd5b2881462de9dc73f0d72848b5caa6cc\\dsh-home",
+  "entries": [
+    {
+      "name": "legacy-marker-b.txt",
+      "kind": "file"
+    }
+  ],
+  "conflicts": [],
+  "copied": [],
+  "skippedSymlinks": []
+}
+dry run: 1 entries would be copied to D:\Vibe_coding\deepseek-harness\.w3\s8-platform-data\spaces\854ceeec828323fa5ccd1a0094b7ddbd5b2881462de9dc73f0d72848b5caa6cc\dsh-home; re-run with --confirm to write
+exit=0
+markers after dry run: 0
+=== confirm ===
+{
+  "dryRun": false,
+  "user": {
+    "id": "490ac348-8554-44b7-819f-5b82661667b6",
+    "subject": "w3-a",
+    "uid": "uid-a",
+    "displayName": "User A",
+    "email": "a@example.test"
+  },
+  "source": "D:\\Vibe_coding\\deepseek-harness\\.w3\\legacy-home-b",
+  "targetDshHome": "D:\\Vibe_coding\\deepseek-harness\\.w3\\s8-platform-data\\spaces\\854ceeec828323fa5ccd1a0094b7ddbd5b2881462de9dc73f0d72848b5caa6cc\\dsh-home",
+  "entries": [
+    {
+      "name": "legacy-marker-b.txt",
+      "kind": "file"
+    }
+  ],
+  "conflicts": [],
+  "copied": [
+    "legacy-marker-b.txt"
+  ],
+  "skippedSymlinks": [],
+  "manifestFile": "D:\\Vibe_coding\\deepseek-harness\\.w3\\s8-platform-data\\migrations\\migrate-home-2026-12-01T16-34-46.992Z.json"
+}
+migrated 1 entries to D:\Vibe_coding\deepseek-harness\.w3\s8-platform-data\spaces\854ceeec828323fa5ccd1a0094b7ddbd5b2881462de9dc73f0d72848b5caa6cc\dsh-home (manifest: D:\Vibe_coding\deepseek-harness\.w3\s8-platform-data\migrations\migrate-home-2026-12-01T16-34-46.992Z.json)
+exit=0
+markers after confirm: 1
+target: D:\Vibe_coding\deepseek-harness\.w3\s8-platform-data\spaces\854ceeec828323fa5ccd1a0094b7ddbd5b2881462de9dc73f0d72848b5caa6cc\dsh-home\legacy-marker-b.txt
+source retained: True
+B marker count: 0
