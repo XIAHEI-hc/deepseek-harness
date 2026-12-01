@@ -95,9 +95,9 @@ S0 回归（2026-12-01）：
 - S5-05：Session 的显示归属与执行 cwd 分离（`sessionProjectIds` 移动不修改会话日志），project-context 按真实目录解析；平台 UI 不提供跨项目移动操作。
 - S6-01：浏览器第一条会话显示聊天附件「说明.txt」，同项目第二条会话不显示该附件；项目资料「项目资料.txt」独立存在并可列出。证据见 [s6-attachments.json](evidence/w3-browser/s6-attachments.json) 与 [s6-second-session.png](evidence/w3-browser/s6-second-session.png)。
 - S5-03：浏览器用慢速测试模型在项目 A 发起流式回答，切到项目 B 并选中 B 会话后，B 的主对话区为空（显示「探索未至之境」），没有 A 的片段或提问；返回 A 后完整回答仍在，刷新后仍在。侧栏保留 A 的会话标题是正常导航信息。第一版脚本误把侧栏标题当作对话内容而判 FAIL，按 `mainPanel` 区域复测后改为 PASS。证据见 [s5-streaming.json](evidence/w3-browser/s5-streaming.json) 与 [s5-streaming-b.png](evidence/w3-browser/s5-streaming-b.png)。
+- S7-04：独立 `DSH_HOME` 启动个人版 `dsh web`（测试模型）：首页、工作区入口、首问「收到」正常；刷新后 Session 行仍在并可重新打开完整回答；平台模式仍只需项目名。原生目录选择对话框无法在无桌面自动化中完成，只验证入口存在。证据见 [s7-personal.json](evidence/w3-browser/s7-personal.json)。
 
 ## 8 尚未完成（下一轮输入）
 
 1. S7-03：后台任务、Job 与实时事件的跨身份隔离，在真实容器/任务探针上运行。
-2. S7-04：个人版 profile 的目录选择、建会话、问答与恢复的浏览器回归。
-3. 目标环境项（对应验收 BLOCKED）：真实 W3 租户与回调（S1-05）；正式模型与凭据边界（S3-01 至 S3-03、S6-02、S6-03）；旧绝对路径/缺失路径映射（S8-02）；目标机容量与长稳（S8-05）。
+2. 目标环境项（对应验收 BLOCKED）：真实 W3 租户与回调（S1-05）；正式模型与凭据边界（S3-01 至 S3-03、S6-02、S6-03）；旧绝对路径/缺失路径映射（S8-02）；目标机容量与长稳（S8-05）。
