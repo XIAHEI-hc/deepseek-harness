@@ -25,6 +25,8 @@ export interface WorkspaceView {
   readonly instructions?: string
   /** Revision of {@link instructions}; `0` before the first save. */
   readonly instructionsRevision?: number
+  /** True for the fixed personal Workspace of a managed runtime, which is not a project. */
+  readonly personal?: boolean
   /** Sessions accounted to this Workspace in manual order. */
   readonly sessionIds: readonly SessionId[]
   /** ISO-8601 creation instant. */
@@ -39,6 +41,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'workspace/invalid-path': { readonly path: string }
     /** Another Workspace already uses the requested name. */
     'workspace/name-conflict': { readonly name: string }
+    /** The verb needs managed-platform mode, which this runtime does not compose. */
+    'workspace/not-managed': {}
+    /** A managed-platform runtime refuses client-supplied workspace paths. */
+    'workspace/managed-only': {}
+    /** One managed-project request id was retried with a different title. */
+    'workspace/request-conflict': { readonly requestId: string }
+    /** A project file name or reference is not usable. */
+    'workspace/file-invalid': { readonly name?: string }
+    /** A project file exceeds the transfer or storage bound. */
+    'workspace/file-too-large': { readonly bytes?: number; readonly limit: number }
+    /** The project file is absent from this Workspace. */
+    'workspace/file-not-found': { readonly fileId: string }
     /**
      * The Session still has running work — its own turn, a subagent, a
      * background job, or an active schedule — so archiving was refused
@@ -74,6 +88,20 @@ export interface WorkspaceCreateRequest {
 export interface WorkspaceCreateValue {
   readonly workspace: WorkspaceView
   readonly created: boolean
+}
+
+/** Managed-platform capabilities the browser branches on. */
+export interface WorkspaceCapabilities {
+  /** True when the Host allocates and owns project directories itself. */
+  readonly managedProjects: boolean
+}
+
+/** Create one project by name; the Host owns the directory. */
+export interface WorkspaceManagedCreateRequest {
+  /** Display title the user typed; trimmed by the Host. */
+  readonly title: string
+  /** Caller-generated id reused verbatim by a retry of the same click. */
+  readonly requestId: string
 }
 
 /** Workspace title mutation. */
@@ -176,6 +204,57 @@ export interface WorkspaceUnpinSessionRequest {
 /** Complete pinned Session set after a mutation, most recently pinned first. */
 export interface WorkspacePinValue {
   readonly pinnedSessionIds: readonly SessionId[]
+}
+
+/** One file explicitly added to a project's material list. */
+export interface ProjectFileView {
+  /** Stable identity of this version; a later same-name add gets a new id. */
+  readonly fileId: string
+  /** Display name the user uploaded. */
+  readonly name: string
+  /** Path relative to the Workspace directory, readable by the Agent. */
+  readonly path: string
+  /** Byte length of the stored content. */
+  readonly size: number
+  /** ISO-8601 instant the file was added. */
+  readonly addedAt: string
+}
+
+/** Read one Workspace's material list. */
+export interface WorkspaceProjectFilesRequest {
+  readonly workspaceId: WorkspaceId
+}
+
+/** Complete project material list for one Workspace. */
+export interface ProjectFileListValue {
+  readonly files: readonly ProjectFileView[]
+}
+
+/** Add one file to a project's material list. */
+export interface AddProjectFileRequest {
+  readonly workspaceId: WorkspaceId
+  /** Display name; trailing directories are refused rather than flattened. */
+  readonly name: string
+  /** File bytes, base64-encoded for the JSON Remote carrier. */
+  readonly contentBase64: string
+}
+
+/** One project material row after a mutation. */
+export interface ProjectFileValue {
+  readonly file: ProjectFileView
+}
+
+/** Read one project material version. */
+export interface ReadProjectFileRequest {
+  readonly workspaceId: WorkspaceId
+  readonly fileId: string
+}
+
+/** One project material version with its stored bytes. */
+export interface ProjectFileContentValue {
+  readonly file: ProjectFileView
+  /** File bytes, base64-encoded for the JSON Remote carrier. */
+  readonly contentBase64: string
 }
 
 /** Complete reconnect baseline for Workspace browser state. */

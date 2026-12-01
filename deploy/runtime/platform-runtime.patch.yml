@@ -37,6 +37,14 @@
     capability: !!js process.env.DSH_INTEGRATION_CAPABILITY_TOKEN
     stateFile: !!js dshHomePath('state', 'fusion-sessions.json')
 
+# Managed Workspaces: the personal conversation and name-only project creation.
+# Both directories are children of this user's mounted space, injected by the
+# supervisor; client-supplied paths are refused by the controller in this mode.
+- id: workspace-controller
+  config:
+    personalWorkspacePath: !!js process.env.DSH_RUNTIME_PERSONAL_WORKSPACE
+    managedProjectsRoot: !!js process.env.DSH_RUNTIME_PROJECTS_ROOT
+
 # Per-user full-text Session search. The shipped web profile keeps content
 # search disabled; the platform enables one SQLite index under this user's own
 # DSH home, so a user's search results are built only from that user's Sessions.

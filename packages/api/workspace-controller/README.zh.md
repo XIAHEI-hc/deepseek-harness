@@ -41,8 +41,17 @@ Client 入口提供 `ClientWorkspaceModel` 和 `createWorkspaceStateStream()`。
 | --- | --- | --- |
 | `documentsDirectory` | 系统 Documents 目录 | 完全限定的 Host 目录覆盖值 |
 | `documentsLookupTimeoutMs` | `10000` | 操作系统目录查询的正数最大时长，单位为毫秒 |
+| `personalWorkspacePath` | 未设置 | 托管平台运行时固定的个人对话目录 |
+| `managedProjectsRoot` | 未设置 | Host 拥有的根目录，托管项目目录在其下分配 |
 
 Documents 查询占用注册表变更队列，因此其他 Workspace 变更（包括登记已选目录）最多可能等待 `documentsLookupTimeoutMs`。取消可以停止查询；解析成功后，取消不会回滚创建或登记。
+
+<a id="managed-platform-workspaces"></a>
+### 托管平台工作区
+
+同时设置 `personalWorkspacePath` 与 `managedProjectsRoot` 会把控制器切换为托管模式；只设置其一或让两者互相包含都会在加载时报配置错误。托管运行时通过 `workspace.capabilities()` 返回 `{ managedProjects: true }`，并增加三个方法。`workspace.ensurePersonal()` 解析唯一的固定个人目录：首次使用时创建登记，即使已有项目或 Session 历史也复用同一条记录，并在保留的 `defaultWorkspaceId` 指向已删除登记时补建；其投影带 `personal: true`，`workspace.initializeDefault` 委托给它，使旧客户端仍能取得目标。`workspace.createManaged({ title, requestId })` 在托管根目录下分配 `project-<uuid>`，并在创建目录前按请求 id 记录本次尝试，因此重试丢失的响应或失败的登记会返回已提交项目，而不会分配第二个目录；同一请求 id 换标题返回 `workspace/request-conflict`，重名项目返回 `workspace/name-conflict`。`workspace.create({ path })` 以 `workspace/managed-only` 拒绝，因为平台用户管理名称而不是 Host 目录。
+
+`workspace.projectFiles({ workspaceId })`、`workspace.addProjectFile({ workspaceId, name, contentBase64 })` 与 `workspace.readProjectFile({ workspaceId, fileId })` 管理独立的项目资料，与会话附件分开。每次添加都在 `<workspace>/.dsh-project-files/<fileId>/` 下保存一个不可变版本，并以最后写入的 sidecar 作为可见标记，因此中断的添加不可见，同名添加成为新版本。名称必须是普通文件名，内容上限 4 MiB，读取返回 base64 字节供调用方预览或下载。`installProjectContext` 在同一条记录项目指令的 `project-context` 消息中列出这些版本及其相对 Workspace 的路径，Agent 因此可以在该项目的任意会话中读取项目资料。
 
 -----
 

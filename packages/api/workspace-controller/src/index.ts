@@ -1,19 +1,38 @@
 /** Host Workspace Remote owner: explicit commands and reconnect-safe state. */
 
+import { isAbsolute, relative, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import {
+  WorkspaceManagedRequestConflictError,
+  WorkspaceNameConflictError,
+  type Workspace,
+} from '@deepseek-ai/dsh-workspace'
+import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
 import { installProjectContext } from './project-context.ts'
+import {
+  addProjectFile as storeProjectFile,
+  listProjectFiles as readProjectFileList,
+  MAX_PROJECT_FILE_BYTES,
+  ProjectFileError,
+  readProjectFile as loadProjectFile,
+} from './project-files.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
 import type {
+  AddProjectFileRequest,
+  ProjectFileContentValue,
+  ProjectFileListValue,
+  ProjectFileValue,
+  ReadProjectFileRequest,
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,
   WorkspaceBaseline,
+  WorkspaceCapabilities,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
   WorkspaceDeleteRequest,
@@ -26,8 +45,10 @@ import type {
   WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
+  WorkspaceProjectFilesRequest,
   WorkspacePinValue,
   WorkspaceListValue,
+  WorkspaceManagedCreateRequest,
   WorkspaceRenameRequest,
   WorkspaceSetInstructionsRequest,
   WorkspaceUnarchiveSessionRequest,
@@ -44,6 +65,14 @@ export interface Config {
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
   documentsLookupTimeoutMs?: number
+  /**
+   * Fixed personal directory of a managed platform runtime; composed together
+   * with {@link managedProjectsRoot}, which together switch the controller into
+   * managed mode.
+   */
+  personalWorkspacePath?: string
+  /** Host-owned root under which managed project directories are allocated. */
+  managedProjectsRoot?: string
 }
 
 /** Directory policy after schema defaults have been applied. */
@@ -63,11 +92,16 @@ export class WorkspaceController extends TypertRemoteService {
   static Config: z<Config, ResolvedConfig> = z.object({
     documentsDirectory: z.string(),
     documentsLookupTimeoutMs: z.natural().min(1).default(10_000),
+    personalWorkspacePath: z.string(),
+    managedProjectsRoot: z.string(),
   })
 
   private readonly config: ResolvedConfig
   private readonly commands: WorkspaceCommands
   private readonly feed: WorkspaceFeed
+  private readonly managed: boolean
+  private readonly personalPath: string
+  private readonly projectsRoot: string
 
   /**
    * @param ctx - Host context containing the Workspace registry.
@@ -78,6 +112,10 @@ export class WorkspaceController extends TypertRemoteService {
     ctx.typert.resources.register('workspace', { field: 'workspaceId' })
     this.config = WorkspaceController.Config(config)
     if (this.config.documentsDirectory !== undefined) validateDocumentsDirectory(this.config.documentsDirectory)
+    const managed = resolveManagedMode(this.config)
+    this.managed = managed !== undefined
+    this.personalPath = managed?.personal ?? ''
+    this.projectsRoot = managed?.projects ?? ''
     this.commands = new WorkspaceCommands(ctx)
     this.feed = new WorkspaceFeed(ctx)
     // This package is the Loader entry for both Remote owners it hosts: the
@@ -95,7 +133,69 @@ export class WorkspaceController extends TypertRemoteService {
    */
   @Remote('create')
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
+    if (this.managed) {
+      return Promise.reject(new RemoteError(
+        'workspace/managed-only',
+        'this platform runtime creates projects by name; client-supplied paths are refused',
+        {},
+      ))
+    }
     return this.commands.create(request)
+  }
+
+  /**
+   * Report the Workspace capabilities this runtime composes.
+   * @returns whether project directories are Host-managed.
+   */
+  @Remote('capabilities')
+  capabilities(): WorkspaceCapabilities {
+    return { managedProjects: this.managed }
+  }
+
+  /**
+   * Resolve the fixed personal Workspace of a managed runtime, creating it on
+   * first use. A personal (non-managed) runtime refuses the verb.
+   * @returns the durable personal Workspace projection.
+   */
+  @Remote('ensurePersonal')
+  async ensurePersonal(): Promise<WorkspaceValue> {
+    if (!this.managed) throw notManaged('ensurePersonal')
+    const workspace = await this.ctx.workspaceRegistry.ensurePersonal(this.personalPath)
+    return { workspace: workspaceView(workspace, true) }
+  }
+
+  /**
+   * Create one project from a display name and a retry-stable request id. The
+   * Host allocates the directory under the configured managed root.
+   * @param request - user-typed title and caller request id.
+   * @returns the committed Workspace and whether this call created it.
+   */
+  @Remote('createManaged')
+  async createManaged(request: WorkspaceManagedCreateRequest): Promise<WorkspaceCreateValue> {
+    if (!this.managed) throw notManaged('createManaged')
+    const title = request.title.trim()
+    if (title === '' || title.length > 200) {
+      throw new RemoteError('gateway/bad-request', 'project title must be 1-200 characters', {})
+    }
+    try {
+      const result = await this.ctx.workspaceRegistry.createManaged({
+        title,
+        requestId: request.requestId,
+        root: this.projectsRoot,
+      })
+      return { workspace: workspaceView(result.workspace), created: result.created }
+    } catch (error) {
+      if (error instanceof WorkspaceNameConflictError) {
+        throw new RemoteError('workspace/name-conflict', error.message, { name: error.title }, { cause: error })
+      }
+      if (error instanceof WorkspaceManagedRequestConflictError) {
+        throw new RemoteError('workspace/request-conflict', error.message, { requestId: error.requestId }, { cause: error })
+      }
+      if (error instanceof TypeError) {
+        throw new RemoteError('gateway/bad-request', error.message, {}, { cause: error })
+      }
+      throw error
+    }
   }
 
   /**
@@ -108,6 +208,9 @@ export class WorkspaceController extends TypertRemoteService {
    */
   @Remote('initializeDefault')
   async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined> {
+    // A managed runtime has exactly one personal directory; the first-use
+    // Documents policy belongs to the personal product and never runs here.
+    if (this.managed) return this.ensurePersonal()
     const workspace = await this.ctx.workspaceRegistry.initializeDefault(async () => {
       const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs)
       return await defaultWorkspaceDirectory(
@@ -154,6 +257,50 @@ export class WorkspaceController extends TypertRemoteService {
   @Remote('setInstructions')
   setInstructions(request: WorkspaceSetInstructionsRequest): Promise<WorkspaceValue> {
     return this.commands.setInstructions(request)
+  }
+
+  /**
+   * List the material files explicitly added to one project. Every returned
+   * row names a version stored under the Workspace directory; a chat
+   * attachment never appears here.
+   * @param request - the Workspace whose material list is read.
+   * @returns the stored versions, newest first.
+   */
+  @Remote('projectFiles')
+  async projectFiles(request: WorkspaceProjectFilesRequest): Promise<ProjectFileListValue> {
+    return { files: await readProjectFileList(this.workspaceFor(request.workspaceId)) }
+  }
+
+  /**
+   * Add one file to a project's material list. A later add of the same display
+   * name becomes another version; existing versions keep their bytes.
+   * @param request - target Workspace, display name, and base64 content.
+   * @returns the committed version.
+   */
+  @Remote('addProjectFile')
+  async addProjectFile(request: AddProjectFileRequest): Promise<ProjectFileValue> {
+    const workspace = this.workspaceFor(request.workspaceId)
+    try {
+      return { file: await storeProjectFile(workspace, request.name, request.contentBase64) }
+    } catch (error) {
+      throw projectFileRemoteError(error, request.name)
+    }
+  }
+
+  /**
+   * Read one stored project material version.
+   * @param request - target Workspace and version identity.
+   * @returns the version row and its base64 bytes.
+   */
+  @Remote('readProjectFile')
+  async readProjectFile(request: ReadProjectFileRequest): Promise<ProjectFileContentValue> {
+    const workspace = this.workspaceFor(request.workspaceId)
+    try {
+      const result = await loadProjectFile(workspace, request.fileId)
+      return { file: result.file, contentBase64: result.content.toString('base64') }
+    } catch (error) {
+      throw projectFileRemoteError(error, undefined, request.fileId)
+    }
   }
 
   /**
@@ -236,6 +383,14 @@ export class WorkspaceController extends TypertRemoteService {
     return this.commands.unpinSession(request)
   }
 
+  private workspaceFor(workspaceId: WorkspaceId): Workspace {
+    const workspace = this.ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) {
+      throw new RemoteError('workspace/not-found', `Workspace "${workspaceId}" not found`, { workspaceId })
+    }
+    return workspace
+  }
+
   /**
    * Stream a complete Workspace baseline followed by ordered increments. A
    * non-owner receives only the Workspaces and Sessions `allows()` admits.
@@ -303,6 +458,79 @@ export class WorkspaceController extends TypertRemoteService {
       }
     }
   }
+}
+
+/**
+ * Decide whether this runtime composes managed Workspaces, validating the pair
+ * of paths once at construction so a misconfigured runtime fails loud at load.
+ * @param config - resolved controller configuration.
+ * @returns both paths when managed mode is configured, otherwise undefined.
+ */
+function resolveManagedMode(config: ResolvedConfig): { personal: string; projects: string } | undefined {
+  const personal = config.personalWorkspacePath
+  const projects = config.managedProjectsRoot
+  if (personal === undefined && projects === undefined) return undefined
+  if (personal === undefined || projects === undefined) {
+    throw new Error('managed Workspaces require both personalWorkspacePath and managedProjectsRoot')
+  }
+  if (!isAbsolute(personal) || !isAbsolute(projects)) {
+    throw new Error('managed Workspace paths must be fully qualified')
+  }
+  if (isWithin(personal, projects) || isWithin(projects, personal)) {
+    throw new Error('personalWorkspacePath and managedProjectsRoot must not contain one another')
+  }
+  return { personal, projects }
+}
+
+/** Whether `candidate` is `root` itself or a descendant of it. */
+function isWithin(root: string, candidate: string): boolean {
+  const offset = relative(resolve(root), resolve(candidate))
+  return offset === '' || (!offset.startsWith('..') && !isAbsolute(offset))
+}
+
+/**
+ * Map one project-file failure onto the stable Remote vocabulary.
+ * @param error - failure raised while storing, listing, or reading material.
+ * @param name - requested display name, when the failed verb had one.
+ * @param fileId - requested version identity, when the failed verb had one.
+ * @returns the Remote error, or the original failure when it is not a project-file refusal.
+ */
+function projectFileRemoteError(error: unknown, name?: string, fileId?: string): unknown {
+  if (!(error instanceof ProjectFileError)) return error
+  switch (error.code) {
+    case 'invalid':
+      return new RemoteError(
+        'workspace/file-invalid',
+        error.message,
+        name === undefined ? {} : { name },
+        { cause: error },
+      )
+    case 'too-large':
+      return new RemoteError(
+        'workspace/file-too-large',
+        error.message,
+        error.bytes === undefined
+          ? { limit: MAX_PROJECT_FILE_BYTES }
+          : { bytes: error.bytes, limit: MAX_PROJECT_FILE_BYTES },
+        { cause: error },
+      )
+    case 'not-found':
+      return new RemoteError(
+        'workspace/file-not-found',
+        error.message,
+        { fileId: fileId ?? '' },
+        { cause: error },
+      )
+  }
+}
+
+/** The stable refusal of a verb only a managed runtime composes. */
+function notManaged(verb: string): RemoteError<'workspace/not-managed'> {
+  return new RemoteError(
+    'workspace/not-managed',
+    `'${verb}' requires a managed platform runtime`,
+    {},
+  )
 }
 
 /* v8 ignore next 3 -- closed-union backstop. */

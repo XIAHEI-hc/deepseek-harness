@@ -378,6 +378,27 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
 
 /**
+ * Report the Workspace capabilities this runtime composes.
+ * @returns whether project directories are Host-managed.
+ */
+@Remote('capabilities') capabilities(): WorkspaceCapabilities
+
+/**
+ * Resolve the fixed personal Workspace of a managed runtime, creating it on
+ * first use. A personal (non-managed) runtime refuses the verb.
+ * @returns the durable personal Workspace projection.
+ */
+@Remote('ensurePersonal') async ensurePersonal(): Promise<WorkspaceValue>
+
+/**
+ * Create one project from a display name and a retry-stable request id. The
+ * Host allocates the directory under the configured managed root.
+ * @param request - user-typed title and caller request id.
+ * @returns the committed Workspace and whether this call created it.
+ */
+@Remote('createManaged') async createManaged(request: WorkspaceManagedCreateRequest): Promise<WorkspaceCreateValue>
+
+/**
  * Initialize or reuse the default Workspace during first-use startup. The
  * directory name is fixed, so the Host never renames or relocates an
  * existing default; its initial title is that same name, which browser
@@ -407,6 +428,30 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @returns the updated Workspace projection.
  */
 @Remote('setInstructions') setInstructions(request: WorkspaceSetInstructionsRequest): Promise<WorkspaceValue>
+
+/**
+ * List the material files explicitly added to one project. Every returned
+ * row names a version stored under the Workspace directory; a chat
+ * attachment never appears here.
+ * @param request - the Workspace whose material list is read.
+ * @returns the stored versions, newest first.
+ */
+@Remote('projectFiles') async projectFiles(request: WorkspaceProjectFilesRequest): Promise<ProjectFileListValue>
+
+/**
+ * Add one file to a project's material list. A later add of the same display
+ * name becomes another version; existing versions keep their bytes.
+ * @param request - target Workspace, display name, and base64 content.
+ * @returns the committed version.
+ */
+@Remote('addProjectFile') async addProjectFile(request: AddProjectFileRequest): Promise<ProjectFileValue>
+
+/**
+ * Read one stored project material version.
+ * @param request - target Workspace and version identity.
+ * @returns the version row and its base64 bytes.
+ */
+@Remote('readProjectFile') async readProjectFile(request: ReadProjectFileRequest): Promise<ProjectFileContentValue>
 
 /**
  * Remove one Workspace registration while retaining files and Sessions.
@@ -599,6 +644,29 @@ async create(path: string, title?: string): Promise<Workspace>
  * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
  */
 initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined>
+
+/**
+ * Resolve the fixed personal Workspace of a managed (platform) runtime. The
+ * record is created once and reused on every later call, including when
+ * projects or Session history already exist and when the retained
+ * `defaultWorkspaceId` points at a registration that was removed.
+ * @param path - Fully qualified personal directory; created recursively when absent.
+ * @returns the durable personal Workspace.
+ */
+ensurePersonal(path: string): Promise<Workspace>
+
+/**
+ * Create one project under a Host-managed root, or finish the attempt a
+ * previous call with the same request id started. The directory name is
+ * allocated by the Host, so the title never influences the filesystem path.
+ * The request is journaled before the directory exists, which lets a retry
+ * adopt a project whose registration or response was lost.
+ * @param request - title, request id, and the Host-managed root.
+ * @returns the durable Workspace and whether this call created it.
+ * @throws {WorkspaceManagedRequestConflictError} when the id was used with another title.
+ * @throws {WorkspaceNameConflictError} when another Workspace already holds the title.
+ */
+createManaged(request: ManagedWorkspaceRequest): Promise<ManagedWorkspaceResult>
 
 /**
  * Look up a workspace by id.

@@ -47,6 +47,18 @@ const workspacePendingMutation = z.discriminatedUnion('operation', [
 ])
 
 /**
+ * One durable managed-project creation attempt, keyed by the caller's request
+ * id. `directory` is allocated by the Host before registration, so a retry can
+ * finish the same attempt after a lost response or an interrupted register.
+ * `workspaceId` is absent until the Workspace record is durable.
+ */
+const managedWorkspaceRequest = z.object({
+  title: z.string(),
+  directory: z.string(),
+  workspaceId: workspaceId.optional(),
+})
+
+/**
  * Durable registry state. `initialized` distinguishes a valid empty registry
  * from one that still needs the header-only history bootstrap;
  * `workspaceIds` is the authoritative display order. `archivedSessionIds` is
@@ -67,6 +79,8 @@ export const workspaceDomainState = z.object({
   pinnedSessionIds: z.array(sessionId).default([]),
   /** Product-level project membership keyed by Session; the Session's own cwd stays authoritative for execution. */
   sessionProjectIds: z.record(z.string(), workspaceId).default({}),
+  /** Managed-project attempts keyed by caller request id; records written before the field existed default to none. */
+  managedRequests: z.record(z.string(), managedWorkspaceRequest).default({}),
   pendingMutation: workspacePendingMutation.optional(),
 })
 
@@ -81,11 +95,18 @@ export type WorkspaceDomainState = z.infer<typeof workspaceDomainState>
  */
 export const workspaceDomainSpec = defineDomain({
   name: 'workspace',
-  version: 3,
-  compatibleVersions: [1, 2],
+  version: 4,
+  compatibleVersions: [1, 2, 3],
   global: {
     schema: workspaceDomainState,
-    initial: { initialized: false, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [], sessionProjectIds: {} },
+    initial: {
+      initialized: false,
+      workspaceIds: [],
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+      sessionProjectIds: {},
+      managedRequests: {},
+    },
   },
   tables: { workspaces: domainTable<WorkspaceId, WorkspaceRecord>(workspaceRecord) },
 })

@@ -5,6 +5,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { SESSION_FORMAT_VERSION, Session, type SessionId } from '@deepseek-ai/dsh-session'
 import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { installProjectContext } from '../src/project-context.ts'
@@ -39,7 +42,7 @@ function fakeAgent(): Agent {
 async function mount(instructions: string, revision: number, path = DIR) {
   const ctx = new Context()
   const workspace = {
-    id: brandString<WorkspaceId>('workspace-a'), title: 'Benchmark', instructions, instructionsRevision: revision,
+    id: brandString<WorkspaceId>('workspace-a'), path, title: 'Benchmark', instructions, instructionsRevision: revision,
   }
   ctx.provide('workspaceRegistry', { resolveByPath: async (value: string) => value === path ? workspace : undefined } as never)
   ctx.provide('workingDirectory', { ensure: async () => path } as never)
@@ -70,6 +73,34 @@ it('prepends the project instructions with the revision the turn ran with', asyn
   const source = decision.messages[0]?.source
   expect(source).toMatchObject({ kind: 'project-context', workspaceId: 'workspace-a', instructionsRevision: 2 })
   expect(JSON.stringify(decision.messages[0]?.content)).toContain('Compare datasets before metrics.')
+})
+
+it('lists project material with paths relative to the working directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-project-context-'))
+  const fileId = '11111111-1111-4111-8111-111111111111'
+  try {
+    await mkdir(join(root, '.dsh-project-files', fileId), { recursive: true })
+    await writeFile(join(root, '.dsh-project-files', fileId, '说明.txt'), '蓝色')
+    await writeFile(
+      join(root, '.dsh-project-files', fileId, 'meta.json'),
+      JSON.stringify({ name: '说明.txt', addedAt: '2026-01-01T00:00:00.000Z' }),
+    )
+    const ctx = await mount('', 0, root)
+    const decision = await step(ctx, fakeAgent())
+    expect(decision.kind).toBe('enter')
+    if (decision.kind !== 'enter') return
+    expect(decision.messages).toHaveLength(1)
+    expect(decision.messages[0]?.source).toMatchObject({
+      kind: 'project-context',
+      workspaceId: 'workspace-a',
+      instructionsRevision: 0,
+      projectFileIds: [fileId],
+    })
+    expect(JSON.stringify(decision.messages[0]?.content))
+      .toContain(`.dsh-project-files/${fileId}/说明.txt`)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('leaves the turn untouched when the project has no instructions', async () => {

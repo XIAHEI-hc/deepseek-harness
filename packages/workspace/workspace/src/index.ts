@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { mkdir, stat } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
@@ -83,6 +84,28 @@ export class WorkspaceArchivedSessionPinError extends Error {
   }
 }
 
+/** A managed-project request asked for a title another live Workspace already holds. */
+export class WorkspaceNameConflictError extends Error {
+  /**
+   * @param title - The conflicting display title.
+   */
+  constructor(readonly title: string) {
+    super(`workspace title '${title}' is already in use`)
+    this.name = 'WorkspaceNameConflictError'
+  }
+}
+
+/** One request id was retried with a different title; a request id names exactly one payload. */
+export class WorkspaceManagedRequestConflictError extends Error {
+  /**
+   * @param requestId - The reused request id.
+   */
+  constructor(readonly requestId: string) {
+    super(`managed project request '${requestId}' was already used for another title`)
+    this.name = 'WorkspaceManagedRequestConflictError'
+  }
+}
+
 /** A workspace reorder named a source or anchor absent from the durable registry order. */
 export class WorkspaceOrderInvalidError extends Error {
   /**
@@ -94,6 +117,23 @@ export class WorkspaceOrderInvalidError extends Error {
   }
 }
 
+
+/** One managed-project creation attempt, identified by the caller's stable request id. */
+export interface ManagedWorkspaceRequest {
+  /** Display title the user typed. */
+  readonly title: string
+  /** Caller-generated id reused by a retry of the same click. */
+  readonly requestId: string
+  /** Host-owned root under which the project directory is allocated. */
+  readonly root: string
+}
+
+/** Result of a managed-project creation or an idempotent retry of one. */
+export interface ManagedWorkspaceResult {
+  readonly workspace: Workspace
+  /** False when this request id had already committed the same project. */
+  readonly created: boolean
+}
 
 /** The session an archive request is about to write into the archive set. */
 export interface SessionActivityRequest {
@@ -297,6 +337,87 @@ export class WorkspaceRegistry extends Service {
       if ((await this.listStoredHeaders()).length > 0 || sessions.list().length > 0) return undefined
       return this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
     })
+  }
+
+  /**
+   * Resolve the fixed personal Workspace of a managed (platform) runtime. The
+   * record is created once and reused on every later call, including when
+   * projects or Session history already exist and when the retained
+   * `defaultWorkspaceId` points at a registration that was removed.
+   * @param path - Fully qualified personal directory; created recursively when absent.
+   * @returns the durable personal Workspace.
+   */
+  ensurePersonal(path: string): Promise<Workspace> {
+    return this.enqueueOperation(async () => {
+      if (!fullyQualifiedWorkspacePath(path)) throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
+      const state = this.requireState()
+      const retained = state.defaultWorkspaceId === undefined
+        ? undefined
+        : this.entities.get(state.defaultWorkspaceId)
+      if (retained !== undefined) return retained
+
+      await mkdir(path, { recursive: true })
+      const canonical = await realpathNormalize(path)
+      const existing = await this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
+      if (this.requireState().defaultWorkspaceId !== existing.id) {
+        await this.setState({ ...this.requireState(), initialized: true, defaultWorkspaceId: existing.id })
+      }
+      return existing
+    })
+  }
+
+  /**
+   * Create one project under a Host-managed root, or finish the attempt a
+   * previous call with the same request id started. The directory name is
+   * allocated by the Host, so the title never influences the filesystem path.
+   * The request is journaled before the directory exists, which lets a retry
+   * adopt a project whose registration or response was lost.
+   * @param request - title, request id, and the Host-managed root.
+   * @returns the durable Workspace and whether this call created it.
+   * @throws {WorkspaceManagedRequestConflictError} when the id was used with another title.
+   * @throws {WorkspaceNameConflictError} when another Workspace already holds the title.
+   */
+  createManaged(request: ManagedWorkspaceRequest): Promise<ManagedWorkspaceResult> {
+    return this.enqueueOperation(async () => {
+      const title = request.title.trim()
+      if (title === '') throw new TypeError('managed project title must not be blank')
+      if (!MANAGED_REQUEST_ID.test(request.requestId)) {
+        throw new TypeError('managed project request id must be 1-128 URL-safe characters')
+      }
+      if (!fullyQualifiedWorkspacePath(request.root)) {
+        throw new TypeError(`managed project root is not fully qualified: '${request.root}'`)
+      }
+      const recorded = this.requireState().managedRequests[request.requestId]
+      if (recorded !== undefined) {
+        if (recorded.title !== title) throw new WorkspaceManagedRequestConflictError(request.requestId)
+        return await this.completeManagedRequest(request.requestId, recorded)
+      }
+      const duplicate = this.list().find(workspace => workspace.title === title)
+      if (duplicate !== undefined) throw new WorkspaceNameConflictError(title)
+
+      const directory = managedProjectDirectory(request.root)
+      await this.setState({
+        ...this.requireState(),
+        managedRequests: {
+          ...this.requireState().managedRequests,
+          [request.requestId]: { title, directory },
+        },
+      })
+      await mkdir(directory, { recursive: true })
+      const canonical = await realpathNormalize(directory)
+      const workspace = await this.createCanonical(canonical, title)
+      await this.finalizeManagedRequest(request.requestId, workspace.id)
+      return { workspace, created: true }
+    })
+  }
+
+  /**
+   * Identity of the retained personal Workspace, even when its registration was
+   * removed; a managed runtime uses it to label that row apart from projects.
+   * @returns the durable personal Workspace id, or undefined before one existed.
+   */
+  get defaultWorkspaceId(): WorkspaceId | undefined {
+    return this.requireState().defaultWorkspaceId
   }
 
   /**
@@ -647,6 +768,42 @@ export class WorkspaceRegistry extends Service {
     return entity
   }
 
+  /**
+   * Finish one journaled managed-project attempt: adopt the registration if a
+   * previous call committed it, otherwise register the recorded directory.
+   */
+  private async completeManagedRequest(
+    requestId: string,
+    recorded: { readonly title: string; readonly directory: string; readonly workspaceId?: WorkspaceId | undefined },
+  ): Promise<ManagedWorkspaceResult> {
+    if (recorded.workspaceId !== undefined) {
+      const existing = this.entities.get(recorded.workspaceId)
+      if (existing !== undefined) return { workspace: existing, created: false }
+    }
+    let workspace = await this.resolveByPath(recorded.directory).catch(() => undefined)
+    if (workspace === undefined) {
+      await mkdir(recorded.directory, { recursive: true })
+      const canonical = await realpathNormalize(recorded.directory)
+      workspace = await this.createCanonical(canonical, recorded.title)
+    }
+    await this.finalizeManagedRequest(requestId, workspace.id)
+    return { workspace, created: true }
+  }
+
+  /** Record the Workspace a managed request committed, so later retries return it unchanged. */
+  private async finalizeManagedRequest(requestId: string, workspaceId: WorkspaceId): Promise<void> {
+    const state = this.requireState()
+    const recorded = state.managedRequests[requestId]
+    if (recorded === undefined || recorded.workspaceId === workspaceId) return
+    await this.setState({
+      ...state,
+      managedRequests: {
+        ...state.managedRequests,
+        [requestId]: { ...recorded, workspaceId },
+      },
+    })
+  }
+
   private async deleteKnown(id: WorkspaceId): Promise<boolean> {
     const entity = this.entities.get(id)
     if (entity === undefined) return false
@@ -791,21 +948,9 @@ export class WorkspaceRegistry extends Service {
       .map(([id]) => id)
 
     if (!sameIds(state.workspaceIds, workspaceIds)) {
-      await this.setState({
-        initialized: false,
-        workspaceIds,
-        archivedSessionIds: state.archivedSessionIds,
-        pinnedSessionIds: state.pinnedSessionIds,
-        sessionProjectIds: state.sessionProjectIds,
-      })
+      await this.setState({ ...state, initialized: false, workspaceIds })
     }
-    await this.setState({
-      initialized: true,
-      workspaceIds,
-      archivedSessionIds: state.archivedSessionIds,
-      pinnedSessionIds: state.pinnedSessionIds,
-      sessionProjectIds: state.sessionProjectIds,
-    })
+    await this.setState({ ...state, initialized: true, workspaceIds })
   }
 
   private validateStoredState(state: WorkspaceDomainState): void {
@@ -972,5 +1117,23 @@ export class WorkspaceRegistry extends Service {
 
 const sameSessionIds = (left: readonly SessionId[], right: readonly SessionId[]): boolean =>
   left.length === right.length && left.every((id, index) => id === right[index])
+
+/** Opacity and length bound of a caller-generated managed-project request id. */
+const MANAGED_REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+/**
+ * Allocate the directory of one managed project under its configured root.
+ * The name is a fresh UUID, so a display title never reaches the path and a
+ * retry never collides with an existing directory.
+ */
+function managedProjectDirectory(root: string): string {
+  const resolvedRoot = resolve(root)
+  const candidate = resolve(resolvedRoot, `project-${randomUUID()}`)
+  const offset = relative(resolvedRoot, candidate)
+  if (offset === '' || offset === '..' || offset.startsWith(`..${sep}`) || isAbsolute(offset)) {
+    throw new TypeError('managed project directory escapes the configured root')
+  }
+  return candidate
+}
 
 export default WorkspaceRegistry

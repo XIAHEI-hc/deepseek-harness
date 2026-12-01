@@ -41,8 +41,17 @@ The [Workspace registry](../../workspace/workspace/README.md#first-use-workspace
 | --- | --- | --- |
 | `documentsDirectory` | System Documents directory | Fully qualified Host directory override |
 | `documentsLookupTimeoutMs` | `10000` | Positive maximum duration of OS directory lookup, in milliseconds |
+| `personalWorkspacePath` | unset | Fixed personal conversation directory of a managed platform runtime |
+| `managedProjectsRoot` | unset | Host-owned root under which managed project directories are allocated |
 
 Documents lookup holds the registry mutation queue, so other Workspace mutations, including registration of a picked directory, can wait up to `documentsLookupTimeoutMs`. Cancellation can stop the lookup; after resolution succeeds, it does not roll back creation or registration.
+
+<a id="managed-platform-workspaces"></a>
+### Managed platform Workspaces
+
+Setting both `personalWorkspacePath` and `managedProjectsRoot` switches this controller into managed mode; setting one or nesting them is a configuration error at load. A managed runtime exposes `workspace.capabilities()` as `{ managedProjects: true }` and adds three verbs. `workspace.ensurePersonal()` resolves the one fixed personal directory, creating its registration on first use even when projects or Session history already exist and repairing a retained `defaultWorkspaceId` whose registration was removed; its projection carries `personal: true`, and `workspace.initializeDefault` delegates to it so older clients still reach a target. `workspace.createManaged({ title, requestId })` allocates `project-<uuid>` under the managed root and journals the attempt by request id before creating the directory, so retrying a lost response or a failed registration returns the committed project instead of allocating a second directory; the same request id with another title is `workspace/request-conflict`, and a live title is `workspace/name-conflict`. `workspace.create({ path })` is refused as `workspace/managed-only`, because a platform user manages names rather than host directories.
+
+`workspace.projectFiles({ workspaceId })`, `workspace.addProjectFile({ workspaceId, name, contentBase64 })`, and `workspace.readProjectFile({ workspaceId, fileId })` own explicit project material, separate from Session chat attachments. Each add stores one immutable version under `<workspace>/.dsh-project-files/<fileId>/` with a sidecar written last, so an interrupted add stays invisible and a same-name add becomes another version. Names must be plain file names, content is limited to 4 MiB, and reads return base64 bytes for the caller to preview or download. `installProjectContext` lists these versions, with paths relative to the Workspace, in the same logged `project-context` message that carries the project instructions, so an Agent can read project material in any Session of that project.
 
 -----
 

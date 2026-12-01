@@ -13,7 +13,8 @@
     "src/directory-picker.ts",
     "src/feed.ts",
     "src/default-directory.ts",
-    "src/project-context.ts"
+    "src/project-context.ts",
+    "src/project-files.ts"
   ],
   "references": [
     { "path": "../../util/brand" },

@@ -5382,6 +5382,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the Workspace and whether this call created it.',
       },
       {
+        signature: '@Remote(\'capabilities\') capabilities(): WorkspaceCapabilities',
+        description: 'Report the Workspace capabilities this runtime composes.',
+        parameters: [],
+        returns: 'whether project directories are Host-managed.',
+      },
+      {
+        signature: '@Remote(\'ensurePersonal\') async ensurePersonal(): Promise<WorkspaceValue>',
+        description: 'Resolve the fixed personal Workspace of a managed runtime, creating it on first use. A personal (non-managed) runtime refuses the verb.',
+        parameters: [],
+        returns: 'the durable personal Workspace projection.',
+      },
+      {
+        signature: '@Remote(\'createManaged\') async createManaged(request: WorkspaceManagedCreateRequest): Promise<WorkspaceCreateValue>',
+        description: 'Create one project from a display name and a retry-stable request id. The Host allocates the directory under the configured managed root.',
+        parameters: [{ name: 'request', description: 'user-typed title and caller request id.' }],
+        returns: 'the committed Workspace and whether this call created it.',
+      },
+      {
         signature: '@Remote(\'initializeDefault\') async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined>',
         description: 'Initialize or reuse the default Workspace during first-use startup. The directory name is fixed, so the Host never renames or relocates an existing default; its initial title is that same name, which browser consumers label in the reader\'s language.',
         parameters: [{ name: 'signal', description: 'caller lifetime; cancels native directory lookup.' }],
@@ -5404,6 +5422,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace one Workspace\'s project instructions. Later turns of its Sessions read the new text and record the revision they ran with.',
         parameters: [{ name: 'request', description: 'Workspace identity and replacement text.' }],
         returns: 'the updated Workspace projection.',
+      },
+      {
+        signature: '@Remote(\'projectFiles\') async projectFiles(request: WorkspaceProjectFilesRequest): Promise<ProjectFileListValue>',
+        description: 'List the material files explicitly added to one project. Every returned row names a version stored under the Workspace directory; a chat attachment never appears here.',
+        parameters: [{ name: 'request', description: 'the Workspace whose material list is read.' }],
+        returns: 'the stored versions, newest first.',
+      },
+      {
+        signature: '@Remote(\'addProjectFile\') async addProjectFile(request: AddProjectFileRequest): Promise<ProjectFileValue>',
+        description: 'Add one file to a project\'s material list. A later add of the same display name becomes another version; existing versions keep their bytes.',
+        parameters: [{ name: 'request', description: 'target Workspace, display name, and base64 content.' }],
+        returns: 'the committed version.',
+      },
+      {
+        signature: '@Remote(\'readProjectFile\') async readProjectFile(request: ReadProjectFileRequest): Promise<ProjectFileContentValue>',
+        description: 'Read one stored project material version.',
+        parameters: [{ name: 'request', description: 'target Workspace and version identity.' }],
+        returns: 'the version row and its base64 bytes.',
       },
       {
         signature: '@Remote(\'delete\') delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteValue>',
@@ -5528,6 +5564,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Initialize the default Workspace only while both the registry and Session history are empty. Repeated requests reuse its durable identity; deleting that registration permanently disables automatic creation.',
         parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory; called only for eligible creation, inside the registry mutation queue. Missing directories are created recursively before registration, and the initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. After resolution, caller cancellation does not roll back creation or registration.' }],
         returns: 'the initialized Workspace, or undefined when automatic creation is ineligible.',
+      },
+      {
+        signature: 'ensurePersonal(path: string): Promise<Workspace>',
+        description: 'Resolve the fixed personal Workspace of a managed (platform) runtime. The record is created once and reused on every later call, including when projects or Session history already exist and when the retained `defaultWorkspaceId` points at a registration that was removed.',
+        parameters: [{ name: 'path', description: 'Fully qualified personal directory; created recursively when absent.' }],
+        returns: 'the durable personal Workspace.',
+      },
+      {
+        signature: 'createManaged(request: ManagedWorkspaceRequest): Promise<ManagedWorkspaceResult>',
+        description: 'Create one project under a Host-managed root, or finish the attempt a previous call with the same request id started. The directory name is allocated by the Host, so the title never influences the filesystem path. The request is journaled before the directory exists, which lets a retry adopt a project whose registration or response was lost.',
+        parameters: [{ name: 'request', description: 'title, request id, and the Host-managed root.' }],
+        returns: 'the durable Workspace and whether this call created it.',
+        throws: ['{WorkspaceManagedRequestConflictError} when the id was used with another title.', '{WorkspaceNameConflictError} when another Workspace already holds the title.'],
       },
       {
         signature: 'get(id: WorkspaceId): Workspace | undefined',
@@ -6549,6 +6598,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
+  },
+  {
+    name: 'AddProjectFileRequest',
+    declaration: 'export interface AddProjectFileRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly name: string;\n    readonly contentBase64: string;\n}',
   },
   {
     name: 'AddShareSessionsRequest',
@@ -8575,6 +8628,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LspRange {\n    readonly start: LspPosition;\n    readonly end: LspPosition;\n}',
   },
   {
+    name: 'ManagedWorkspaceRequest',
+    declaration: 'export interface ManagedWorkspaceRequest {\n    readonly title: string;\n    readonly requestId: string;\n    readonly root: string;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceResult',
+    declaration: 'export interface ManagedWorkspaceResult {\n    readonly workspace: Workspace;\n    readonly created: boolean;\n}',
+  },
+  {
     name: 'ManagementError',
     declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'unsupported-platform\' | \'unexpected-package\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
@@ -9479,6 +9540,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProfileReconciliation {\n    warnings: string[];\n    pending: PendingModule[];\n    restartReason?: \'module-comparison\' | \'package-moved\';\n}',
   },
   {
+    name: 'ProjectFileContentValue',
+    declaration: 'export interface ProjectFileContentValue {\n    readonly file: ProjectFileView;\n    readonly contentBase64: string;\n}',
+  },
+  {
+    name: 'ProjectFileListValue',
+    declaration: 'export interface ProjectFileListValue {\n    readonly files: readonly ProjectFileView[];\n}',
+  },
+  {
+    name: 'ProjectFileValue',
+    declaration: 'export interface ProjectFileValue {\n    readonly file: ProjectFileView;\n}',
+  },
+  {
+    name: 'ProjectFileView',
+    declaration: 'export interface ProjectFileView {\n    readonly fileId: string;\n    readonly name: string;\n    readonly path: string;\n    readonly size: number;\n    readonly addedAt: string;\n}',
+  },
+  {
     name: 'ProjectionChangeListener',
     declaration: 'export type ProjectionChangeListener = (session: Session, key: Extract<keyof SessionProjectionMap, string>, value: unknown, seq: SessionSeq) => void;',
   },
@@ -9621,6 +9698,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReadOnlyReason',
     declaration: 'export type ReadOnlyReason = \'management-required\' | \'unaddressable\';',
+  },
+  {
+    name: 'ReadProjectFileRequest',
+    declaration: 'export interface ReadProjectFileRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly fileId: string;\n}',
   },
   {
     name: 'ReadResultView',
@@ -12119,6 +12200,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceByteReadOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly baseFile?: string;\n}',
   },
   {
+    name: 'WorkspaceCapabilities',
+    declaration: 'export interface WorkspaceCapabilities {\n    readonly managedProjects: boolean;\n}',
+  },
+  {
     name: 'WorkspaceChangedFile',
     declaration: 'export interface WorkspaceChangedFile {\n    path: string;\n    display: string;\n    added: number;\n    deleted: number;\n    binary?: true;\n    oversized?: true;\n}',
   },
@@ -12219,6 +12304,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceListValue {\n    readonly items: readonly WorkspaceView[];\n}',
   },
   {
+    name: 'WorkspaceManagedCreateRequest',
+    declaration: 'export interface WorkspaceManagedCreateRequest {\n    readonly title: string;\n    readonly requestId: string;\n}',
+  },
+  {
     name: 'WorkspaceMoveSessionRequest',
     declaration: 'export interface WorkspaceMoveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly workspaceId?: WorkspaceId;\n}',
   },
@@ -12237,6 +12326,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspacePinValue',
     declaration: 'export interface WorkspacePinValue {\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'WorkspaceProjectFilesRequest',
+    declaration: 'export interface WorkspaceProjectFilesRequest {\n    readonly workspaceId: WorkspaceId;\n}',
   },
   {
     name: 'WorkspaceRenameRequest',
@@ -12260,7 +12353,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceView',
-    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly instructions?: string;\n    readonly instructionsRevision?: number;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly instructions?: string;\n    readonly instructionsRevision?: number;\n    readonly personal?: boolean;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
   },
   {
     name: 'WorktreeCleanup',

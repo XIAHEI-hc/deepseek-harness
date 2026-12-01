@@ -4,7 +4,14 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceView } from '../types.ts'
+import type {
+  AddProjectFileRequest,
+  ProjectFileContentValue,
+  ProjectFileView,
+  WorkspaceCapabilities,
+  WorkspaceManagedCreateRequest,
+  WorkspaceView,
+} from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -59,6 +66,43 @@ export interface IWorkspaces {
    * @returns the prepared Workspace, or undefined when first-use initialization is ineligible; rejects on preparation failure.
    */
   initializeDefault(signal?: AbortSignal): Promise<WorkspaceView | undefined>
+  /**
+   * Read whether this runtime Host-manages project directories.
+   * @returns the capability projection.
+   */
+  capabilities(): Promise<WorkspaceCapabilities>
+  /**
+   * Resolve the fixed personal Workspace of a managed runtime.
+   * @returns the durable personal Workspace.
+   * @throws {WorkspaceCreateError} when the Host refuses or preparation fails.
+   */
+  ensurePersonal(): Promise<WorkspaceView>
+  /**
+   * Create one project from a name; the Host allocates its directory.
+   * @param input - display title and retry-stable request id.
+   * @returns the committed Workspace.
+   * @throws {WorkspaceCreateError} with the Host's conflict or validation code.
+   */
+  createManaged(input: WorkspaceManagedCreateRequest): Promise<WorkspaceView>
+  /**
+   * List the material files explicitly added to one project.
+   * @param workspaceId - the project whose material is listed.
+   * @returns stored versions, newest first.
+   */
+  projectFiles(workspaceId: WorkspaceId): Promise<readonly ProjectFileView[]>
+  /**
+   * Add one file to a project's material list.
+   * @param input - project, display name, and base64 bytes.
+   * @returns the committed version.
+   */
+  addProjectFile(input: AddProjectFileRequest): Promise<ProjectFileView>
+  /**
+   * Read one stored project material version.
+   * @param workspaceId - the project holding the file.
+   * @param fileId - stable version identity.
+   * @returns the version row and its base64 bytes.
+   */
+  readProjectFile(workspaceId: WorkspaceId, fileId: string): Promise<ProjectFileContentValue>
   /**
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
@@ -137,6 +181,42 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.initializeDefault(signal)
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value?.workspace
+  }
+
+  async capabilities(): Promise<WorkspaceCapabilities> {
+    const result = await this.model.capabilities()
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value
+  }
+
+  async ensurePersonal(): Promise<WorkspaceView> {
+    const result = await this.model.ensurePersonal()
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  async createManaged(input: WorkspaceManagedCreateRequest): Promise<WorkspaceView> {
+    const result = await this.model.createManaged(input)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  async projectFiles(workspaceId: WorkspaceId): Promise<readonly ProjectFileView[]> {
+    const result = await this.model.projectFiles(workspaceId)
+    if (!result.ok) throw commandError('project files', result.error)
+    return result.value.files
+  }
+
+  async addProjectFile(input: AddProjectFileRequest): Promise<ProjectFileView> {
+    const result = await this.model.addProjectFile(input)
+    if (!result.ok) throw commandError('project file add', result.error)
+    return result.value.file
+  }
+
+  async readProjectFile(workspaceId: WorkspaceId, fileId: string): Promise<ProjectFileContentValue> {
+    const result = await this.model.readProjectFile({ workspaceId, fileId })
+    if (!result.ok) throw commandError('project file read', result.error)
+    return result.value
   }
 
   async rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView> {

@@ -360,7 +360,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-api-workspace-controller`
 
 - `inject`: `remoteAccess` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/workspace-controller/src/index.ts:42`](../packages/api/workspace-controller/src/index.ts)
+- `source`: [`packages/api/workspace-controller/src/index.ts:63`](../packages/api/workspace-controller/src/index.ts)
 
 ```ts config-catalog
 /** First-use directory policy for the Host account. */
@@ -369,6 +369,14 @@ export interface Config {
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
   documentsLookupTimeoutMs?: number
+  /**
+   * Fixed personal directory of a managed platform runtime; composed together
+   * with {@link managedProjectsRoot}, which together switch the controller into
+   * managed mode.
+   */
+  personalWorkspacePath?: string
+  /** Host-owned root under which managed project directories are allocated. */
+  managedProjectsRoot?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-workspace-controller -->
@@ -4839,6 +4847,31 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-goal -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-integration -->
+<a id="deepseek-aidsh-tool-integration"></a>
+
+## `@deepseek-ai/dsh-tool-integration`
+
+- `inject`: `tools` · `commands`
+- `source`: [`packages/integration/tool-integration/src/index.ts:43`](../packages/integration/tool-integration/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. Empty URL or capability disables every tool. */
+export interface Config {
+  /** Platform gateway base URL. */
+  apiUrl?: string
+  /** Runtime capability token injected by the platform. */
+  capability?: string
+  /** Request timeout in milliseconds. */
+  timeoutMs?: number
+  /** Cap on resource and artifact text returned to the model. */
+  maxContentChars?: number
+  /** Optional file persisting fusion-session ids across runtime restarts. */
+  stateFile?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-integration -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-jobs -->
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -5668,6 +5701,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-file-drag` | — | [`packages/client/ui-file-drag/src/index.ts`](../packages/client/ui-file-drag/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-integration-workbench` | — | [`packages/client/ui-integration-workbench/src/index.ts`](../packages/client/ui-integration-workbench/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |

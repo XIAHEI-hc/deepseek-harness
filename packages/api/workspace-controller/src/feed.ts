@@ -22,22 +22,24 @@ type WorkspaceFeedFrame = Exclude<WorkspaceFollowFrame, { readonly type: 'replac
 /**
  * Project one authoritative Workspace entity into its Remote value.
  * @param workspace - authoritative registry entity.
+ * @param personal - whether this is the managed runtime's personal Workspace.
  * @returns detached Workspace projection for Remote consumers.
  */
-export function workspaceView(workspace: Workspace): WorkspaceView {
+export function workspaceView(workspace: Workspace, personal = false): WorkspaceView {
   return {
     workspaceId: workspace.id,
     path: workspace.path,
     title: workspace.title,
     instructions: workspace.instructions,
     instructionsRevision: workspace.instructionsRevision,
+    ...(personal ? { personal: true } : {}),
     sessionIds: [...workspace.sessionIds],
     createdAt: workspace.createdAt,
     updatedAt: workspace.updatedAt,
   }
 }
 
-function changedWorkspaceView(workspaceId: string, value: unknown): WorkspaceView {
+function changedWorkspaceView(workspaceId: string, value: unknown, personal: boolean): WorkspaceView {
   const record: WorkspaceRecord = workspaceRecord.parse(value)
   return {
     workspaceId: brandString<WorkspaceId>(workspaceId),
@@ -45,6 +47,7 @@ function changedWorkspaceView(workspaceId: string, value: unknown): WorkspaceVie
     title: record.title,
     instructions: record.instructions ?? '',
     instructionsRevision: record.instructionsRevision ?? 0,
+    ...(personal ? { personal: true } : {}),
     sessionIds: [...record.sessionIds],
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -78,8 +81,9 @@ export class WorkspaceFeed {
    * @returns all active Workspaces plus archived and pinned Session identities.
    */
   baseline(): WorkspaceBaseline {
+    const personalId = this.ctx.workspaceRegistry.defaultWorkspaceId
     return {
-      items: this.ctx.workspaceRegistry.list().map(workspaceView),
+      items: this.ctx.workspaceRegistry.list().map(workspace => workspaceView(workspace, workspace.id === personalId)),
       archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds],
       pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds],
     }
@@ -117,7 +121,10 @@ export class WorkspaceFeed {
           throw new Error(`committed Workspace registry references missing Workspace "${id}"`)
         }
         this.knownIds.add(id)
-        this.publish({ type: 'upsert', workspace: workspaceView(workspace) })
+        this.publish({
+          type: 'upsert',
+          workspace: workspaceView(workspace, id === this.ctx.workspaceRegistry.defaultWorkspaceId),
+        })
       }
       this.order = nextOrder
       if (orderChanged) this.publish({ type: 'order', workspaceIds: [...state.workspaceIds] })
@@ -142,7 +149,11 @@ export class WorkspaceFeed {
     if (!this.knownIds.has(change.key)) return
     this.publish({
       type: 'upsert',
-      workspace: changedWorkspaceView(change.key, change.value),
+      workspace: changedWorkspaceView(
+        change.key,
+        change.value,
+        change.key === this.ctx.workspaceRegistry.defaultWorkspaceId,
+      ),
     })
   }
 

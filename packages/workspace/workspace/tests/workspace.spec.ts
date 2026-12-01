@@ -17,14 +17,16 @@ import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-
 import WorkspaceRegistry, {
   type WorkspaceId,
   type workspaceDomainState,
+  WorkspaceManagedRequestConflictError,
   WorkspaceMoveInvalidError,
+  WorkspaceNameConflictError,
   WorkspaceOrderInvalidError,
 } from '../src/index.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from '../src/index.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath } from '../src/paths.ts'
 import * as workspacePaths from '../src/paths.ts'
 
-const DOMAIN_VERSION = 2
+const DOMAIN_VERSION = 4
 
 const header = (id: string, cwd?: string, createdAt = 0): SessionHeader => ({
   version: SESSION_FORMAT_VERSION,
@@ -179,6 +181,9 @@ function storedState(pool: MemoryMediaPool): WorkspaceDomainState {
   // rewrite every bootstrap expectation.
   if (Object.keys(state.sessionProjectIds ?? {}).length === 0) {
     delete (state as Partial<WorkspaceDomainState>).sessionProjectIds
+  }
+  if (Object.keys(state.managedRequests ?? {}).length === 0) {
+    delete (state as Partial<WorkspaceDomainState>).managedRequests
   }
   if (state.pendingMutation === undefined) delete (state as Partial<WorkspaceDomainState>).pendingMutation
   return state
@@ -1560,6 +1565,113 @@ describe('first-use Workspace preparation', () => {
     expect(storedState(pool).defaultWorkspaceId).toBeUndefined()
     await expect(realpath(join(h.directoryRoot, 'nested', 'Workspace'))).resolves.toBe(join(h.directoryRoot, 'nested', 'Workspace'))
     expect(await h.registry.initializeDefault(h.resolveDirectory)).toBeDefined()
+  })
+})
+
+describe('managed personal and project Workspaces', () => {
+  const contexts: Context[] = []
+
+  afterEach(async () => {
+    for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
+  })
+
+  async function managed(options: HarnessOptions = {}) {
+    const root = await makeDir('managed')
+    const result = await harness({ liveSessions: [], ...options })
+    contexts.push(result.ctx)
+    return {
+      ...result,
+      root,
+      personal: join(root, 'workspaces', 'default'),
+      projects: join(root, 'workspaces', 'projects'),
+    }
+  }
+
+  it('creates the personal Workspace once and reuses it beside existing projects', async () => {
+    const h = await managed()
+    const project = await h.registry.create(await makeDir('managed/workspaces/existing'), 'Existing')
+    const personal = await h.registry.ensurePersonal(h.personal)
+    expect(personal.path).toBe(await realpath(h.personal))
+    expect(personal.title).toBe(defaultWorkspaceTitle(h.personal))
+    expect(await h.registry.ensurePersonal(h.personal)).toBe(personal)
+    expect(h.registry.list()).toEqual([personal, project])
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(personal.id)
+    expect(h.registry.defaultWorkspaceId).toBe(personal.id)
+  })
+
+  it('repairs a personal registration that was removed while history remains', async () => {
+    const h = await managed({ sessions: [header('older')] })
+    const first = await h.registry.ensurePersonal(h.personal)
+    await h.registry.delete(first.id)
+    const repaired = await h.registry.ensurePersonal(h.personal)
+    expect(repaired.id).not.toBe(first.id)
+    expect(repaired.path).toBe(first.path)
+    expect(h.registry.list()).toEqual([repaired])
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(repaired.id)
+  })
+
+  it('creates one project per request id and returns the committed project on retry', async () => {
+    const h = await managed()
+    const request = { title: 'My first project', requestId: 'request-1', root: h.projects }
+    const first = await h.registry.createManaged(request)
+    expect(first.created).toBe(true)
+    expect(first.workspace.title).toBe('My first project')
+    expect(first.workspace.path.startsWith(await realpath(h.projects))).toBe(true)
+    expect(basename(first.workspace.path)).toMatch(/^project-/)
+    const retried = await h.registry.createManaged(request)
+    expect(retried.created).toBe(false)
+    expect(retried.workspace).toBe(first.workspace)
+    expect(h.registry.list()).toHaveLength(1)
+    expect(storedState(h.pool).managedRequests[request.requestId]).toMatchObject({
+      title: request.title,
+      workspaceId: first.workspace.id,
+    })
+  })
+
+  it('rejects a reused request id with a different title and a duplicate live title', async () => {
+    const h = await managed()
+    const request = { title: 'Project A', requestId: 'request-a', root: h.projects }
+    await h.registry.createManaged(request)
+    await expect(h.registry.createManaged({ ...request, title: 'Project B' }))
+      .rejects.toBeInstanceOf(WorkspaceManagedRequestConflictError)
+    await expect(h.registry.createManaged({ title: 'Project A', requestId: 'request-b', root: h.projects }))
+      .rejects.toBeInstanceOf(WorkspaceNameConflictError)
+    expect(h.registry.list()).toHaveLength(1)
+  })
+
+  it('serializes two concurrent calls of the same request into one project', async () => {
+    const h = await managed()
+    const request = { title: 'Concurrent', requestId: 'request-concurrent', root: h.projects }
+    const [left, right] = await Promise.all([
+      h.registry.createManaged(request),
+      h.registry.createManaged(request),
+    ])
+    expect(left.workspace.id).toBe(right.workspace.id)
+    expect(h.registry.list()).toHaveLength(1)
+  })
+
+  it('finishes a journaled request whose registration failed, keeping one directory', async () => {
+    const pool = new MemoryMediaPool()
+    const h = await managed({ pool, backend: selectiveFailureBackend(pool, { putAt: 1 }) })
+    const request = { title: 'Retryable', requestId: 'request-retry', root: h.projects }
+    await expect(h.registry.createManaged(request)).rejects.toThrow('selected bootstrap put failure')
+    expect(h.registry.list()).toEqual([])
+    const recovered = await h.registry.createManaged(request)
+    expect(recovered.workspace.title).toBe('Retryable')
+    expect(h.registry.list()).toEqual([recovered.workspace])
+    const entries = await import('node:fs/promises').then(fs => fs.readdir(h.projects))
+    expect(entries).toHaveLength(1)
+  })
+
+  it('rejects a relative root and a blank title before allocating anything', async () => {
+    const h = await managed()
+    await expect(h.registry.createManaged({ title: 'Relative', requestId: 'relative', root: 'projects' }))
+      .rejects.toThrow('not fully qualified')
+    await expect(h.registry.createManaged({ title: '   ', requestId: 'blank', root: h.projects }))
+      .rejects.toThrow('must not be blank')
+    await expect(h.registry.createManaged({ title: 'Bad id', requestId: 'bad id', root: h.projects }))
+      .rejects.toThrow('request id')
+    expect(h.registry.list()).toEqual([])
   })
 })
 

@@ -240,6 +240,9 @@ function buildContainerEnvironment(config: RuntimeConfig, spec: RuntimeStartSpec
     `DSH_GATEWAY_MAX_LIFETIME_SECONDS=${String(spec.runtimeAuth.maxLifetimeSeconds)}`,
     `DSH_RUNTIME_SUBJECT=${spec.userId}`,
     `DSH_RUNTIME_GENERATION=${String(spec.generation)}`,
+    // Managed personal Workspace and project root inside this user's mounted space.
+    `DSH_RUNTIME_PERSONAL_WORKSPACE=${posix.join(config.containerDataRoot, 'workspaces', 'default')}`,
+    `DSH_RUNTIME_PROJECTS_ROOT=${posix.join(config.containerDataRoot, 'workspaces', 'projects')}`,
     'NO_COLOR=1',
   ]
 }

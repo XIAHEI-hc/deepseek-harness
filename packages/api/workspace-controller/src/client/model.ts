@@ -5,11 +5,18 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/remote'
 import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type {
+  AddProjectFileRequest,
+  ProjectFileContentValue,
+  ProjectFileListValue,
+  ProjectFileValue,
+  ReadProjectFileRequest,
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,
   WorkspaceBaseline,
+  WorkspaceCapabilities,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
+  WorkspaceManagedCreateRequest,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
@@ -110,6 +117,62 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     const result = await this.remote.initializeDefault(signal)
     if (result.ok && result.value !== undefined) this.upsert(result.value.workspace)
     return result
+  }
+
+  /**
+   * Read the Workspace capabilities this runtime composes.
+   * @returns generated Remote result.
+   */
+  async capabilities(): Promise<RemoteResult<WorkspaceCapabilities>> {
+    return await this.remote.capabilities()
+  }
+
+  /**
+   * Resolve the personal Workspace of a managed runtime and merge its row.
+   * @returns generated Remote result.
+   */
+  async ensurePersonal(): Promise<RemoteResult<WorkspaceValue>> {
+    const result = await this.remote.ensurePersonal()
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * Create one managed project and merge its authoritative row.
+   * @param request - display title and retry-stable request id.
+   * @returns generated Remote result.
+   */
+  async createManaged(request: WorkspaceManagedCreateRequest): Promise<RemoteResult<WorkspaceCreateValue>> {
+    const result = await this.remote.createManaged(request)
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * Read one project's material list.
+   * @param workspaceId - the project whose material is listed.
+   * @returns generated Remote result.
+   */
+  async projectFiles(workspaceId: WorkspaceId): Promise<RemoteResult<ProjectFileListValue>> {
+    return await this.remote.projectFiles({ workspaceId })
+  }
+
+  /**
+   * Add one project material version.
+   * @param request - project, display name, and base64 bytes.
+   * @returns generated Remote result.
+   */
+  async addProjectFile(request: AddProjectFileRequest): Promise<RemoteResult<ProjectFileValue>> {
+    return await this.remote.addProjectFile(request)
+  }
+
+  /**
+   * Read one project material version.
+   * @param request - project and version identity.
+   * @returns generated Remote result.
+   */
+  async readProjectFile(request: ReadProjectFileRequest): Promise<RemoteResult<ProjectFileContentValue>> {
+    return await this.remote.readProjectFile(request)
   }
 
   /**

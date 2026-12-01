@@ -12,6 +12,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import RemoteAccessService, { type RemoteAccessCondition, type RemoteAccessRole } from '@deepseek-ai/dsh-api-remote-access'
 import WorkspaceController from '../src/index.ts'
 import { DEFAULT_WORKSPACE_DIRECTORY } from '../src/default-workspace.ts'
+import { MAX_PROJECT_FILE_BYTES } from '../src/project-files.ts'
 import { WorkspaceFeed } from '../src/feed.ts'
 import type { WorkspaceFollowFrame } from '../src/types.ts'
 import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -52,7 +53,7 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-async function harness(options: { systemDocuments?: boolean } = {}) {
+async function harness(options: { systemDocuments?: boolean; managedRoot?: string } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
   tempDirs.push(root)
   const ctx = new Context()
@@ -72,8 +73,15 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
     resources: { register: vi.fn(() => dispose) },
   } as never)
   new RemoteAccessService(ctx)
-  const controller = new WorkspaceController(ctx, options.systemDocuments === true ? {} : { documentsDirectory: root })
-  return { controller, ctx, root, storageDomain }
+  const managedRoot = options.managedRoot
+  const config = managedRoot === undefined
+    ? options.systemDocuments === true ? {} : { documentsDirectory: root }
+    : {
+      personalWorkspacePath: join(managedRoot, 'workspaces', 'default'),
+      managedProjectsRoot: join(managedRoot, 'workspaces', 'projects'),
+    }
+  const controller = new WorkspaceController(ctx, config)
+  return { controller, ctx, root, storageDomain, managedRoot }
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -636,6 +644,127 @@ it('lists the accounts Workspaces in registry order', async () => {
   const ids = listed.items.map(item => item.workspaceId)
   expect(ids).toEqual([second.workspace.workspaceId, first.workspace.workspaceId])
   expect(listed.items[0]).toMatchObject({ title: 'beta', instructions: '', instructionsRevision: 0 })
+})
+
+describe('managed platform Workspaces', () => {
+  function managedHarness() {
+    const managedRoot = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-managed-')))
+    tempDirs.push(managedRoot)
+    return harness({ managedRoot })
+  }
+
+  it('reports managed capabilities and creates the personal Workspace outside the project list', async () => {
+    const { controller, ctx, managedRoot } = await managedHarness()
+    expect(controller.capabilities()).toEqual({ managedProjects: true })
+
+    const first = await controller.ensurePersonal()
+    const personalPath = join(managedRoot!, 'workspaces', 'default')
+    expect(first.workspace).toMatchObject({ path: personalPath, personal: true })
+    expect(existsSync(personalPath)).toBe(true)
+
+    const created = await controller.createManaged({ title: 'Project one', requestId: 'req-1' })
+    expect(created.created).toBe(true)
+    expect(created.workspace.title).toBe('Project one')
+    expect(created.workspace.personal).toBeUndefined()
+    expect(created.workspace.path.startsWith(realpathSync.native(join(managedRoot!, 'workspaces', 'projects')))).toBe(true)
+
+    const listed = controller.list().items
+    expect(listed.map(item => item.workspaceId)).toEqual([
+      created.workspace.workspaceId,
+      first.workspace.workspaceId,
+    ])
+    expect(listed.find(item => item.workspaceId === first.workspace.workspaceId)?.personal).toBe(true)
+    expect(ctx.workspaceRegistry.defaultWorkspaceId).toBe(first.workspace.workspaceId)
+  })
+
+  it('returns the committed project when the same request id is retried', async () => {
+    const { controller } = await managedHarness()
+    const request = { title: 'Idempotent', requestId: 'req-retry' }
+    const first = await controller.createManaged(request)
+    const retried = await controller.createManaged(request)
+    expect(retried.created).toBe(false)
+    expect(retried.workspace.workspaceId).toBe(first.workspace.workspaceId)
+    expect(controller.list().items).toHaveLength(1)
+  })
+
+  it('rejects a reused request id with another title and a duplicate live title', async () => {
+    const { controller } = await managedHarness()
+    await controller.createManaged({ title: 'Blue', requestId: 'req-blue' })
+    await expect(controller.createManaged({ title: 'Green', requestId: 'req-blue' }))
+      .rejects.toMatchObject({ code: 'workspace/request-conflict', details: { requestId: 'req-blue' } })
+    await expect(controller.createManaged({ title: 'Blue', requestId: 'req-other' }))
+      .rejects.toMatchObject({ code: 'workspace/name-conflict', details: { name: 'Blue' } })
+  })
+
+  it('refuses client-supplied paths and malformed titles in managed mode', async () => {
+    const { controller, root } = await managedHarness()
+    await expect(controller.create({ path: stageDir(root, 'legacy') }))
+      .rejects.toMatchObject({ code: 'workspace/managed-only' })
+    await expect(controller.createManaged({ title: '  ', requestId: 'blank' }))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.createManaged({ title: 'Bad id', requestId: 'not allowed' }))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
+  it('keeps the personal product out of managed mode', async () => {
+    const { controller } = await harness()
+    expect(controller.capabilities()).toEqual({ managedProjects: false })
+    await expect(controller.ensurePersonal()).rejects.toMatchObject({ code: 'workspace/not-managed' })
+    await expect(controller.createManaged({ title: 'Nope', requestId: 'req' }))
+      .rejects.toMatchObject({ code: 'workspace/not-managed' })
+  })
+
+})
+
+describe('project material files', () => {
+  const encode = (value: string): string => Buffer.from(value, 'utf8').toString('base64')
+
+  it('stores, lists, and reads project material independent of any Session', async () => {
+    const { controller, root } = await harness()
+    const project = await controller.create({ path: stageDir(root, 'project') })
+    const workspaceId = project.workspace.workspaceId
+    expect(await controller.projectFiles({ workspaceId })).toEqual({ files: [] })
+
+    const blue = await controller.addProjectFile({ workspaceId, name: '说明.txt', contentBase64: encode('蓝色\n') })
+    expect(blue.file).toMatchObject({ name: '说明.txt', path: expect.stringMatching(/^\.dsh-project-files\/[0-9a-f-]{36}\/说明\.txt$/u), size: 7 })
+    const listed = await controller.projectFiles({ workspaceId })
+    expect(listed.files.map(file => file.fileId)).toEqual([blue.file.fileId])
+
+    const read = await controller.readProjectFile({ workspaceId, fileId: blue.file.fileId })
+    expect(read.file).toEqual(blue.file)
+    expect(Buffer.from(read.contentBase64, 'base64').toString('utf8')).toBe('蓝色\n')
+  })
+
+  it('keeps a same-name add as another version instead of replacing the first', async () => {
+    const { controller, root } = await harness()
+    const project = await controller.create({ path: stageDir(root, 'versions') })
+    const workspaceId = project.workspace.workspaceId
+    const first = await controller.addProjectFile({ workspaceId, name: '说明.txt', contentBase64: encode('蓝色') })
+    const second = await controller.addProjectFile({ workspaceId, name: '说明.txt', contentBase64: encode('绿色') })
+    expect(second.file.fileId).not.toBe(first.file.fileId)
+    const listed = await controller.projectFiles({ workspaceId })
+    expect(listed.files).toHaveLength(2)
+    const firstBytes = await controller.readProjectFile({ workspaceId, fileId: first.file.fileId })
+    const secondBytes = await controller.readProjectFile({ workspaceId, fileId: second.file.fileId })
+    expect(Buffer.from(firstBytes.contentBase64, 'base64').toString('utf8')).toBe('蓝色')
+    expect(Buffer.from(secondBytes.contentBase64, 'base64').toString('utf8')).toBe('绿色')
+  })
+
+  it('refuses traversal names, malformed content, oversized files, and unknown versions', async () => {
+    const { controller, root } = await harness()
+    const project = await controller.create({ path: stageDir(root, 'guards') })
+    const workspaceId = project.workspace.workspaceId
+    await expect(controller.addProjectFile({ workspaceId, name: '../escape.txt', contentBase64: encode('x') }))
+      .rejects.toMatchObject({ code: 'workspace/file-invalid' })
+    await expect(controller.addProjectFile({ workspaceId, name: 'a.txt', contentBase64: 'not base64' }))
+      .rejects.toMatchObject({ code: 'workspace/file-invalid' })
+    const oversized = Buffer.alloc(MAX_PROJECT_FILE_BYTES + 1).toString('base64')
+    await expect(controller.addProjectFile({ workspaceId, name: 'big.bin', contentBase64: oversized }))
+      .rejects.toMatchObject({ code: 'workspace/file-too-large' })
+    await expect(controller.readProjectFile({ workspaceId, fileId: '00000000-0000-4000-8000-000000000000' }))
+      .rejects.toMatchObject({ code: 'workspace/file-not-found' })
+    expect((await controller.projectFiles({ workspaceId })).files).toEqual([])
+  })
 })
 
 it('moves a Session between projects without touching its own log', async () => {

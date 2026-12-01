@@ -173,6 +173,10 @@ function buildProcessEnvironment(
   environment.DSH_GATEWAY_MAX_LIFETIME_SECONDS = String(spec.runtimeAuth.maxLifetimeSeconds)
   environment.DSH_RUNTIME_SUBJECT = spec.userId
   environment.DSH_RUNTIME_GENERATION = String(spec.generation)
+  // The runtime overlay reads these to bind the managed personal Workspace and
+  // the project root inside this user's own space; neither is client-supplied.
+  environment.DSH_RUNTIME_PERSONAL_WORKSPACE = spec.space.defaultWorkspace
+  environment.DSH_RUNTIME_PROJECTS_ROOT = join(spec.space.workspaces, 'projects')
   environment.NO_COLOR = '1'
   for (const [name, value] of Object.entries(extraEnv)) environment[name] = value
   for (const [name, value] of Object.entries(spec.extraEnv ?? {})) environment[name] = value
