@@ -1,8 +1,8 @@
 {
-  "projectA": "cd14ca59-6613-4bba-a60f-5cb2100b7565",
-  "projectB": "d1a9c2c2-e7e6-4016-8658-2b1a9cdecf96",
-  "sessionA": "session-46ab5d08-3ea1-426e-be76-21e812ba41fb",
-  "projectBHadFragment": true,
+  "projectA": "f1164726-ca81-46f2-afb8-6d5e7c9a376c",
+  "projectB": "60fe1106-90e3-43a0-ae47-c6fbc3db1eb8",
+  "sessionA": "session-85541af5-bd36-40ba-a67f-e8485453d0e3",
+  "projectBHadFragment": false,
   "projectACompleteAnswer": true,
   "answerSurvivedReload": true
 }
