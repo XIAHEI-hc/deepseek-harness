@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -704,6 +704,38 @@ describe('managed platform Workspaces', () => {
       .rejects.toMatchObject({ code: 'gateway/bad-request' })
     await expect(controller.createManaged({ title: 'Bad id', requestId: 'not allowed' }))
       .rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
+  it('recovers a journaled request whose directory creation failed', async () => {
+    const { controller, managedRoot } = await managedHarness()
+    const workspacesDir = join(managedRoot!, 'workspaces')
+    mkdirSync(workspacesDir, { recursive: true })
+    writeFileSync(join(workspacesDir, 'projects'), 'occupied')
+    const request = { title: 'Directory retry', requestId: 'req-directory' }
+    await expect(controller.createManaged(request)).rejects.toThrow()
+    expect(controller.list().items).toEqual([])
+    rmSync(join(workspacesDir, 'projects'))
+    mkdirSync(join(workspacesDir, 'projects'), { recursive: true })
+    const recovered = await controller.createManaged(request)
+    expect(recovered.created).toBe(true)
+    expect(recovered.workspace.title).toBe('Directory retry')
+    expect(controller.list().items.filter(item => item.title === 'Directory retry')).toHaveLength(1)
+  })
+
+  it('keeps the project id and its material after a rename', async () => {
+    const { controller } = await managedHarness()
+    const created = await controller.createManaged({ title: 'Before rename', requestId: 'req-rename' })
+    const workspaceId = created.workspace.workspaceId
+    await controller.addProjectFile({
+      workspaceId,
+      name: '说明.txt',
+      contentBase64: Buffer.from('蓝色\n', 'utf8').toString('base64'),
+    })
+    const renamed = await controller.rename({ workspaceId, title: 'After rename' })
+    expect(renamed.workspace.workspaceId).toBe(workspaceId)
+    expect(renamed.workspace.title).toBe('After rename')
+    expect((await controller.projectFiles({ workspaceId })).files).toHaveLength(1)
+    expect(controller.list().items.filter(item => item.workspaceId === workspaceId)).toHaveLength(1)
   })
 
   it('keeps the personal product out of managed mode', async () => {
