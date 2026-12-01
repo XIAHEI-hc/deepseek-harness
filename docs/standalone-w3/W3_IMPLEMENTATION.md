@@ -82,13 +82,20 @@ S0 回归（2026-12-01）：
 
 证据：[result.log](evidence/w3-s8/result.log)、[result.json](evidence/w3-s8/result.json)、[backup-point.json](evidence/w3-s8/backup-point.json)、[migrate-home.log](evidence/w3-s8/migrate-home.log)。部署与回滚步骤已更新到 [DEPLOYMENT.md](DEPLOYMENT.md) §5 与 [ROLLBACK.md](ROLLBACK.md) §4。
 
-## 7 尚未完成（下一轮输入）
+## 7 S4、S5、S7 补充验证
+
+- S4-03：控制器 host 用例覆盖目录创建失败（托管根下的 `projects` 被文件占用）、注册写入失败（注入 `putRecord` 失败）和同请求键响应丢失重试；三组都只留下一个项目，已有内容保留。
+- S4-04：托管项目改名后 `workspaceId` 不变，项目资料仍可列出；项目没有独立 URL，聊天与文件按 Workspace/Session ID 访问。
+- S5-01：浏览器在「S5项目一」新建两条会话、在「S5项目二」新建一条，分别发送提示；三个提示各落入自己的会话存储，续聊只追加打开的会话。会话分组计数 2/1，证据见 [s5-sessions.json](evidence/w3-browser/s5-sessions.json) 与 [s5-project-sessions.png](evidence/w3-browser/s5-project-sessions.png)。
+- S7-01：同一浏览器上下文 A 注销后 B 登录，页面没有 A 的项目标题、未发送草稿、项目文件或会话搜索结果，同一查询显示「无匹配会话」；证据见 [s7-switch.json](evidence/w3-browser/s7-switch.json) 与 [s7-after-switch.png](evidence/w3-browser/s7-after-switch.png)。
+
+## 8 尚未完成（下一轮输入）
 
 1. S1-03：Runtime 休眠/唤醒与启动失败重试的端到端用例。
 2. S2-02/S2-04：旧数据三种状态（已有项目、仅有历史、默认登记被移除）的升级副本，以及默认登记失败后的刷新/重试与双标签页。
 3. S4-03/S4-04：目录创建后/注册后/响应前三处中断注入，以及托管项目改名后的旧链接、聊天和文件连续性。
-4. S5：项目内多条真实会话分组与续聊、切项目时的流式归属、Session 已创建但 attach 失败的重试。
+4. S5：切项目时流式回复的归属、项目指令在两个项目中的执行记录、Session 已创建但 attach 失败的重试。
 5. S6：聊天附件与项目资料并列的继承关系；真实模型逐字读取项目资料并生成 `回执.txt`（依赖 S3）；上传中断与同名冲突页面实测。
-6. S7：同一浏览器 A 退出 B 登录后的草稿/搜索/预览缓存、后台任务与实时事件隔离；个人版 profile 的浏览器回归。
+6. S7：后台任务与实时事件的跨身份隔离；个人版 profile 的浏览器回归。
 7. S8：旧 `header.cwd` 与缺失路径的映射清单、compose/目标机上的镜像升级与回滚、容量与长稳数据（本地副本演练已完成）。
 8. 外部条件：真实 W3 租户（S1-05）与正式模型/目标部署（S3、S8-05）。

@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "one": 2,
+    "two": 1
+  },
+  "sessions": {
+    "olderInOne": "session-682cf594-9909-4e41-be1e-51a88c797f40",
+    "newerInOne": "session-1d986c8f-294a-4c9c-877e-e8ad394c79df",
+    "onlyInTwo": "session-3b0cbb34-07d0-4fa7-98c6-de4102ebabfe"
+  },
+  "independentLogs": true,
+  "continuationAppendedToOpenedSession": true,
+  "errors": []
+}

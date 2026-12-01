@@ -1,0 +1,21 @@
+{
+  "probe": "same browser context switches from W3 A to W3 B",
+  "steps": [
+    "A creates the managed project A私有项目 with A资料.txt and the Session A私有会话",
+    "A types the unsent draft A的未发送草稿 and searches A私有会话",
+    "POST /auth/logout with the CSRF token, then W3 B logs in through the same provider",
+    "the page reloads and the same search query runs again"
+  ],
+  "observations": {
+    "logoutStatus": 200,
+    "leakedProjectTitle": false,
+    "leakedDraftText": false,
+    "leakedProjectFile": false,
+    "leakedSessionTitle": false,
+    "searchAfterSwitch": "无匹配会话",
+    "visibleIdentity": "User B / W3 · uid-b"
+  },
+  "screenshot": "s7-after-switch.png",
+  "command": "node .w3/w3-s7-switch.mjs",
+  "date": "2026-12-02"
+}
