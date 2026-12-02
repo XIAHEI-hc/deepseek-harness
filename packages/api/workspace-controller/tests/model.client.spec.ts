@@ -3,8 +3,15 @@ import {
   ClientWorkspaceModel, type WorkspaceRemote,
 } from '../src/client/index.ts'
 import type {
+  AddProjectFileRequest,
+  ProjectFileContentValue,
+  ProjectFileListValue,
+  ProjectFileValue,
+  ProjectFileView,
+  ReadProjectFileRequest,
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,
+  WorkspaceCapabilities,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
   WorkspaceDeleteRequest,
@@ -13,11 +20,13 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceListValue,
+  WorkspaceManagedCreateRequest,
   WorkspaceMoveSessionRequest,
   WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
+  WorkspaceProjectFilesRequest,
   WorkspaceRenameRequest,
   WorkspaceSetInstructionsRequest,
   WorkspaceUnarchiveSessionRequest,
@@ -50,6 +59,16 @@ function workspace(
 
 function remoteOk<T>(value: T): RemoteResult<T> {
   return { ok: true, value }
+}
+
+function projectFile(name: string): ProjectFileView {
+  return {
+    fileId: `file-${name}`,
+    name,
+    path: `.dsh-project-files/${name}`,
+    size: 0,
+    addedAt: '2026-01-01T00:00:00.000Z',
+  }
 }
 
 function workspaceError(error: RemoteFailure): RemoteResult<never> {
@@ -120,6 +139,36 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   list(): Promise<RemoteResult<WorkspaceListValue>> {
     this.record('list', {})
     return Promise.resolve(remoteOk({ items: [workspace('default')] }))
+  }
+
+  capabilities(): Promise<RemoteResult<WorkspaceCapabilities>> {
+    this.record('capabilities', {})
+    return Promise.resolve(remoteOk({ managedProjects: false }))
+  }
+
+  ensurePersonal(): Promise<RemoteResult<WorkspaceValue>> {
+    this.record('ensurePersonal', {})
+    return Promise.resolve(remoteOk({ workspace: workspace('personal') }))
+  }
+
+  createManaged(request: WorkspaceManagedCreateRequest): Promise<RemoteResult<WorkspaceCreateValue>> {
+    this.record('createManaged', request)
+    return Promise.resolve(remoteOk({ workspace: workspace(request.title), created: true }))
+  }
+
+  projectFiles(request: WorkspaceProjectFilesRequest): Promise<RemoteResult<ProjectFileListValue>> {
+    this.record('projectFiles', request)
+    return Promise.resolve(remoteOk({ files: [] }))
+  }
+
+  addProjectFile(request: AddProjectFileRequest): Promise<RemoteResult<ProjectFileValue>> {
+    this.record('addProjectFile', request)
+    return Promise.resolve(remoteOk({ file: projectFile(request.name) }))
+  }
+
+  readProjectFile(request: ReadProjectFileRequest): Promise<RemoteResult<ProjectFileContentValue>> {
+    this.record('readProjectFile', request)
+    return Promise.resolve(remoteOk({ file: projectFile(request.fileId), contentBase64: '' }))
   }
 
   setInstructions(request: WorkspaceSetInstructionsRequest): Promise<RemoteResult<WorkspaceValue>> {
@@ -210,6 +259,62 @@ describe('ClientWorkspaceModel', () => {
     ))
     await expect(model.initializeDefault()).resolves.toMatchObject({ ok: false })
     expect(model.getSnapshot()).toBe(before)
+  })
+
+  it('reads managed capabilities without changing the snapshot', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    baseline(model, [workspace('kept')])
+
+    await expect(model.capabilities()).resolves.toEqual({ ok: true, value: { managedProjects: false } })
+    expect(remote.calls).toContainEqual({ method: 'capabilities', request: {} })
+    expect(model.getSnapshot().items.map(item => item.workspaceId)).toEqual(['kept'])
+  })
+
+  it('merges the personal Workspace and leaves the list unchanged on refusal', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    baseline(model)
+
+    await expect(model.ensurePersonal()).resolves.toMatchObject({ ok: true })
+    expect(model.getSnapshot().items.map(item => item.workspaceId)).toEqual(['personal'])
+
+    remote.ensurePersonal = () => Promise.resolve(
+      workspaceError(new RemoteError('workspace/not-managed', 'needs managed mode', {})),
+    )
+    const before = model.getSnapshot()
+    await expect(model.ensurePersonal()).resolves.toMatchObject({ ok: false })
+    expect(model.getSnapshot()).toBe(before)
+  })
+
+  it('merges the created project row and leaves the list unchanged on refusal', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    baseline(model)
+
+    await expect(model.createManaged({ title: 'Blue', requestId: 'req-1' }))
+      .resolves.toMatchObject({ ok: true, value: { created: true } })
+    expect(model.getSnapshot().items.map(item => item.workspaceId)).toEqual(['Blue'])
+
+    remote.createManaged = () => Promise.resolve(
+      workspaceError(new RemoteError('workspace/request-conflict', 'reused request id', { requestId: 'req-1' })),
+    )
+    const before = model.getSnapshot()
+    await expect(model.createManaged({ title: 'Green', requestId: 'req-1' })).resolves.toMatchObject({ ok: false })
+    expect(model.getSnapshot()).toBe(before)
+  })
+
+  it('passes the project material verbs to the Remote unchanged', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    baseline(model)
+
+    await expect(model.projectFiles(wid('project'))).resolves.toEqual({ ok: true, value: { files: [] } })
+    await expect(model.addProjectFile({ workspaceId: wid('project'), name: 'notes.txt', contentBase64: '' }))
+      .resolves.toMatchObject({ ok: true, value: { file: { name: 'notes.txt' } } })
+    await expect(model.readProjectFile({ workspaceId: wid('project'), fileId: 'notes.txt' }))
+      .resolves.toMatchObject({ ok: true, value: { file: { fileId: 'file-notes.txt' }, contentBase64: '' } })
+    expect(remote.calls.map(call => call.method)).toEqual(['projectFiles', 'addProjectFile', 'readProjectFile'])
   })
 
   it('replaces reconnect state and applies ordered increments', () => {

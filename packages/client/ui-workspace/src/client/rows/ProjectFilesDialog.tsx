@@ -24,9 +24,9 @@ async function base64Of(file: File): Promise<string> {
 }
 
 /** Decode one carrier payload back to bytes for a browser download. */
-function bytesOf(contentBase64: string): Uint8Array {
+function bytesOf(contentBase64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(contentBase64)
-  const bytes = new Uint8Array(binary.length)
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length))
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
   return bytes
 }

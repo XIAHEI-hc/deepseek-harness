@@ -140,7 +140,7 @@ describe('Session creation failures', () => {
       (error: unknown) => error,
     )
     expect(failure).toMatchObject({ code: 'session/workspace-attach-failed' })
-    const failedSessionId = (failure as RemoteError).details.sessionId as SessionId
+    const failedSessionId = (failure as RemoteError<'session/workspace-attach-failed'>).details.sessionId
     expect(failedSessionId).toBe('minted-session')
 
     const retried = await controller.create({ workspaceId: workspace.id, sessionId: failedSessionId })

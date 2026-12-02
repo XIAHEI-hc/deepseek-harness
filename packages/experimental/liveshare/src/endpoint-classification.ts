@@ -159,8 +159,14 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'directoryPicker/list': 'owner-only', // owner filesystem picker
   'directoryPicker/pick': 'owner-only', // owner filesystem picker
   'workspace/archiveSession': 'owner-only', // owner archives a Session
+  'workspace/capabilities': 'owner-only', // owner reads the managed capabilities of its own runtime
   'workspace/create': 'owner-only', // owner creates a Workspace
+  'workspace/createManaged': 'owner-only', // owner creates a project in its own account
+  'workspace/ensurePersonal': 'owner-only', // owner prepares the fixed personal Workspace of its own account
   'workspace/list': 'owner-only', // owner reads the Workspaces of its own account
+  'workspace/projectFiles': 'owner-only', // owner reads the project material of its own Workspace
+  'workspace/addProjectFile': 'owner-only', // owner adds project material to its own Workspace
+  'workspace/readProjectFile': 'owner-only', // owner reads the project material of its own Workspace
   'workspace/setInstructions': 'owner-only', // owner edits its project instructions
   'workspace/moveSession': 'owner-only', // owner groups a Session under a project
   'workspace/delete': 'owner-only', // owner deletes a Workspace
