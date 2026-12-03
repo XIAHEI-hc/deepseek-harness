@@ -60,7 +60,7 @@
     "@deepseek-ai/dsh-util-text-search": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-skill-plaza": "workspace:*",
-    "react": "^18.2.0"
+    "react": "^19.3.1"
   },
   "files": [
     "locale/*.json",

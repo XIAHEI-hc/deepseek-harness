@@ -33,7 +33,7 @@ import {
   PlazaPage, type PlazaDetailView, type PlazaMutation, type PlazaSnapshot, type PlazaUseResult,
 } from './PlazaPage.tsx'
 import { en, zh, ja, es, fr, de, ru, pt, NS, type SkillPlazaKey } from './locales.ts'
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Skills plaza copy. */
     skillPlaza: SkillPlazaKey

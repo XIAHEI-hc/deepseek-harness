@@ -7,7 +7,7 @@
  * per-user DSH instance (`/api/runtime/*`), separate from the model provider's
  * own sign-in state.
  */
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings shell declares and renders 'settings.platform-launcher'.
 import type { SettingsPlatformLauncherOwnerProps } from '@deepseek-ai/dsh-client-ui-settings-general/client'
 // Type-only: the layout shell declares and renders 'shell.overlay'.

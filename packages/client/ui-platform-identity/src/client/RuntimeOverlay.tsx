@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
   Button, IconLoadingOutlineMedium, IconWarningOutlineMedium,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RuntimeOverlayComponentProps } from './contract.ts'
 import css from './RuntimeOverlay.module.css'
 

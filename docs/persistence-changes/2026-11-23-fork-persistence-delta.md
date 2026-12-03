@@ -27,20 +27,20 @@ id: 2026-11-23-fork-persistence-delta
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-11-19-cua-input-notices"
-    after: "0eae9705ea499ebe53079c434eea7f8bb9223a8ca28eac3c9199f816343104c2"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "3c10aef7a4a01040af4d351e51edae8992281939cb79ef26731bc1b3e12c69d7"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-11-19-cua-input-notices"
-    after: "002e1dcca8f12f5215627d9b8630afcd720b026428b251d27a730f466504c90a"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "b3b54bf68b4d0007a3a66773afa2001b1f305dde291040ba787d1f83ed429370"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-11-19-cua-input-notices"
-    after: "6ecc5ec88e441562d58bc96ee4aa25ec3baafc7b3903dd4f75e5556139b3aec5"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "60fe5ba2e154c737468e0010a8fa45f41801ab5ef802ccf2fe513dd5fe99088d"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-11-19-cua-input-notices"
-    after: "9ad7672c1809dae84b8923e0f3f0eda7c4a5ccfaafd5fabfbd0ef254e6475006"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "793aef64aa5948855b0bdc267161bec89904def9dbd41c8d16bdad450bfb5b9c"
     decision: same-version
 ```
 

@@ -27,7 +27,7 @@ export type {
 } from './contract.ts'
 export type { PlatformKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Platform account entry and personal-runtime overlay copy. */
     platform: PlatformKey

@@ -8,7 +8,7 @@
  * user's chat runtime.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   FusionJob,
   FusionJobView,

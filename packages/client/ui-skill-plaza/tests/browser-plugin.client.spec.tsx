@@ -7,7 +7,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { PlazaDraftContent, PlazaMediaAsset, PlazaSkillEntry } from '@deepseek-ai/dsh-skill-plaza/types'
 import { GenerateSkillButton, GenerateSkillCard, SkillPicker } from '../src/client/Actions.tsx'

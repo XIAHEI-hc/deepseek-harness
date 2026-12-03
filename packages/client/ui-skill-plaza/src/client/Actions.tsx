@@ -8,7 +8,7 @@
  * Both entries read the same per-Session generation store.
  */
 import { useState, type ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PlazaSkillEntry } from '@deepseek-ai/dsh-skill-plaza/types'
 import type { GenerationStage, GenerationStatus, GenerationStoreProps, GenerationTask } from './generation-store.ts'
 import type { SkillPlazaKey } from './locales.ts'
