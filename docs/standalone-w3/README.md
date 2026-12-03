@@ -2,6 +2,8 @@
 
 本目录记录在 `XIAHEI-hc/deepseek-harness` 仓库内实现的独立多用户平台：DSH 自身通过 W3 登录，每个身份拥有独立 DSH Runtime 与数据卷，Gateway 按有效 Session 路由 HTTP/WS，生产禁用旧 token 入口，Mock 仅限开发/测试。W3 只提供账号认证，平台不依赖任何其他业务系统。
 
+平台模式与个人版是同一份代码的两种组合：W3 身份只出现在平台运行时，因此平台的每个用户 Runtime 不再加载 DeepSeek 账号界面（登录对话框、账号菜单、账号与余额分区、额度提示）和预览版标识（须知弹窗与首页 hero 角标）；个人版保留它们，因为它的浏览器没有平台身份可登录。两边的分界写在 `deploy/runtime/platform-runtime.patch.yml`。
+
 ## 文档索引
 
 | 文档 | 内容 |
@@ -29,7 +31,7 @@ services/platform/           平台服务（TypeScript，仅 PostgreSQL 身份�
   tests/                     单元/组件测试；tests/e2e/ 真实双用户端到端
 deploy/                      生产镜像、compose、运行时 overlay、初始化/备份/升级/回滚脚本
 packages/client/ui-platform-identity/   原生 DSH 前端平台身份插件
-deploy/runtime/platform-runtime.patch.yml  禁用 authentication-token、装配 authentication-gateway
+deploy/runtime/platform-runtime.patch.yml  禁用 authentication-token、DeepSeek 账号界面与预览版说明，装配 authentication-gateway
 ```
 
 ## 快速开始（本地开发）

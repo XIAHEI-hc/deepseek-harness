@@ -100,6 +100,8 @@ Duration    41.96s
 | 第二个身份 | 以另一 Mock subject 重启平台后，侧栏显示 `User B` + `W3 · local-002`（`evidence/native-ui-with-user-b.png`） |
 | 模型供应商未登录 | 原生“Get started”供应商对话框未完成登录，平台登录与原生界面仍可用 |
 
+上表在第 2 节记录的运行之后又变了组合：`deploy/runtime/platform-runtime.patch.yml` 现在禁用 `ui-settings-account` 与 `ui-account-notifications`，并把 `ui-settings-models` 的 `credentialOnboarding` 与 `welcomeNotice`、`ui-conversation` 的 `previewBadge` 关掉，因此“模型供应商未登录”一步不再出现该对话框，账号菜单不再来自 DeepSeek 账号插件，首页也不再显示预览版角标。这条组合待按 [ACCEPTANCE_MATRIX.csv](ACCEPTANCE_MATRIX.csv) 的 UI-10 在浏览器与最终安装栈复测。
+
 同时验证了客户端插件真实进入原生模块清单：页面 `__DSH_BOOT__` 的启动组合包含`@deepseek-ai/dsh-client-ui-platform-identity/client.js`，该启动组合（6.0 MB JS）经 Gateway 代理返回 200 并包含插件代码。
 
 ## 3.4 真实容器隔离验证（WSL2 Linux Docker，60 断言全 PASS）

@@ -8,9 +8,31 @@
 #
 # Every value that varies per user comes from the environment the supervisor
 # sets on the child process; nothing here is read from the browser.
+#
+# W3 identity is this deployment's only login. The DeepSeek account surfaces —
+# the browser sign-in dialog, the sidebar account menu, balance and quota
+# notices, the provider onboarding step, the preview notice, and the hero's
+# preview badge — belong to the personal build and are absent here. The
+# personal build keeps them because its browser has no platform identity to
+# sign in with.
 
 - id: authentication-token
   disabled: true
+
+- id: ui-settings-account
+  disabled: true
+
+- id: ui-account-notifications
+  disabled: true
+
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+    welcomeNotice: false
+
+- id: ui-conversation
+  config:
+    previewBadge: false
 
 - insert:
     - id: authentication-gateway
