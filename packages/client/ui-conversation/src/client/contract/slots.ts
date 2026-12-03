@@ -505,7 +505,11 @@ export interface ConversationInjected {
    */
   moveDraft: WorkspaceSessionAdopter
   /** Session-addressed composer block source, or the stable absent source. */
-  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  hooks: {
+    composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    /** Whether the blank-conversation hero carries the preview badge; one source serves every occurrence. */
+    previewBadge: ObservableSnapshot<boolean>
+  }
 }
 
 /** Business callbacks injected into the strict Session body. */

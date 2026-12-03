@@ -146,6 +146,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** Whether the Hero carries the preview badge; absent keeps it. */
+    previewBadge?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -382,6 +384,7 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      usePreviewBadge: select => select(options.previewBadge ?? true),
       useInput,
       inputActions,
       renderSlot,
@@ -451,6 +454,12 @@ describe('Hero chrome', () => {
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
     expect(view.queryByText('Into the Unknown')).toBeNull()
+    expect(view.queryByText('Preview')).toBeNull()
+  })
+
+  it('omits the preview badge while keeping the default headline', () => {
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} previewBadge={false} />)
+    expect(view.getByText('Into the Unknown')).toBeTruthy()
     expect(view.queryByText('Preview')).toBeNull()
   })
 })
@@ -599,6 +608,12 @@ describe('ConversationRoot resident composer', () => {
     const fallback = b.view.container.querySelector('[data-chain-overlay-fallback="conversation.composer"]')
     expect(seat?.contains(takeover)).toBe(true)
     expect(seat?.contains(fallback)).toBe(true)
+  })
+
+  it('hero phase: omits the preview badge when the occurrence turns it off', () => {
+    const off = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { previewBadge: false })
+    expect(off.view.getAllByText('探索未至之境').length).toBeGreaterThan(0)
+    expect(off.view.queryAllByText('预览版')).toHaveLength(0)
   })
 
   it('hero phase: keeps sidebar controls accessible while hiding conversation chrome', () => {

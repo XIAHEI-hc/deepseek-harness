@@ -52,7 +52,7 @@ function sessionFakeFor() {
   } satisfies SessionBehaviorOverrides
 }
 
-async function bench(renderQuote = false) {
+async function bench(renderQuote = false, config: object = syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 })) {
   const runtime = await SlotTestRuntime.create()
   const rootUpload = vi.fn(() => Promise.resolve({
     ok: true as const,
@@ -121,7 +121,7 @@ async function bench(renderQuote = false) {
     </SessionProvider>
   ) : null)
 
-  const feature = await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
+  const feature = await runtime.mount({ inject: [...inject], apply }, config as never)
   if (renderQuote) await runtime.mount(messageQuotes)
   runtime.renderRoot()
   const entryOf = (key: 'main.conversation' | 'conversation.session' | 'conversation.session.header' | 'conversation.composer.bar') =>
@@ -172,6 +172,21 @@ async function bench(renderQuote = false) {
 }
 
 describe('Conversation inject API', () => {
+  it('keeps the hero preview badge unless the Host turns it off and follows a live edit', async () => {
+    const value = createSnapshotStore<boolean | undefined>(undefined)
+    const read = (): boolean | undefined => value.getSnapshot()
+    const ref = { get: read, getSnapshot: read, subscribe: (fn: () => void) => value.subscribe(fn) }
+    const b = await bench(false, { busyEnter: 'queue', maxConcurrentFileUploads: 2, previewBadge: ref })
+    onTestFinished(() => b.runtime.dispose())
+    const source = b.residentApi(undefined).hooks.previewBadge
+    expect(source.getSnapshot()).toBe(true)
+    const listener = vi.fn()
+    const unsubscribe = source.subscribe(listener)
+    value.set(false)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(source.getSnapshot()).toBe(false)
+    unsubscribe()
+  })
   it.each(['zh', 'en'])('submits empty continuation input in the %s locale', async (locale) => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())

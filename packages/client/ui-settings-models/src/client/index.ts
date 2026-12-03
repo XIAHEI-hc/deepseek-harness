@@ -1,7 +1,8 @@
 /**
  * Models settings and product-onboarding plugin, browser half. It registers
  * the Models page plus the ordered preview-notice and official-DeepSeek
- * onboarding dialogs, whose UI shares this package's modal wrapper. The Host
+ * onboarding dialogs, whose UI shares this package's modal wrapper. Both
+ * dialogs are deployment-gated and absent from a native shell. The Host
  * settings and credential contracts stay behind their existing wire APIs.
  * Export discipline:
  * packages/client/AGENTS.md.
@@ -49,6 +50,9 @@ const NS = 'settings.models'
 /** Credential-onboarding choice while the Host sends none; the Host schema default. */
 const ABSENT_CREDENTIAL_ONBOARDING = true
 
+/** Welcome-notice choice while the Host sends none; the Host schema default. */
+const ABSENT_WELCOME_NOTICE = true
+
 export type {
   ModelsSettingsState, ProviderDirectoryEntry, ProviderRow,
 } from './store.ts'
@@ -79,7 +83,9 @@ export const inject = [
  * the ledger, wire its store to the connection, and keep it fresh on every
  * pushed invalidation (settings, credentials, or provider topology).
  * @param ctx - client root context.
- * @param config - Host-synced credential-onboarding choice, followed live until the official-DeepSeek step mounts.
+ * @param config - Host-synced credential-onboarding choices: the automatic
+ *   DeepSeek step follows its live value until it mounts, the preview notice
+ *   reads its value once here.
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): void {
   const nativeShell = 'dshDesktop' in globalThis
@@ -151,7 +157,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
   }, ModelsSection))
-  if (!nativeShell) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+  if (!nativeShell && (config.welcomeNotice.get() ?? ABSENT_WELCOME_NOTICE)) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'welcome-notice',
     order: -100,

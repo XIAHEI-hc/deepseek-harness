@@ -847,13 +847,19 @@ export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 - `source`: [`packages/client/ui-settings-models/src/index.ts:7`](../packages/client/ui-settings-models/src/index.ts)
 
 ```ts config-catalog
-/** Credential-onboarding choice synced to the browser. */
+/** Credential-onboarding choices synced to the browser. */
 export type Config = ModelsConfig
 
-/** Credential-onboarding choice; the browser receives it through its synced Config. */
+/** Credential-onboarding choices; the browser receives them through its synced Config. */
 export interface ModelsConfig {
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
+  /**
+   * Register the versioned preview notice in a browser client. A deployment whose own sign-in
+   * flow announces the product stage, such as the W3 platform gateway, turns it off. Read when
+   * the plugin applies; the native shell never registers the notice.
+   */
+  welcomeNotice: Volatile<boolean>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-models -->

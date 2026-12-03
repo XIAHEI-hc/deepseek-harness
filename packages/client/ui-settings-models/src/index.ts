@@ -3,12 +3,13 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { ModelsConfig } from './types.ts'
 
-/** Credential-onboarding choice synced to the browser. */
+/** Credential-onboarding choices synced to the browser. */
 export type Config = ModelsConfig
 
-/** Credential-onboarding choice synced to the browser. */
+/** Credential-onboarding choices synced to the browser. */
 export const Config = z.object({
   credentialOnboarding: z.boolean().default(true).volatile(),
+  welcomeNotice: z.boolean().default(true).volatile(),
 })
 
 /**

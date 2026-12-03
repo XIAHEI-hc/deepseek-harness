@@ -69,6 +69,8 @@ export interface HeroShellProps {
   renderSlot: ConversationContentProps['renderSlot']
   /** Text shown instead of the default headline and preview badge. */
   headline?: string | undefined
+  /** Whether the default headline carries the preview badge; an absent value keeps it. */
+  previewBadge?: boolean
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
@@ -131,7 +133,7 @@ function HeroFish({ hovering }: { hovering: boolean }) {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, headline, previewBadge = true, children }: HeroShellProps) {
   const [hovering, setHovering] = useState(false)
   return (
     <div className={css.root}>
@@ -155,7 +157,7 @@ export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps)
           <span className={css.titleGroup}>
             {/* Own element: keeps the headline text addressable apart from the badge. */}
             <span>{headline ?? t('hero.headline')}</span>
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
+            {headline === undefined && previewBadge && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>
         <div className={css.body}>
