@@ -1,0 +1,11 @@
+# S06-06 project/directory guard through the real pre-step waterfall
+time: 2026-12-07T23:41:30.4303902+08:00
+2026-12-07T23:41:20.5361173+08:00
+command: pnpm exec vitest run packages/api/space-bridge/tests/scope-guard-waterfall.spec.ts
+
+observed:
+- project A + directory workspace B -> the waterfall rejects with "This conversation shows a project that does not match its working directory..."
+- project A + directory workspace A -> enters
+- personal conversation (no project) + directory workspace A -> enters
+
+meaning: the guard runs inside the real agent/pre-step chain, so a mismatched turn never reaches model-request assembly; the thrown message is the repair prompt

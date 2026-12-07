@@ -33,6 +33,9 @@
       "path": "../../session/working-directory"
     },
     {
+      "path": "../../test-support/agent-loop-testkit"
+    },
+    {
       "path": "../../workspace/workspace"
     }
   ]
