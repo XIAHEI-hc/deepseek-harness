@@ -38,7 +38,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | 阶段 | 服务端 | 网页端 | 报告 |
 |---|---|---|---|
 | S00 | 基线与恢复演练完成；真实 W3 双身份 BLOCKED | 切号隔离以 Mock 身份验证 | [S00.md](reports/S00.md) |
-| S01 | 策略与隔离参数完成；真实容器检查 BLOCKED | 不涉及 | [S01.md](reports/S01.md) |
+| S01 | 策略与隔离参数完成；真实任务容器 inspect 完成；入口探针/撤权 BLOCKED | 不涉及 | [S01.md](reports/S01.md) |
 | S02 | SQLite/PostgreSQL 存储、配额、版本完成 | 不涉及 | [S02.md](reports/S02.md) |
 | S03 | 真实 Mock 浏览器完成入口/切号/筛选分页/两级目录/收藏/预览/失败态/axe | 面板、详情、选择器完成 | [S03.md](reports/S03.md) |
 | S04 | 草稿选择、失效拒绝、聊天附件复用、运行输入物化、来源归档同步完成 | 选择器与输入框动作完成 | [S04.md](reports/S04.md) |
