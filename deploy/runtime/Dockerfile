@@ -38,6 +38,8 @@ WORKDIR /app
 COPY --from=build /src /app
 COPY deploy/runtime/entrypoint.sh /app/entrypoint.sh
 RUN chmod 0555 /app/entrypoint.sh
+# The user runtime never starts the platform server; do not ship its source to model-facing tools.
+RUN rm -rf /app/services/platform
 
 ENV DSH_HOME=/data/dsh-home \
     HOME=/data/home \

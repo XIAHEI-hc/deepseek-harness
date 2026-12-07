@@ -1,0 +1,15 @@
+# S01-04 runtime container boundary (real Docker)
+time: 2026-12-08T01:10:35.6853797+08:00
+2026-12-08T01:10:29.6338618+08:00
+image: dsh-runtime built from this branch with the platform source removed from the final stage
+platform: dsh-platform:w3-local in a Linux container on dsh-private, Docker socket only on the platform container
+
+actual runtime container:
+- user 1000:1000, privileged=false, networkMode=dsh-private, pidsLimit=512, memory=2GiB
+- mounts: /data/dsh-home, /data/home, /data/agents-home, /data/workspaces, /data/uploads, /data/tmp for this user only; gateway public key read-only; runtime patch read-only
+- no Docker socket, no all-user volume, no platform source (/app/services/platform absent), no private key
+- environment exposes the scoped DSH_SPACE_CAPABILITY_TOKEN and gateway public facts; no platform secret
+- process namespace is the container own; uid 1000
+
+hardening change: deploy/runtime/Dockerfile removes /app/services/platform from the final runtime image; a derived image was used to verify the runtime still becomes READY and serves the Web UI
+notes: the task-container builder remains without a call site; this evidence covers the real per-user runtime executor used by the container backend
