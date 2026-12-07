@@ -21,7 +21,7 @@ export interface SpaceMigration {
 }
 
 /** Bumped whenever a new statement is appended to {@link SPACE_MIGRATIONS}. */
-export const SPACE_SCHEMA_VERSION = 3
+export const SPACE_SCHEMA_VERSION = 4
 
 /**
  * Space schema migrations.
@@ -269,6 +269,26 @@ export const SPACE_MIGRATIONS: readonly SpaceMigration[] = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+    `,
+  },
+  {
+    version: 4,
+    statements: `
+      CREATE TABLE space_selections (
+        owner_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        asset_id TEXT NOT NULL,
+        version_id TEXT NOT NULL,
+        draft_id TEXT,
+        expires_at TEXT NOT NULL,
+        consumed_at TEXT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (owner_id, id)
+      );
+      CREATE UNIQUE INDEX space_selections_active ON space_selections (owner_id, session_id, version_id)
+        WHERE consumed_at IS NULL;
+      CREATE INDEX space_selections_session ON space_selections (owner_id, session_id, consumed_at, expires_at);
     `,
   },
 ]

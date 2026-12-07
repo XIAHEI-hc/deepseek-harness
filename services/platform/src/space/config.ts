@@ -29,6 +29,8 @@ export interface SpaceConfig {
   readonly uploadTtlMs: number
   /** Longest lifetime of one run input manifest, in milliseconds. */
   readonly runTtlMs: number
+  /** Lifetime of one draft conversation selection, in milliseconds. */
+  readonly selectionTtlMs: number
   /** Whether text and safe images may be rendered inline by the browser. */
   readonly inlinePreview: boolean
   /** Whether the delivery archival worker runs in this process. */
@@ -74,6 +76,8 @@ export const DEFAULT_SPACE_QUOTA_BYTES = 5 * 1024 * 1024 * 1024
 export const DEFAULT_SPACE_TRASH_DAYS = 30
 /** Default uncommitted upload lifetime: two hours. */
 export const DEFAULT_SPACE_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000
+/** Default draft selection lifetime: sixty minutes. */
+export const DEFAULT_SPACE_SELECTION_TTL_MS = 60 * 60 * 1000
 /** Default run manifest lifetime: fifteen minutes. */
 export const DEFAULT_SPACE_RUN_TTL_MS = 15 * 60 * 1000
 /** Default archival scan interval: fifteen seconds. */
@@ -147,6 +151,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
   const trashRetentionDays = integer(read('DSH_SPACE_TRASH_DAYS', ''), 'DSH_SPACE_TRASH_DAYS', DEFAULT_SPACE_TRASH_DAYS)
   const uploadTtlMs = integer(read('DSH_SPACE_UPLOAD_TTL_MINUTES', ''), 'DSH_SPACE_UPLOAD_TTL_MINUTES', DEFAULT_SPACE_UPLOAD_TTL_MS / 60_000) * 60_000
   const runTtlMs = integer(read('DSH_SPACE_RUN_TTL_MINUTES', ''), 'DSH_SPACE_RUN_TTL_MINUTES', DEFAULT_SPACE_RUN_TTL_MS / 60_000) * 60_000
+  const selectionTtlMs = integer(read('DSH_SPACE_SELECTION_TTL_MINUTES', ''), 'DSH_SPACE_SELECTION_TTL_MINUTES', DEFAULT_SPACE_SELECTION_TTL_MS / 60_000) * 60_000
   const inlinePreview = boolean(read('DSH_SPACE_INLINE_PREVIEW', ''), 'DSH_SPACE_INLINE_PREVIEW', true)
   const archiveWorker = boolean(read('DSH_SPACE_ARCHIVE_WORKER', ''), 'DSH_SPACE_ARCHIVE_WORKER', true)
   const archiveIntervalMs = integer(read('DSH_SPACE_ARCHIVE_INTERVAL_SECONDS', ''), 'DSH_SPACE_ARCHIVE_INTERVAL_SECONDS', DEFAULT_SPACE_ARCHIVE_INTERVAL_MS / 1000) * 1000
@@ -162,6 +167,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
     trashRetentionDays,
     uploadTtlMs,
     runTtlMs,
+    selectionTtlMs,
     inlinePreview,
     archiveWorker,
     archiveIntervalMs,
@@ -189,6 +195,7 @@ export function validateSpaceConfig(config: SpaceConfig, context: SpaceConfigCon
   if (config.quotaBytes < config.maxAssetBytes) problems.push('DSH_SPACE_QUOTA_MIB must be at least DSH_SPACE_MAX_ASSET_MIB')
   if (config.trashRetentionDays < 1 || config.trashRetentionDays > 3650) problems.push('DSH_SPACE_TRASH_DAYS must be between 1 and 3650')
   if (config.uploadTtlMs < 60_000) problems.push('DSH_SPACE_UPLOAD_TTL_MINUTES must be at least one minute')
+  if (config.selectionTtlMs < 60_000 || config.selectionTtlMs > 24 * 60 * 60 * 1000) problems.push('DSH_SPACE_SELECTION_TTL_MINUTES must be between one and 1440 minutes')
   if (config.runTtlMs < 60_000 || config.runTtlMs > 60 * 60 * 1000) problems.push('DSH_SPACE_RUN_TTL_MINUTES must be between one and sixty minutes')
   if (config.archiveIntervalMs < 15_000 || config.archiveIntervalMs > 300_000) problems.push('DSH_SPACE_ARCHIVE_INTERVAL_SECONDS must be between fifteen and three hundred seconds')
   if (config.cleanupIntervalMs < 60_000) problems.push('DSH_SPACE_CLEANUP_INTERVAL_SECONDS must be at least sixty seconds')

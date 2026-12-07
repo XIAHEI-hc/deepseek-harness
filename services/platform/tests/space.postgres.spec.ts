@@ -18,6 +18,7 @@ const postgresUrl = process.env.DSH_TEST_POSTGRES_URL ?? ''
 
 /** Drop every space table so the case starts from an empty namespace. */
 const DROP_SPACE_TABLES = `
+  DROP TABLE IF EXISTS space_selections CASCADE;
   DROP TABLE IF EXISTS space_legacy_map CASCADE;
   DROP TABLE IF EXISTS space_import_batches CASCADE;
   DROP TABLE IF EXISTS space_outbox CASCADE;
@@ -42,7 +43,7 @@ describe.skipIf(postgresUrl === '')('space over PostgreSQL', () => {
     try {
       database.exec(DROP_SPACE_TABLES)
       migrateIdentityDatabase(database, '2026-12-07T00:00:00.000Z')
-      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3])
+      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3, 4])
       expect(migrateSpaceDatabase(database, '2026-12-07T00:00:01.000Z')).toEqual([])
       expect(spaceSchemaVersion(database)).toBe(SPACE_SCHEMA_VERSION)
       const tables = database
@@ -51,7 +52,7 @@ describe.skipIf(postgresUrl === '')('space over PostgreSQL', () => {
         .map(row => String(row['table_name']))
       expect(tables).toEqual(expect.arrayContaining([
         'space_assets', 'space_blobs', 'space_bindings', 'space_events', 'space_folders',
-        'space_idempotency', 'space_import_batches', 'space_legacy_map', 'space_outbox',
+        'space_idempotency', 'space_import_batches', 'space_legacy_map', 'space_outbox', 'space_selections',
         'space_quotas', 'space_run_inputs', 'space_runs', 'space_uploads', 'space_versions',
       ]))
       const quota = new SpaceQuotaStore(database)

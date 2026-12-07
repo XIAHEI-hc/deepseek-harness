@@ -4,16 +4,19 @@
  * face; the browser never learns a host path or another user's ids.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { browserSpaceApi, type SpaceAssetFilter } from './api.ts'
 import type { SpaceFace, SpaceOverview } from './SpacePage.tsx'
 import { SpacePage } from './SpacePage.tsx'
 import { SpacePanelIcon } from './SpacePanelIcon.tsx'
 import { DeliverySpaceAction, type DeliverySpaceFace } from './DeliverySpaceAction.tsx'
+import { ComposerSpacePicker, type ComposerSpacePickerFace } from './ComposerSpacePicker.tsx'
 import { en, NS, zh, type SpaceKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -81,6 +84,19 @@ export function apply(ctx: ClientContext): void {
     },
     downloadUrl: versionId => api.downloadUrl(versionId),
   })
+  const pickerFace = (sessionId: SessionId): ComposerSpacePickerFace => ({
+    list: async () => (await api.assets({ limit: 50 })).items,
+    selections: () => api.selections(sessionId),
+    add: versionIds => api.addSelections(sessionId, versionIds),
+    remove: selectionId => api.removeSelection(sessionId, selectionId),
+  })
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: 'space-picker',
+    order: 45,
+    locale: NS,
+    inject: pickerFace,
+  }, ComposerSpacePicker))
   ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
     name: 'deliverables.file.actions',
     id: 'space-delivery',

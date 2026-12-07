@@ -1242,6 +1242,73 @@ export class SpaceStore {
   }
 
   /**
+   * Insert one draft conversation selection.
+   * @param input - owner, conversation, asset, version, draft id, and expiry.
+   * @param now - ISO timestamp.
+   * @returns the stored selection.
+   */
+  createSelection(input: { readonly ownerId: string; readonly sessionId: string; readonly assetId: string; readonly versionId: string; readonly draftId?: string | undefined; readonly expiresAt: string }, now: string): SpaceSelectionRow {
+    const id = newResourceId('sel')
+    try {
+      this.database
+        .prepare('INSERT INTO space_selections (owner_id, id, session_id, asset_id, version_id, draft_id, expires_at, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)')
+        .run(input.ownerId, id, input.sessionId, input.assetId, input.versionId, input.draftId ?? null, input.expiresAt, now)
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error
+      const existing = this.database
+        .prepare('SELECT * FROM space_selections WHERE owner_id = ? AND session_id = ? AND version_id = ? AND consumed_at IS NULL')
+        .get(input.ownerId, input.sessionId, input.versionId)
+      if (existing === undefined) throw error
+      return mapSelection(existing)
+    }
+    return { id, sessionId: input.sessionId, assetId: input.assetId, versionId: input.versionId, draftId: input.draftId ?? null, expiresAt: input.expiresAt, consumedAt: null, createdAt: now }
+  }
+
+  /**
+   * List active draft selections of one conversation.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param now - ISO timestamp.
+   * @returns live selections ordered by creation.
+   */
+  listSelections(ownerId: string, sessionId: string, now: string): SpaceSelectionRow[] {
+    return this.database
+      .prepare('SELECT * FROM space_selections WHERE owner_id = ? AND session_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at, id')
+      .all(ownerId, sessionId, now)
+      .map(mapSelection)
+  }
+
+  /**
+   * Remove one draft selection.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param id - selection id.
+   * @returns true when a live selection was removed.
+   */
+  deleteSelection(ownerId: string, sessionId: string, id: string): boolean {
+    return this.database
+      .prepare('DELETE FROM space_selections WHERE owner_id = ? AND session_id = ? AND id = ? AND consumed_at IS NULL')
+      .run(ownerId, sessionId, id).changes === 1
+  }
+
+  /**
+   * Consume every live selection of one conversation at send time.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param now - ISO timestamp.
+   * @returns the consumed rows.
+   */
+  consumeSelections(ownerId: string, sessionId: string, now: string): SpaceSelectionRow[] {
+    return this.transaction(() => {
+      const rows = this.listSelections(ownerId, sessionId, now)
+      for (const row of rows) {
+        this.database.prepare('UPDATE space_selections SET consumed_at = ? WHERE owner_id = ? AND id = ?').run(now, ownerId, row.id)
+      }
+      return rows
+    })
+  }
+
+  /**
    * Read one legacy mapping.
    * @param ownerId - owning user.
    * @param sourceKind - `project-file`, `attachment`, or `delivery`.
@@ -1564,6 +1631,18 @@ function mapBinding(row: SqlRow): SpaceBinding {
   }
 }
 
+/** One live draft conversation selection. */
+export interface SpaceSelectionRow {
+  readonly id: string
+  readonly sessionId: string
+  readonly assetId: string
+  readonly versionId: string
+  readonly draftId: string | null
+  readonly expiresAt: string
+  readonly consumedAt: string | null
+  readonly createdAt: string
+}
+
 /** One legacy mapping row. */
 export interface LegacyMapRow {
   readonly ownerId: string
@@ -1615,6 +1694,20 @@ export interface LegacyImportResult {
   readonly versionId: string
   readonly bindingId: string | null
   readonly previouslyMapped: boolean
+}
+
+/** Map one draft selection row. */
+function mapSelection(row: SqlRow): SpaceSelectionRow {
+  return {
+    id: text(row, 'id'),
+    sessionId: text(row, 'session_id'),
+    assetId: text(row, 'asset_id'),
+    versionId: text(row, 'version_id'),
+    draftId: optionalText(row, 'draft_id'),
+    expiresAt: text(row, 'expires_at'),
+    consumedAt: optionalText(row, 'consumed_at'),
+    createdAt: text(row, 'created_at'),
+  }
 }
 
 /** Map one legacy mapping row. */

@@ -117,6 +117,17 @@ export interface SpaceDeliveryStatus {
   readonly lastError: string | null
 }
 
+/** One draft conversation selection. */
+export interface SpaceSelection {
+  readonly id: string
+  readonly sessionId: string
+  readonly assetId: string
+  readonly versionId: string
+  readonly draftId: string | null
+  readonly expiresAt: string
+  readonly createdAt: string
+}
+
 /** Asset listing filters. */
 export interface SpaceAssetFilter {
   readonly q?: string | undefined
@@ -158,6 +169,9 @@ export interface SpaceApi {
   impact(id: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   downloadUrl(versionId: string): string
+  selections(sessionId: string): Promise<readonly SpaceSelection[]>
+  addSelections(sessionId: string, versionIds: readonly string[], draftId?: string): Promise<readonly SpaceSelection[]>
+  removeSelection(sessionId: string, selectionId: string): Promise<boolean>
   delivery(sessionId: string, seq: number, itemIndex: number): Promise<SpaceDeliveryStatus>
   retryDelivery(sessionId: string, seq: number, itemIndex: number): Promise<boolean>
   upload(file: File, folderId: string): Promise<SpaceCommitResult>
@@ -199,6 +213,12 @@ export function browserSpaceApi(): SpaceApi {
     impact: id => request<SpaceImpact>(`/assets/${encodeURIComponent(id)}/impact`),
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
     downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,
+    selections: async sessionId => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`)).items,
+    addSelections: async (sessionId, versionIds, draftId) => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`, {
+      method: 'POST',
+      body: JSON.stringify({ versionIds, ...(draftId === undefined ? {} : { draftId }) }),
+    }, true)).items,
+    removeSelection: async (sessionId, selectionId) => (await request<{ removed: boolean }>(`/sessions/${encodeURIComponent(sessionId)}/selections/${encodeURIComponent(selectionId)}`, { method: 'DELETE' }, true)).removed,
     delivery: (sessionId, seq, itemIndex) => request<SpaceDeliveryStatus>(`/deliveries?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`),
     retryDelivery: async (sessionId, seq, itemIndex) => {
       const result = await request<{ requeued: boolean }>(`/deliveries/retry?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`, { method: 'POST' }, true)

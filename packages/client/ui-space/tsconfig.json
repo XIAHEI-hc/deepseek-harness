@@ -15,7 +15,13 @@
       "path": "../../test-support/client-runtime"
     },
     {
+      "path": "../../core/session"
+    },
+    {
       "path": "../locale/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-conversation/tsconfig.client.json"
     },
     {
       "path": "../ui-deliverables/tsconfig.client.json"

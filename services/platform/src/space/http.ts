@@ -398,6 +398,27 @@ export class SpaceHttp {
     }
     if ((head === 'projects' || head === 'sessions') && id !== undefined) {
       const scopeKind: BindingScope = head === 'projects' ? 'project' : 'session'
+      if (head === 'sessions' && tail === 'selections' && segments.length === 3) {
+        if (method === 'GET') {
+          sendJson(response, 200, { items: service.selections(actor.ownerId, id) }, actor.requestId)
+          return
+        }
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const versionIds = stringArrayField(body, 'versionIds')
+        const draftId = optionalString(body, 'draftId')
+        const items = service.addSelections(actor.ownerId, id, versionIds, draftId)
+        sendJson(response, 201, { items }, actor.requestId)
+        return
+      }
+      if (head === 'sessions' && tail === 'selections' && segments.length === 4) {
+        expectMethod(method, ['DELETE'])
+        const selectionId = segments[3]
+        if (selectionId === undefined) throw new SpaceError('not-found', 404, 'The selection does not exist.')
+        sendJson(response, 200, { removed: service.removeSelection(actor.ownerId, id, selectionId) }, actor.requestId)
+        return
+      }
       if (tail === 'assets' && segments.length === 3) {
         if (method === 'GET') {
           const bindings = scopeKind === 'project' ? service.projectBindings(actor.ownerId, id) : service.sessionBindings(actor.ownerId, id)
@@ -583,6 +604,15 @@ function queryInteger(url: URL, name: string): number {
 function requiredString(body: Readonly<Record<string, unknown>>, field: string): string {
   const value = body[field]
   if (typeof value !== 'string' || value === '') throw new SpaceError('invalid-request', 400, `${field} is required.`)
+  return value
+}
+
+/** Read one required array of non-empty strings. */
+function stringArrayField(body: Readonly<Record<string, unknown>>, field: string): string[] {
+  const value = body[field]
+  if (!Array.isArray(value) || value.length === 0 || value.some(item => typeof item !== 'string' || item === '')) {
+    throw new SpaceError('invalid-request', 400, `${field} must be a non-empty array of ids.`)
+  }
   return value
 }
 

@@ -38,11 +38,11 @@ describe('space migrations', () => {
     const database = new SqliteDatabase(join(directory, 'identity.sqlite'))
     try {
       expect(migrateIdentityDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2])
-      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3])
+      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3, 4])
       expect(migrateSpaceDatabase(database, '2026-12-07T00:00:01.000Z')).toEqual([])
       expect(spaceSchemaVersion(database)).toBe(SPACE_SCHEMA_VERSION)
       const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map(row => String(row['name']))
-      for (const table of ['space_assets', 'space_versions', 'space_blobs', 'space_bindings', 'space_uploads', 'space_outbox', 'space_legacy_map', 'space_import_batches']) {
+      for (const table of ['space_assets', 'space_versions', 'space_blobs', 'space_bindings', 'space_uploads', 'space_outbox', 'space_legacy_map', 'space_import_batches', 'space_selections']) {
         expect(tables).toContain(table)
       }
       expect(tables).toContain('dsh_users')

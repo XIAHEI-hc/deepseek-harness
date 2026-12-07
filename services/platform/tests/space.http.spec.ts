@@ -310,6 +310,29 @@ describe('delivery status', () => {
   })
 })
 
+describe('draft selections', () => {
+  it('adds, lists, and removes one conversation draft without another owner seeing it', async () => {
+    const harness = await start()
+    const a = harness.session('user-a')
+    const b = harness.session('user-b')
+    const item = await createUpload(harness, a, 'picked.txt', Buffer.from('picked'))
+    const created = await fetch(`${harness.url}/api/space/v1/sessions/ses-1/selections`, {
+      method: 'POST',
+      headers: headers(a, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ versionIds: [item.versionId] }),
+    })
+    expect(created.status).toBe(201)
+    const page = await created.json() as { items: { id: string; versionId: string }[] }
+    expect(page.items).toHaveLength(1)
+    const own = await fetch(`${harness.url}/api/space/v1/sessions/ses-1/selections`, { headers: headers(a) })
+    expect((await own.json() as { items: unknown[] }).items).toHaveLength(1)
+    const other = await fetch(`${harness.url}/api/space/v1/sessions/ses-1/selections`, { headers: headers(b) })
+    expect((await other.json() as { items: unknown[] }).items).toHaveLength(0)
+    const removed = await fetch(`${harness.url}/api/space/v1/sessions/ses-1/selections/${page.items[0]?.id ?? ''}`, { method: 'DELETE', headers: headers(a) })
+    expect((await removed.json() as { removed: boolean }).removed).toBe(true)
+  })
+})
+
 describe('disabled switch', () => {
   it('intercepts the prefix with 503 and never proxies to a runtime', async () => {
     const harness = await start({ enabled: false })

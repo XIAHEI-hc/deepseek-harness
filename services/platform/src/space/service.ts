@@ -21,7 +21,7 @@ import { SpaceQuotaStore } from './quota.ts'
 import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
-import { SpaceStore, type AssetListFilter, type RunInputRow } from './store.ts'
+import { SpaceStore, type AssetListFilter, type RunInputRow, type SpaceSelectionRow } from './store.ts'
 import type {
   SpaceAssetView,
   SpaceBinding,
@@ -641,6 +641,17 @@ export class SpaceService {
     }
     if (projectId !== undefined) collect(this.store.listBindings(ownerId, 'project', projectId), 'project')
     collect(this.store.listBindings(ownerId, 'session', sessionId), 'session-selection')
+    const selections = this.store.listSelections(ownerId, sessionId, this.now())
+    for (const selection of selections) {
+      const existing = rows.get(selection.versionId)
+      if (existing === undefined) {
+        const content = this.store.content(ownerId, selection.versionId)
+        rows.set(selection.versionId, { alias: '', versionId: selection.versionId, sha256: content.sha256, size: content.size, grantReasons: [] })
+      }
+      const set = reasons.get(selection.versionId) ?? new Set<string>()
+      set.add('session-selection')
+      reasons.set(selection.versionId, set)
+    }
     const ordered = [...rows.values()].sort((left, right) => left.versionId.localeCompare(right.versionId))
     const inputs = ordered.map((row, index) => ({
       ...row,
@@ -649,6 +660,10 @@ export class SpaceService {
     }))
     const expiresAt = new Date(this.clock().getTime() + this.config.runTtlMs).toISOString()
     this.store.createRun(ownerId, { runId, sessionId, workspaceId, generation, expiresAt, inputs }, this.now())
+    for (const selection of selections) {
+      this.store.bindSession(ownerId, { sessionId, assetId: selection.assetId, versionId: selection.versionId, grantedBy: `runtime:${ownerId}` }, this.now())
+    }
+    this.store.consumeSelections(ownerId, sessionId, this.now())
     this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'run.prepare', targetId: runId, requestId: `runtime-${runId}`, result: 'success', createdAt: this.now() })
     return inputs
   }
@@ -671,6 +686,53 @@ export class SpaceService {
     if (run.generation !== generation) throw new SpaceError('stale-generation', 409, 'The run generation changed.')
     await this.policy.session(actor.ownerId, run.sessionId, { workspaceId: run.workspaceId, generation: run.generation })
     return this.store.runInputs(actor.ownerId, runId)
+  }
+
+  /**
+   * Add draft version selections to one conversation without creating bindings.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param versionIds - versions the user picked.
+   * @param draftId - optional composer draft id.
+   * @returns the live selections after the call.
+   */
+  addSelections(ownerId: string, sessionId: string, versionIds: readonly string[], draftId?: string): SpaceSelectionRow[] {
+    this.assertEnabled()
+    for (const versionId of versionIds) {
+      const content = this.store.content(ownerId, versionId)
+      this.store.createSelection({
+        ownerId,
+        sessionId,
+        assetId: this.store.assetIdOfVersion(ownerId, content.versionId),
+        versionId: content.versionId,
+        ...(draftId === undefined ? {} : { draftId }),
+        expiresAt: new Date(this.clock().getTime() + this.config.selectionTtlMs).toISOString(),
+      }, this.now())
+    }
+    return this.store.listSelections(ownerId, sessionId, this.now())
+  }
+
+  /**
+   * List live draft selections of one conversation.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @returns live selections.
+   */
+  selections(ownerId: string, sessionId: string): SpaceSelectionRow[] {
+    this.assertEnabled()
+    return this.store.listSelections(ownerId, sessionId, this.now())
+  }
+
+  /**
+   * Remove one draft selection.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param selectionId - selection id.
+   * @returns true when a live selection was removed.
+   */
+  removeSelection(ownerId: string, sessionId: string, selectionId: string): boolean {
+    this.assertEnabled()
+    return this.store.deleteSelection(ownerId, sessionId, selectionId)
   }
 
   /**
