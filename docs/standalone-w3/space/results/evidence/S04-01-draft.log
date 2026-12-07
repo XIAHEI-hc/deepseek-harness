@@ -1,0 +1,30 @@
+# S04-01 draft selection does not create a binding
+time: 2026-12-07T21:55:09.2438826+08:00
+2026-12-07T21:54:52.2382745+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t "adds and removes selections" services/platform/tests/space.selections.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.selections.spec.ts (4 tests | 3 skipped) 148ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 3 skipped (4)
+   Start at  21:54:54
+   Duration  684ms (transform 188ms, setup 0ms, import 253ms, tests 148ms, environment 0ms)
+
+exit=0
+command: pnpm exec vitest run packages/client/ui-space/tests/composer-picker.client.spec.tsx -t "cancelled"
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ |thread-safe| packages/client/ui-space/tests/composer-picker.client.spec.tsx (4 tests | 3 skipped) 279ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 3 skipped (4)
+   Start at  21:54:58
+   Duration  10.75s (transform 5.15s, setup 154ms, import 8.10s, tests 279ms, environment 1.86s)
+
+exit=0

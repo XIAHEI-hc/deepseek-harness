@@ -41,7 +41,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S01 | 策略与隔离参数完成；真实容器检查 BLOCKED | 未开始 | [S01.md](reports/S01.md) |
 | S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
 | S03 | 接口已就绪 | 面板/API 客户端/组件测试完成；真实浏览器流程待 W3 | [S03.md](reports/S03.md) |
-| S04 | 接口部分就绪 | 选择器未接入 | — |
+| S04 | 草稿选择/去重/取消已接入；真实执行与复用未完成 | 选择器已注册 | — |
 | S05 | 归档器、内部能力与 Runtime 桥、卡片状态/重试完成；来源跳转待接入 | 未开始 | [S05.md](reports/S05.md) |
 | S06 | 项目绑定、固定版本、回答快照完成；不一致检查未实现 | 项目页未接入 | [S06.md](reports/S06.md) |
 | S07 | 服务端与影响提示完成；缺浏览器录像 | 未开始 | [S07.md](reports/S07.md) |
