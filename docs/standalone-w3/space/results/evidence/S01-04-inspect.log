@@ -21,3 +21,9 @@ limit: this inspects the task-container argv; the runtime-profile container mode
 - the runtime container started (dsh-rt-... running) but the platform readiness probe could not route from Windows to the WSL user-defined bridge
 - supervisor reported RUNTIME_START_TIMEOUT and removed the container, so it could not be inspected after the failure
 - this confirms the remaining S01-04 blocker is host routing plus the missing task-executor call site, not the container argv
+
+2026-12-08 platform-container attempt:
+- built dsh-platform:w3-local from deploy/platform/Dockerfile and ran it on dsh-private with /var/run/docker.sock and the user space mounted at host-visible /mnt/d paths
+- platform container listened; login triggered the runtime container but the supervisor reported RUNTIME_EXITED immediately
+- no runtime container remained for inspect and Docker events held no dsh container records, so the failure is at docker run/startup and needs a Linux host with docker logs
+- cleanup: platform container, dsh-private network and runtime containers removed; image retained locally
