@@ -19,6 +19,7 @@ import { migrateSpaceDatabase } from './migrations.ts'
 import { attachmentDisposition, detectType, mayRenderInline, versionEtag } from './mime.ts'
 import { SpaceQuotaStore } from './quota.ts'
 import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
+import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow } from './store.ts'
 import type {
   SpaceAssetView,
@@ -93,6 +94,7 @@ export class SpaceService {
   readonly blobs: SpaceBlobStore
   readonly quota: SpaceQuotaStore
   readonly lifecycle: SpaceLifecycle
+  readonly policy: SpacePolicy
   private readonly clock: () => Date
 
   /**
@@ -101,13 +103,15 @@ export class SpaceService {
    * @param blobs - object store.
    * @param store - relational store.
    * @param quota - byte accounting.
+   * @param policy - server-side scope policy.
    * @param clock - injectable clock for tests.
    */
-  constructor(config: SpaceConfig, database: SyncDatabase, blobs: SpaceBlobStore, store: SpaceStore, quota: SpaceQuotaStore, clock: () => Date) {
+  constructor(config: SpaceConfig, database: SyncDatabase, blobs: SpaceBlobStore, store: SpaceStore, quota: SpaceQuotaStore, policy: SpacePolicy, clock: () => Date) {
     this.config = config
     this.blobs = blobs
     this.store = store
     this.quota = quota
+    this.policy = policy
     this.clock = clock
     this.lifecycle = new SpaceLifecycle(config, resolveSpacePaths(config), store, blobs, quota, clock)
     void database
@@ -494,8 +498,9 @@ export class SpaceService {
    * @param versionId - version id.
    * @returns the active binding.
    */
-  bindProject(actor: SpaceActor, projectId: string, assetId: string, versionId: string): SpaceBinding {
+  async bindProject(actor: SpaceActor, projectId: string, assetId: string, versionId: string): Promise<SpaceBinding> {
     this.assertEnabled()
+    await this.policy.project(actor.ownerId, projectId)
     const binding = this.store.bindProject(actor.ownerId, { projectId, assetId, versionId, grantedBy: actor.sessionId }, this.now())
     this.audit(actor, 'binding.project.add', binding.id, 'success')
     return binding
@@ -531,9 +536,10 @@ export class SpaceService {
    * @param versionId - version id.
    * @returns the active binding.
    */
-  bindSession(actor: SpaceActor, sessionId: string, assetId: string, versionId: string): SpaceBinding {
+  async bindSession(actor: SpaceActor, sessionId: string, assetId: string, versionId: string): Promise<SpaceBinding> {
     this.assertEnabled()
-    const binding = this.store.bindSession(actor.ownerId, { sessionId, assetId, versionId, grantedBy: actor.sessionId }, this.now())
+    const scope = await this.policy.session(actor.ownerId, sessionId)
+    const binding = this.store.bindSession(actor.ownerId, { sessionId: scope.sessionId, assetId, versionId, grantedBy: actor.sessionId }, this.now())
     this.audit(actor, 'binding.session.add', binding.id, 'success')
     return binding
   }
@@ -566,8 +572,13 @@ export class SpaceService {
    * @param input - run identity and resolved scope.
    * @returns the manifest rows.
    */
-  prepareRun(actor: SpaceActor, input: { readonly runId: string; readonly sessionId: string; readonly workspaceId: string; readonly generation: number; readonly projectId?: string | undefined; readonly expiresAt: string }): RunInputRow[] {
+  async prepareRun(actor: SpaceActor, input: { readonly runId: string; readonly sessionId: string; readonly workspaceId: string; readonly generation: number; readonly projectId?: string | undefined }): Promise<RunInputRow[]> {
     this.assertEnabled()
+    const scope = await this.policy.runScope(actor.ownerId, input.sessionId, input.projectId, input.generation)
+    if (scope.workspaceId !== input.workspaceId) {
+      throw new SpaceError('scope-mismatch', 409, 'The run workspace does not match the conversation project.')
+    }
+    const projectId = input.projectId ?? scope.projectId ?? undefined
     const reasons = new Map<string, Set<string>>()
     const rows = new Map<string, RunInputRow>()
     const collect = (bindings: readonly SpaceBinding[], reason: string): void => {
@@ -582,17 +593,52 @@ export class SpaceService {
         reasons.set(binding.versionId, set)
       }
     }
-    if (input.projectId !== undefined) collect(this.store.listBindings(actor.ownerId, 'project', input.projectId), 'project')
-    collect(this.store.listBindings(actor.ownerId, 'session', input.sessionId), 'session-selection')
+    if (projectId !== undefined) collect(this.store.listBindings(actor.ownerId, 'project', projectId), 'project')
+    collect(this.store.listBindings(actor.ownerId, 'session', scope.sessionId), 'session-selection')
     const ordered = [...rows.values()].sort((left, right) => left.versionId.localeCompare(right.versionId))
     const inputs = ordered.map((row, index) => ({
       ...row,
       alias: `a${String(index + 1).padStart(2, '0')}`,
       grantReasons: [...(reasons.get(row.versionId) ?? new Set<string>())].sort() as RunInputRow['grantReasons'],
     }))
-    this.store.createRun(actor.ownerId, { runId: input.runId, sessionId: input.sessionId, workspaceId: input.workspaceId, generation: input.generation, expiresAt: input.expiresAt, inputs }, this.now())
+    const expiresAt = new Date(this.clock().getTime() + this.config.runTtlMs).toISOString()
+    this.store.createRun(actor.ownerId, { runId: input.runId, sessionId: scope.sessionId, workspaceId: scope.workspaceId, generation: input.generation, expiresAt, inputs }, this.now())
     this.audit(actor, 'run.prepare', input.runId, 'success')
     return inputs
+  }
+
+  /**
+   * Re-authorize one run before an executor reads its inputs.
+   * @param actor - authenticated actor.
+   * @param runId - run id.
+   * @param generation - runtime generation presented by the executor.
+   * @returns the manifest rows when the run is still valid.
+   * @throws {SpaceError} `not-found` for an unknown run, `stale-generation` for an expired run or old generation,
+   * `scope-mismatch` when the conversation no longer maps to the recorded workspace.
+   */
+  async authorizeRun(actor: SpaceActor, runId: string, generation: number): Promise<RunInputRow[]> {
+    this.assertEnabled()
+    const run = this.store.getRun(actor.ownerId, runId)
+    if (run === undefined) throw new SpaceError('not-found', 404, 'The run does not exist.')
+    if (run.state !== 'prepared' && run.state !== 'started') throw new SpaceError('stale-generation', 409, 'The run is no longer active.')
+    if (Date.parse(run.expiresAt) <= this.clock().getTime()) throw new SpaceError('stale-generation', 409, 'The run manifest expired.')
+    if (run.generation !== generation) throw new SpaceError('stale-generation', 409, 'The run generation changed.')
+    await this.policy.session(actor.ownerId, run.sessionId, { workspaceId: run.workspaceId, generation: run.generation })
+    return this.store.runInputs(actor.ownerId, runId)
+  }
+
+  /**
+   * Revoke every conversation binding and active run of one conversation.
+   * @param actor - authenticated actor.
+   * @param sessionId - conversation id.
+   * @returns the number of revoked bindings.
+   */
+  async revokeSessionAccess(actor: SpaceActor, sessionId: string): Promise<number> {
+    this.assertEnabled()
+    const scope = await this.policy.session(actor.ownerId, sessionId)
+    const revoked = this.store.revokeSessionAccess(actor.ownerId, scope.sessionId, this.now())
+    this.audit(actor, 'binding.session.revoke', scope.sessionId, 'success')
+    return revoked
   }
 
   /**
@@ -661,7 +707,7 @@ export class SpaceService {
 
 /**
  * Open the space service: migrate its schema, create directories, and build its stores.
- * @param input - configuration, database, HMAC secret, and realm.
+ * @param input - configuration, database, HMAC secret, realm, and optional trusted scope bridge.
  * @returns the ready service.
  */
 export async function openSpaceService(input: {
@@ -669,6 +715,7 @@ export async function openSpaceService(input: {
   readonly database: SyncDatabase
   readonly secret: string
   readonly realm: string
+  readonly scopeResolver?: SpaceScopeResolver | undefined
   readonly clock?: (() => Date) | undefined
 }): Promise<SpaceService> {
   const clock = input.clock ?? ((): Date => new Date())
@@ -680,7 +727,8 @@ export async function openSpaceService(input: {
   const store = new SpaceStore(input.database, input.config.quotaBytes)
   const quota = new SpaceQuotaStore(input.database)
   const blobs = new SpaceBlobStore(paths, input.secret, input.realm)
-  return new SpaceService(input.config, input.database, blobs, store, quota, clock)
+  const policy = new SpacePolicy(input.scopeResolver)
+  return new SpaceService(input.config, input.database, blobs, store, quota, policy, clock)
 }
 
 /**

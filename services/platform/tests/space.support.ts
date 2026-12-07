@@ -15,6 +15,7 @@ import type { SyncDatabase } from '../src/storage/database.ts'
 import { SqliteDatabase } from '../src/storage/sqlite-database.ts'
 import { loadSpaceConfig, type SpaceConfig } from '../src/space/config.ts'
 import { openSpaceService, type SpaceActor, type SpaceService } from '../src/space/service.ts'
+import type { SpaceScopeResolver, TrustedProjectScope, TrustedSessionScope } from '../src/space/policy.ts'
 
 /** One opened test space. */
 export interface TestSpace {
@@ -30,12 +31,44 @@ export interface TestSpace {
 /** Default start time of every test space; anchored to the wall clock so filesystem mtimes compare correctly. */
 const START = Date.now()
 
+/** Trusted-scope bridge used by tests; strict mode returns no scope. */
+export class FakeScopeResolver implements SpaceScopeResolver {
+  /** When true, every lookup misses as an unknown conversation or project. */
+  strict = false
+  private readonly sessions = new Map<string, TrustedSessionScope>()
+  private readonly projects = new Map<string, TrustedProjectScope>()
+
+  /** Register one conversation scope keyed by owner and conversation. */
+  addSession(scope: TrustedSessionScope): void {
+    this.sessions.set(`${scope.ownerId}:${scope.sessionId}`, scope)
+  }
+
+  /** Register one project scope. */
+  addProject(scope: TrustedProjectScope): void {
+    this.projects.set(scope.projectId, scope)
+  }
+
+  async resolveSession(input: { readonly ownerId: string; readonly sessionId: string; readonly workspaceId?: string | undefined; readonly generation?: number | undefined }): Promise<TrustedSessionScope | undefined> {
+    const registered = this.sessions.get(`${input.ownerId}:${input.sessionId}`)
+    if (registered !== undefined) return registered
+    if (this.strict) return undefined
+    return { ownerId: input.ownerId, sessionId: input.sessionId, workspaceId: 'ws-1', projectId: 'proj-1', generation: 1, state: 'active' }
+  }
+
+  async resolveProject(input: { readonly ownerId: string; readonly projectId: string }): Promise<TrustedProjectScope | undefined> {
+    const registered = this.projects.get(input.projectId)
+    if (registered !== undefined) return registered
+    if (this.strict) return undefined
+    return { ownerId: input.ownerId, projectId: input.projectId, workspaceId: 'ws-1', state: 'active' }
+  }
+}
+
 /**
  * Open one isolated asset space backed by SQLite.
  * @param overrides - space configuration overrides applied after the defaults.
  * @returns the opened service and its temporary directory.
  */
-export async function openTestSpace(overrides: Partial<SpaceConfig> = {}): Promise<TestSpace> {
+export async function openTestSpace(overrides: Partial<SpaceConfig> = {}, scopeResolver: SpaceScopeResolver | null = new FakeScopeResolver()): Promise<TestSpace> {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-space-'))
   const config = loadSpaceConfig({
     APP_ENV: 'testing',
@@ -57,6 +90,7 @@ export async function openTestSpace(overrides: Partial<SpaceConfig> = {}): Promi
     database,
     secret: 'test-space-owner-secret-0123456789abcdef',
     realm: 'test',
+    ...(scopeResolver === null ? {} : { scopeResolver }),
     clock,
   })
   return {

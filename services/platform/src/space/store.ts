@@ -1032,6 +1032,26 @@ export class SpaceStore {
   }
 
   /**
+   * Read one run manifest header.
+   * @param ownerId - owning user.
+   * @param runId - run id.
+   * @returns the run facts, or undefined when this owner has no such run.
+   */
+  getRun(ownerId: string, runId: string): { readonly sessionId: string; readonly workspaceId: string; readonly generation: number; readonly state: string; readonly expiresAt: string } | undefined {
+    const row = this.database
+      .prepare('SELECT session_id, workspace_id, generation, state, expires_at FROM space_runs WHERE owner_id = ? AND run_id = ?')
+      .get(ownerId, runId)
+    if (row === undefined) return undefined
+    return {
+      sessionId: text(row, 'session_id'),
+      workspaceId: text(row, 'workspace_id'),
+      generation: integer(row, 'generation'),
+      state: text(row, 'state'),
+      expiresAt: text(row, 'expires_at'),
+    }
+  }
+
+  /**
    * Mark one run revoked.
    * @param ownerId - owning user.
    * @param runId - run id.
@@ -1042,6 +1062,25 @@ export class SpaceStore {
     return this.database
       .prepare('UPDATE space_runs SET state = ? WHERE owner_id = ? AND run_id = ?')
       .run(state, ownerId, runId).changes === 1
+  }
+
+  /**
+   * Revoke every conversation binding and close every active run of one conversation.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param now - ISO timestamp.
+   * @returns the number of bindings revoked.
+   */
+  revokeSessionAccess(ownerId: string, sessionId: string, now: string): number {
+    return this.transaction(() => {
+      const revoked = this.database
+        .prepare("UPDATE space_bindings SET revoked_at = ?, revision = revision + 1 WHERE owner_id = ? AND scope_kind = 'session' AND scope_id = ? AND revoked_at IS NULL")
+        .run(now, ownerId, sessionId).changes
+      this.database
+        .prepare("UPDATE space_runs SET state = 'revoked' WHERE owner_id = ? AND session_id = ? AND state IN ('prepared','started')")
+        .run(ownerId, sessionId)
+      return revoked
+    })
   }
 
   /**

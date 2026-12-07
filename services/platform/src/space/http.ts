@@ -270,7 +270,7 @@ export class SpaceHttp {
           const assetId = stringField(body, 'assetId')
           const versionId = stringField(body, 'versionId')
           if (assetId === undefined || versionId === undefined) throw new SpaceError('invalid-request', 400, 'assetId and versionId are required.')
-          const binding = scopeKind === 'project' ? service.bindProject(actor, id, assetId, versionId) : service.bindSession(actor, id, assetId, versionId)
+          const binding = scopeKind === 'project' ? await service.bindProject(actor, id, assetId, versionId) : await service.bindSession(actor, id, assetId, versionId)
           sendJson(response, 201, binding, actor.requestId)
           return
         }

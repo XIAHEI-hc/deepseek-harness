@@ -23,6 +23,8 @@ export type SpaceErrorCode =
   | 'folder-cycle'
   | 'folder-not-empty'
   | 'name-conflict'
+  | 'scope-mismatch'
+  | 'stale-generation'
   | 'upload-too-large'
   | 'upload-empty'
   | 'upload-expired'

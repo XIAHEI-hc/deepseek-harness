@@ -72,7 +72,7 @@ describe('trash and restore', () => {
   it('reports impact, refuses an unconfirmed delete, detaches references, and restores', async () => {
     const test = await space()
     const item = await upload(test.service, 'user-a', 'shared.txt', Buffer.from('shared'))
-    test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
+    await test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
     const impact = test.service.impact('user-a', item.assetId)
     expect(impact.projectBindings).toHaveLength(1)
     try {
@@ -133,16 +133,15 @@ describe('bindings and runs', () => {
     const test = await space()
     const first = await upload(test.service, 'user-a', 'one.txt', Buffer.from('one'))
     const second = await upload(test.service, 'user-a', 'two.txt', Buffer.from('two'))
-    test.service.bindProject(actor('user-a'), 'proj-1', first.assetId, first.versionId)
-    test.service.bindSession(actor('user-a'), 'ses-1', first.assetId, first.versionId)
-    test.service.bindSession(actor('user-a'), 'ses-1', second.assetId, second.versionId)
-    const inputs = test.service.prepareRun(actor('user-a'), {
+    await test.service.bindProject(actor('user-a'), 'proj-1', first.assetId, first.versionId)
+    await test.service.bindSession(actor('user-a'), 'ses-1', first.assetId, first.versionId)
+    await test.service.bindSession(actor('user-a'), 'ses-1', second.assetId, second.versionId)
+    const inputs = await test.service.prepareRun(actor('user-a'), {
       runId: 'run-1',
       sessionId: 'ses-1',
-      workspaceId: 'proj-1',
+      workspaceId: 'ws-1',
       generation: 1,
       projectId: 'proj-1',
-      expiresAt: '2026-12-07T01:00:00.000Z',
     })
     expect(inputs).toHaveLength(2)
     expect(inputs.map(row => row.alias)).toEqual(['a01', 'a02'])
@@ -154,8 +153,8 @@ describe('bindings and runs', () => {
   it('binds the same session version only once and revokes one binding', async () => {
     const test = await space()
     const item = await upload(test.service, 'user-a', 'once.txt', Buffer.from('once'))
-    const first = test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
-    const second = test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
+    const first = await test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
+    const second = await test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
     expect(second.id).toBe(first.id)
     test.service.revokeSessionBinding(actor('user-a'), first.id)
     expect(test.service.sessionBindings('user-a', 'ses-1')).toHaveLength(0)
@@ -164,9 +163,9 @@ describe('bindings and runs', () => {
   it('switches a project to a later version without duplicating the binding', async () => {
     const test = await space()
     const v1 = await upload(test.service, 'user-a', 'doc.txt', Buffer.from('v1'))
-    const binding = test.service.bindProject(actor('user-a'), 'proj-1', v1.assetId, v1.versionId)
+    const binding = await test.service.bindProject(actor('user-a'), 'proj-1', v1.assetId, v1.versionId)
     const v2 = await upload(test.service, 'user-a', 'doc.txt', Buffer.from('v2'), { assetId: v1.assetId, baseVersionId: v1.versionId })
-    const switched = test.service.bindProject(actor('user-a'), 'proj-1', v1.assetId, v2.versionId)
+    const switched = await test.service.bindProject(actor('user-a'), 'proj-1', v1.assetId, v2.versionId)
     expect(switched.id).toBe(binding.id)
     expect(switched.versionId).toBe(v2.versionId)
     expect(test.service.projectBindings('user-a', 'proj-1')).toHaveLength(1)
@@ -175,7 +174,7 @@ describe('bindings and runs', () => {
   it('never lets another owner read or bind this owner\'s asset', async () => {
     const test = await space()
     const item = await upload(test.service, 'user-a', 'mine.txt', Buffer.from('mine'))
-    expect(() => test.service.bindProject(actor('user-b'), 'proj-b', item.assetId, item.versionId)).toThrow(SpaceError)
+    await expect(test.service.bindProject(actor('user-b'), 'proj-b', item.assetId, item.versionId)).rejects.toBeInstanceOf(SpaceError)
     expect(test.service.sessionBindings('user-b', 'ses-1')).toHaveLength(0)
   })
 })
@@ -218,7 +217,7 @@ describe('cleanup sweep', () => {
   it('keeps a trashed asset that still has an active reference', async () => {
     const test = await space()
     const item = await upload(test.service, 'user-a', 'referenced.txt', Buffer.from('referenced'))
-    test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
+    await test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
     test.database.prepare("UPDATE space_assets SET status = 'trashed', deleted_at = ? WHERE owner_id = ? AND id = ?").run('2026-01-01T00:00:00.000Z', 'user-a', item.assetId)
     const swept = await test.service.sweep()
     expect(swept.purgedAssets).toBe(0)
