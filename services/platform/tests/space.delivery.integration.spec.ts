@@ -125,6 +125,12 @@ describe('bridge to platform delivery archival', () => {
     expect(items).toHaveLength(1)
     expect(items[0]?.name).toBe('notes.txt')
     expect(items[0]?.version.sha256).toBe(sha256(Buffer.from('notes')))
+    const versionId = items[0]?.version.id ?? ''
+    harness.space.addSelections('user-a', 'ses-2', [versionId])
+    const manifest = harness.space.prepareRunInternal('user-a', { runId: 'run-chat', sessionId: 'ses-2', workspaceId: 'ws-1', generation: 1 })
+    expect(manifest.map(row => row.versionId)).toEqual([versionId])
+    expect(harness.space.assets('user-a', { source: 'chat' }, undefined, undefined).items).toHaveLength(1)
+    expect(harness.space.sessionBindings('user-a', 'ses-2')).toHaveLength(1)
   })
 
   it('creates one version for a replayed event', async () => {
