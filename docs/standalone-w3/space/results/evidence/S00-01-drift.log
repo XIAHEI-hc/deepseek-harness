@@ -1,0 +1,24 @@
+# S00-01 baseline drift mapping
+time: 2026-12-07T23:55:03.6672764+08:00
+2026-12-07T23:54:58.3712554+08:00
+command: python .w3devpack/W3_Space/tools/check.py source .
+HEAD c574bf4de634b23b0a5c3b5e57a579aee99a07f0
+paths 51
+HEAD drift: review changes
+S00 missing or changed docs/standalone-w3/W3_ACCEPTANCE.csv
+S02 missing or changed services/platform/src/config.ts
+S02 missing or changed services/platform/src/app.ts
+S02 missing or changed services/platform/src/gateway/index.ts
+S03 missing or changed packages/bundle/web-app/cordis.patch.yml
+S03 missing or changed packages/bundle/web-app/package.json
+S03 missing or changed deploy/runtime/platform-runtime.patch.yml
+exit=1
+
+expected drift: six baseline files are intentionally changed; see docs/standalone-w3/space/BASELINE.md
+changed baseline files:
+deploy/runtime/platform-runtime.patch.yml
+packages/bundle/web-app/cordis.patch.yml
+packages/bundle/web-app/package.json
+services/platform/src/app.ts
+services/platform/src/config.ts
+services/platform/src/gateway/index.ts

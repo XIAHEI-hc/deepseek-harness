@@ -52,6 +52,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 
 ## 交接文档
 
+- [BASELINE.md](BASELINE.md)：六个基线文件的差异、真实符号与新增/既有接口划分。
 - [UPGRADE.md](UPGRADE.md)：数据布局、配置、升级、关闭开关、回退、队列与完整性处置。
 - [RISKS.md](RISKS.md)：代码完成/模拟/真实环境/上线口径与遗留风险。
 - [DESIGN.md](DESIGN.md)：模块边界与数据流。
