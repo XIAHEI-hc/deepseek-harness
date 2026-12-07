@@ -48,7 +48,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S08 | 旧数据扫描/映射/校验/回退服务完成 | 管理子命令未接入 `main.ts` | [S08.md](reports/S08.md) |
 | S09 | 真实容器/PostgreSQL gate、性能、发布演练完成；真实 W3 与告警 BLOCKED | 不涉及 | [S09.md](reports/S09.md) |
 
-当前 `results/RESULTS.csv`：**44 PASS、6 BLOCKED、4 TODO**。逐条状态以该表为准。
+当前 `results/RESULTS.csv`：**43 PASS、7 BLOCKED、4 TODO**。逐条状态以该表为准。
 
 ## 交接文档
 
