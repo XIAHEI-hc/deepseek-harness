@@ -8,10 +8,12 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import { browserSpaceApi, type SpaceAssetFilter } from './api.ts'
 import type { SpaceFace, SpaceOverview } from './SpacePage.tsx'
 import { SpacePage } from './SpacePage.tsx'
 import { SpacePanelIcon } from './SpacePanelIcon.tsx'
+import { DeliverySpaceAction, type DeliverySpaceFace } from './DeliverySpaceAction.tsx'
 import { en, NS, zh, type SpaceKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -62,10 +64,50 @@ export function apply(ctx: ClientContext): void {
     label: () => t('panel'),
     locale: NS,
   }, SpacePanelIcon))
+  const deliveryFace = (): DeliverySpaceFace => ({
+    lookup: async (actionUrl) => {
+      const coordinates = deliveryCoordinates(actionUrl)
+      if (coordinates === undefined) return undefined
+      try {
+        return await api.delivery(coordinates.sessionId, coordinates.seq, coordinates.itemIndex)
+      } catch {
+        return undefined
+      }
+    },
+    retry: async (actionUrl) => {
+      const coordinates = deliveryCoordinates(actionUrl)
+      if (coordinates === undefined) return false
+      return await api.retryDelivery(coordinates.sessionId, coordinates.seq, coordinates.itemIndex)
+    },
+    downloadUrl: versionId => api.downloadUrl(versionId),
+  })
+  ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
+    name: 'deliverables.file.actions',
+    id: 'space-delivery',
+    order: 20,
+    locale: NS,
+    inject: deliveryFace,
+  }, DeliverySpaceAction))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
     locale: NS,
     inject: face,
   }, SpacePage))
+}
+
+/**
+ * Read the session/sequence/index coordinates of one presented-file action URL.
+ * @param actionUrl - Host-owned route with those query fields.
+ * @returns the coordinates, or undefined when the route does not carry them.
+ */
+function deliveryCoordinates(actionUrl: string): { sessionId: string; seq: number; itemIndex: number } | undefined {
+  const query = actionUrl.slice(actionUrl.indexOf('?'))
+  const params = new URLSearchParams(query)
+  const sessionId = params.get('sessionId')
+  const seq = params.get('seq')
+  const index = params.get('index')
+  if (sessionId === null || seq === null || index === null) return undefined
+  if (!/^\d+$/.test(seq) || !/^\d+$/.test(index)) return undefined
+  return { sessionId, seq: Number(seq), itemIndex: Number(index) }
 }

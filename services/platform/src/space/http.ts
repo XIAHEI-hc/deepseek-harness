@@ -294,6 +294,24 @@ export class SpaceHttp {
         return
       }
     }
+    if (head === 'deliveries') {
+      const sessionId = requiredQuery(url, 'sessionId')
+      const seq = queryInteger(url, 'seq')
+      const itemIndex = queryInteger(url, 'index')
+      if (id === undefined) {
+        expectMethod(method, ['GET'])
+        const status = service.deliveryStatus(actor.ownerId, sessionId, seq, itemIndex)
+        if (status === undefined) throw new SpaceError('not-found', 404, 'The delivery does not exist.')
+        sendJson(response, 200, status, actor.requestId)
+        return
+      }
+      if (id === 'retry' && tail === undefined) {
+        expectMethod(method, ['POST'])
+        const requeued = service.retryDelivery(actor.ownerId, sessionId, seq, itemIndex)
+        sendJson(response, 202, { requeued }, actor.requestId)
+        return
+      }
+    }
     if (head === 'uploads') {
       if (id === undefined) {
         expectMethod(method, ['POST'])

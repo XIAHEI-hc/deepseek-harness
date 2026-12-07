@@ -295,6 +295,21 @@ describe('upload over HTTP', () => {
   })
 })
 
+describe('delivery status', () => {
+  it('reports one owner\'s delivery and hides it from another owner', async () => {
+    const harness = await start()
+    const a = harness.session('user-a')
+    const b = harness.session('user-b')
+    await harness.space.stageDelivery({ ownerId: 'user-a', sessionId: 'ses-1', seq: 9, itemIndex: 0, name: 'final.zip', mime: 'application/zip', bytes: Buffer.from('final') })
+    await harness.space.processDeliveries()
+    const ready = await fetch(`${harness.url}/api/space/v1/deliveries?sessionId=ses-1&seq=9&index=0`, { headers: headers(a) })
+    expect(ready.status).toBe(200)
+    expect(await ready.json()).toMatchObject({ state: 'ready', sessionId: 'ses-1', seq: 9 })
+    const hidden = await fetch(`${harness.url}/api/space/v1/deliveries?sessionId=ses-1&seq=9&index=0`, { headers: headers(b) })
+    expect(hidden.status).toBe(404)
+  })
+})
+
 describe('disabled switch', () => {
   it('intercepts the prefix with 503 and never proxies to a runtime', async () => {
     const harness = await start({ enabled: false })

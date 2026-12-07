@@ -175,6 +175,14 @@
   white-space: nowrap;
 }
 
+.deliveryAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-s-14);
+}
+
 .impact {
   display: flex;
   flex-direction: column;

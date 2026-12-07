@@ -105,6 +105,18 @@ export interface SpaceImpact {
   readonly revision: number
 }
 
+/** Archival status of one presented file. */
+export interface SpaceDeliveryStatus {
+  readonly eventKey: string
+  readonly sessionId: string
+  readonly seq: number
+  readonly itemIndex: number
+  readonly state: 'pending' | 'copying' | 'ready' | 'retryable' | 'failed'
+  readonly assetId: string | null
+  readonly versionId: string | null
+  readonly lastError: string | null
+}
+
 /** Asset listing filters. */
 export interface SpaceAssetFilter {
   readonly q?: string | undefined
@@ -146,6 +158,8 @@ export interface SpaceApi {
   impact(id: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   downloadUrl(versionId: string): string
+  delivery(sessionId: string, seq: number, itemIndex: number): Promise<SpaceDeliveryStatus>
+  retryDelivery(sessionId: string, seq: number, itemIndex: number): Promise<boolean>
   upload(file: File, folderId: string): Promise<SpaceCommitResult>
   updateAsset(id: string, patch: { name?: string; folderId?: string; favorite?: boolean }, revision: number): Promise<SpaceAssetView>
   trashAsset(id: string, options: { detach: boolean; impactRevision?: number }): Promise<void>
@@ -185,6 +199,11 @@ export function browserSpaceApi(): SpaceApi {
     impact: id => request<SpaceImpact>(`/assets/${encodeURIComponent(id)}/impact`),
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
     downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,
+    delivery: (sessionId, seq, itemIndex) => request<SpaceDeliveryStatus>(`/deliveries?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`),
+    retryDelivery: async (sessionId, seq, itemIndex) => {
+      const result = await request<{ requeued: boolean }>(`/deliveries/retry?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`, { method: 'POST' }, true)
+      return result.requeued
+    },
     upload: async (file, folderId) => {
       const bytes = new Uint8Array(await file.arrayBuffer())
       const digest = await sha256Hex(bytes)
