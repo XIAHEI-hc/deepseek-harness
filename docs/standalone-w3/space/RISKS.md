@@ -7,7 +7,7 @@
 - **真实环境验证**：未完成；缺真实 W3 双身份、容器镜像、模型密钥与告警后端。
 - **正式上线**：未执行；生产部署、灰度和告警接入仍待授权。
 
-当前 `results/RESULTS.csv`：**42 PASS、8 BLOCKED、4 TODO**。
+当前 `results/RESULTS.csv`：**43 PASS、7 BLOCKED、4 TODO**。
 
 ## 已验证
 
