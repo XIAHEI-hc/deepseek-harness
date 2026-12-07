@@ -1,5 +1,5 @@
 # S05-04 failure, lease recovery, and operator retry
-time: 2026-12-07T21:06:03.0465361+08:00
+time: 2026-12-07T21:19:33.9645255+08:00
 2026-12-07T21:05:44.4776750+08:00
 command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'retries a failed snapshot|worker crashed|marks a delivery failed' services/platform/tests/space.outbox.spec.ts
 
