@@ -1,0 +1,278 @@
+/**
+ * Browser client of the W3 asset space.
+ *
+ * Every request targets `/api/space/v1`; the browser never sends an owner id,
+ * a host path, or a project path. Mutating requests echo the non-HttpOnly
+ * `dsh_csrf` cookie in `x-csrf-token`. The API returns opaque ids only.
+ *
+ * @module @deepseek-ai/dsh-client-ui-space/client/api
+ */
+
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+
+/** API prefix owned by the platform gateway. */
+const PREFIX = '/api/space/v1'
+
+/** Non-HttpOnly CSRF cookie the platform sets for mutating requests. */
+export const CSRF_COOKIE = 'dsh_csrf'
+
+/** Where one version originally came from. */
+export type SpaceSource = 'upload' | 'chat' | 'delivery' | 'answer' | 'legacy'
+
+/** Lifecycle state of one asset. */
+export type SpaceAssetStatus = 'ready' | 'trashed'
+
+/** Anonymous capability report. */
+export interface SpaceCapabilities {
+  readonly enabled: boolean
+  readonly maxBytes: number
+  readonly quota: {
+    readonly usedBytes: number
+    readonly reservedBytes: number
+    readonly limitBytes: number
+  }
+  readonly features: {
+    readonly folders: boolean
+    readonly preview: boolean
+    readonly trash: boolean
+    readonly projects: boolean
+    readonly outbox: boolean
+  }
+}
+
+/** One asset row with its current version. */
+export interface SpaceAssetView {
+  readonly id: string
+  readonly name: string
+  readonly source: SpaceSource
+  readonly folderId: string
+  readonly favorite: boolean
+  readonly status: SpaceAssetStatus
+  readonly revision: number
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly version: {
+    readonly id: string
+    readonly ordinal: number
+    readonly size: number
+    readonly mime: string
+    readonly sha256: string
+    readonly createdAt: string
+  }
+}
+
+/** One folder row. */
+export interface SpaceFolderView {
+  readonly id: string
+  readonly parentId: string
+  readonly name: string
+  readonly revision: number
+  readonly updatedAt: string
+}
+
+/** One cursor page. */
+export interface SpacePage<T> {
+  readonly items: readonly T[]
+  readonly nextCursor: string | null
+}
+
+/** One preview answer. */
+export interface SpacePreview {
+  readonly kind: 'text' | 'image' | 'download'
+  readonly mime: string
+  readonly name: string
+  readonly sha256: string
+  readonly size: number
+  readonly text?: string
+}
+
+/** Result of committing one upload. */
+export interface SpaceCommitResult {
+  readonly assetId: string
+  readonly versionId: string
+  readonly ordinal: number
+  readonly sha256: string
+  readonly size: number
+  readonly created: boolean
+}
+
+/** Asset listing filters. */
+export interface SpaceAssetFilter {
+  readonly q?: string | undefined
+  readonly source?: SpaceSource | undefined
+  readonly type?: string | undefined
+  readonly folderId?: string | undefined
+  readonly favorite?: boolean | undefined
+  readonly status?: SpaceAssetStatus | undefined
+  readonly limit?: number | undefined
+}
+
+/** Typed API failure. */
+export class SpaceApiError extends Error {
+  /** HTTP status of the failed request. */
+  readonly status: number
+  /** Stable failure code returned by the space service. */
+  readonly code: string
+
+  /**
+   * @param status - HTTP status.
+   * @param code - stable failure code.
+   * @param message - actionable message.
+   */
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'SpaceApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+/** The asset-space API surface used by the panel. */
+export interface SpaceApi {
+  capabilities(): Promise<SpaceCapabilities>
+  folders(): Promise<readonly SpaceFolderView[]>
+  createFolder(name: string, parentId: string): Promise<SpaceFolderView>
+  assets(filter: SpaceAssetFilter, cursor?: string): Promise<SpacePage<SpaceAssetView>>
+  asset(id: string): Promise<SpaceAssetView>
+  preview(versionId: string): Promise<SpacePreview>
+  downloadUrl(versionId: string): string
+  upload(file: File, folderId: string): Promise<SpaceCommitResult>
+  updateAsset(id: string, patch: { name?: string; folderId?: string; favorite?: boolean }, revision: number): Promise<SpaceAssetView>
+  trashAsset(id: string, options: { detach: boolean; impactRevision?: number }): Promise<void>
+  restoreAsset(id: string): Promise<void>
+}
+
+/**
+ * Read one non-HttpOnly browser cookie.
+ * @param name - cookie name.
+ * @returns the decoded value, or undefined when absent.
+ */
+export function readCookie(name: string): string | undefined {
+  const cookie = (globalThis as { document?: { cookie?: string } }).document?.cookie
+  if (cookie === undefined) return undefined
+  const prefix = `${name}=`
+  for (const part of cookie.split(';')) {
+    const entry = part.trim()
+    if (entry.startsWith(prefix)) return decodeURIComponent(entry.slice(prefix.length))
+  }
+  return undefined
+}
+
+/**
+ * Build the browser API bound to the current page origin.
+ * @returns the API value.
+ */
+export function browserSpaceApi(): SpaceApi {
+  return {
+    capabilities: () => request<SpaceCapabilities>('/capabilities'),
+    folders: async () => (await request<{ items: readonly SpaceFolderView[] }>('/folders')).items,
+    createFolder: async (name, parentId) => await request<SpaceFolderView>('/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name, parentId }),
+    }, true),
+    assets: (filter, cursor) => request<SpacePage<SpaceAssetView>>(`/assets${query(filter, cursor)}`),
+    asset: id => request<SpaceAssetView>(`/assets/${encodeURIComponent(id)}`),
+    preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
+    downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,
+    upload: async (file, folderId) => {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const digest = await sha256Hex(bytes)
+      const key = `space-${randomUUID()}`
+      const reservation = await request<{ uploadId: string }>('/uploads', {
+        method: 'POST',
+        body: JSON.stringify({ name: file.name, size: file.size, sha256: digest, folderId }),
+      }, true, key)
+      const put = await fetch(`${PREFIX}/uploads/${encodeURIComponent(reservation.uploadId)}/content`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/octet-stream', 'x-csrf-token': readCookie(CSRF_COOKIE) ?? '' },
+        body: file,
+      })
+      if (!put.ok) throw await failure(put)
+      return await request<SpaceCommitResult>(`/uploads/${encodeURIComponent(reservation.uploadId)}/commit`, {
+        method: 'POST',
+      }, true, key)
+    },
+    updateAsset: async (id, patch, revision) => await request<SpaceAssetView>(`/assets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'if-match': `"${String(revision)}"` },
+      body: JSON.stringify(patch),
+    }, true),
+    trashAsset: async (id, options) => {
+      const detach = options.detach ? '1' : '0'
+      const impact = options.impactRevision === undefined ? '' : `&impactRevision=${String(options.impactRevision)}`
+      await request<void>(`/assets/${encodeURIComponent(id)}?detach=${detach}${impact}`, { method: 'DELETE' }, true)
+    },
+    restoreAsset: async (id) => {
+      await request<void>(`/assets/${encodeURIComponent(id)}/restore`, { method: 'POST' }, true)
+    },
+  }
+}
+
+/**
+ * Send one JSON request to the space API.
+ * @param path - path after the prefix.
+ * @param init - fetch options.
+ * @param mutate - whether to add the CSRF header.
+ * @param idempotencyKey - optional idempotency key.
+ * @returns the decoded response.
+ */
+async function request<T>(path: string, init: RequestInit = {}, mutate = false, idempotencyKey?: string): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('accept', 'application/json')
+  if (init.body !== undefined) headers.set('content-type', 'application/json')
+  if (mutate) headers.set('x-csrf-token', readCookie(CSRF_COOKIE) ?? '')
+  if (idempotencyKey !== undefined) headers.set('idempotency-key', idempotencyKey)
+  const response = await fetch(`${PREFIX}${path}`, { ...init, credentials: 'same-origin', headers })
+  if (!response.ok) throw await failure(response)
+  if (response.status === 204) return undefined as T
+  return await response.json() as T
+}
+
+/**
+ * Decode one failure response.
+ * @param response - non-success response.
+ * @returns the typed error.
+ */
+async function failure(response: Response): Promise<SpaceApiError> {
+  let code = 'unavailable'
+  let message = code
+  try {
+    const body = await response.json() as { code?: string; message?: string; error?: { code?: string } }
+    code = body.code ?? body.error?.code ?? code
+    message = body.message ?? message
+  } catch {
+    // A non-JSON gateway failure carries no code; the status remains authoritative.
+  }
+  return new SpaceApiError(response.status, code, message)
+}
+
+/**
+ * Compute the lowercase hex SHA-256 of one buffer.
+ * @param bytes - content bytes.
+ * @returns the hex digest.
+ */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes).buffer)
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Build the query string of one asset listing.
+ * @param filter - listing filters.
+ * @param cursor - next page cursor.
+ * @returns the query string including its leading `?`, or an empty string.
+ */
+function query(filter: SpaceAssetFilter, cursor: string | undefined): string {
+  const params = new URLSearchParams()
+  if (filter.q !== undefined && filter.q !== '') params.set('q', filter.q)
+  if (filter.source !== undefined) params.set('source', filter.source)
+  if (filter.type !== undefined) params.set('type', filter.type)
+  if (filter.folderId !== undefined && filter.folderId !== '') params.set('folderId', filter.folderId)
+  if (filter.favorite !== undefined) params.set('favorite', String(filter.favorite))
+  if (filter.status !== undefined) params.set('status', filter.status)
+  if (filter.limit !== undefined) params.set('limit', String(filter.limit))
+  if (cursor !== undefined) params.set('cursor', cursor)
+  const text = params.toString()
+  return text === '' ? '' : `?${text}`
+}

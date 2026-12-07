@@ -138,6 +138,7 @@
     "@deepseek-ai/dsh-client-ui-sidebar-terminal": "workspace:*",
     "@deepseek-ai/dsh-client-ui-skill": "workspace:*",
     "@deepseek-ai/dsh-client-ui-skill-plaza": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-space": "workspace:*",
     "@deepseek-ai/dsh-client-ui-subagent": "workspace:*",
     "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
     "@deepseek-ai/dsh-client-ui-tool": "workspace:*",

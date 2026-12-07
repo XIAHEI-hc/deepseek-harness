@@ -1,0 +1,337 @@
+/**
+ * Asset-space page: the sidebar entry's main panel.
+ *
+ * The page lists the signed-in user's assets, filters them by tab, folder, and
+ * name, uploads a local file, and opens one asset in a detail drawer. Every
+ * value it shows comes through the injected face; the component owns only view
+ * state and never reads a host path or an owner id.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {
+  SpaceAssetFilter,
+  SpaceAssetView,
+  SpaceCapabilities,
+  SpaceFolderView,
+  SpacePage as SpaceAssetPage,
+  SpacePreview,
+  SpaceSource,
+} from './api.ts'
+import css from './SpacePage.module.css'
+
+/** One loaded overview of the list surface. */
+export interface SpaceOverview {
+  readonly capabilities: SpaceCapabilities
+  readonly folders: readonly SpaceFolderView[]
+  readonly page: SpaceAssetPage<SpaceAssetView>
+}
+
+/** Injected face of the asset-space page. */
+export interface SpaceFace {
+  load(filter: SpaceAssetFilter, cursor?: string): Promise<SpaceOverview>
+  asset(assetId: string): Promise<SpaceAssetView>
+  preview(versionId: string): Promise<SpacePreview>
+  contentUrl(versionId: string): string
+  downloadUrl(versionId: string): string
+  upload(file: File, folderId: string): Promise<void>
+  createFolder(name: string, parentId: string): Promise<void>
+  trash(assetId: string, detach: boolean, impactRevision?: number): Promise<void>
+  restore(assetId: string): Promise<void>
+}
+
+/** Full props of the page. */
+export type SpacePageProps = PropsLocale<'space'> & InjectFace<SpaceFace>
+
+/** One tab of the list surface. */
+type SpaceTab = 'all' | 'mine' | 'ai' | 'favorites' | 'trash'
+
+/**
+ * Render the asset-space page.
+ * @param props - localized copy and the injected face.
+ * @returns the page element.
+ */
+export function SpacePage(props: SpacePageProps): ReactNode {
+  const t = props.t
+  const [tab, setTab] = useState<SpaceTab>('all')
+  const [query, setQuery] = useState('')
+  const [folderId, setFolderId] = useState('')
+  const [overview, setOverview] = useState<SpaceOverview | undefined>(undefined)
+  const [loading, setLoading] = useState(true)
+  const [failure, setFailure] = useState<string | undefined>(undefined)
+  const [selected, setSelected] = useState<SpaceAssetView | undefined>(undefined)
+  const [preview, setPreview] = useState<SpacePreview | undefined>(undefined)
+  const [uploading, setUploading] = useState(false)
+  const [folderDraft, setFolderDraft] = useState<string | undefined>(undefined)
+  const sequence = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const filter = useMemo<SpaceAssetFilter>(() => {
+    const base: SpaceAssetFilter = folderId === '' ? {} : { folderId }
+    if (tab === 'mine') return { ...base, source: 'upload' }
+    if (tab === 'ai') return { ...base, source: 'delivery' }
+    if (tab === 'favorites') return { ...base, favorite: true }
+    if (tab === 'trash') return { ...base, status: 'trashed' }
+    return base
+  }, [folderId, tab])
+
+  const reload = useCallback(async (): Promise<void> => {
+    const current = sequence.current + 1
+    sequence.current = current
+    setLoading(true)
+    setFailure(undefined)
+    try {
+      const next = await props.load({ ...filter, ...(query.trim() === '' ? {} : { q: query.trim() }) })
+      if (sequence.current !== current) return
+      setOverview(next)
+    } catch (error) {
+      if (sequence.current !== current) return
+      setFailure(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (sequence.current === current) setLoading(false)
+    }
+  }, [filter, props, query])
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void reload() }, 200)
+    return () => { clearTimeout(timer) }
+  }, [reload])
+
+  const openDetail = useCallback(async (asset: SpaceAssetView): Promise<void> => {
+    setSelected(asset)
+    setPreview(undefined)
+    try {
+      setPreview(await props.preview(asset.version.id))
+    } catch {
+      // A preview failure leaves the download action available.
+    }
+  }, [props])
+
+  useEffect(() => {
+    if (selected === undefined) return
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') setSelected(undefined)
+    }
+    globalThis.addEventListener('keydown', onKey)
+    return () => { globalThis.removeEventListener('keydown', onKey) }
+  }, [selected])
+
+  const onUpload = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined) return
+    setUploading(true)
+    setFailure(undefined)
+    try {
+      await props.upload(file, folderId)
+      await reload()
+    } catch (error) {
+      setFailure(t('uploadFailed', { reason: error instanceof Error ? error.message : String(error) }))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const onCreateFolder = async (): Promise<void> => {
+    const name = folderDraft?.trim() ?? ''
+    if (name === '') return
+    try {
+      await props.createFolder(name, folderId)
+      setFolderDraft(undefined)
+      await reload()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const quota = overview?.capabilities.quota
+  return (
+    <section className={css.page} aria-label={t('title')}>
+      <header className={css.header}>
+        <div>
+          <h1 className={css.title}>{t('title')}</h1>
+          <p className={css.hint}>{t('subtitle')}</p>
+          {quota === undefined ? null : (
+            <p className={css.quota}>{t('quota', { used: formatBytes(quota.usedBytes), limit: formatBytes(quota.limitBytes) })}</p>
+          )}
+        </div>
+        <div className={css.actions}>
+          <input
+            className={css.search}
+            value={query}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchPlaceholder')}
+            onChange={(event) => { setQuery(event.target.value) }}
+          />
+          <button type="button" className={css.button} disabled={uploading} onClick={() => { fileInput.current?.click() }}>
+            {uploading ? t('uploading') : t('upload')}
+          </button>
+          <input ref={fileInput} className={css.hidden} type="file" aria-hidden="true" tabIndex={-1} onChange={(event) => { void onUpload(event) }} />
+          <button type="button" className={css.button} onClick={() => { setFolderDraft(current => current === undefined ? '' : undefined) }}>{t('newFolder')}</button>
+        </div>
+      </header>
+
+      {folderDraft === undefined ? null : (
+        <div className={css.folderForm}>
+          <input
+            className={css.search}
+            value={folderDraft}
+            placeholder={t('folderName')}
+            aria-label={t('folderName')}
+            onChange={(event) => { setFolderDraft(event.target.value) }}
+            onKeyDown={(event) => { if (event.key === 'Enter') void onCreateFolder() }}
+          />
+          <button type="button" className={css.button} onClick={() => { void onCreateFolder() }}>{t('create')}</button>
+          <button type="button" className={css.button} onClick={() => { setFolderDraft(undefined) }}>{t('cancel')}</button>
+        </div>
+      )}
+
+      <nav className={css.tabs} aria-label={t('title')}>
+        <button type="button" className={tab === 'all' ? `${css.tab} ${css.tabActive}` : css.tab} aria-pressed={tab === 'all'} onClick={() => { setTab('all') }}>{t('all')}</button>
+        <button type="button" className={tab === 'mine' ? `${css.tab} ${css.tabActive}` : css.tab} aria-pressed={tab === 'mine'} onClick={() => { setTab('mine') }}>{t('mine')}</button>
+        <button type="button" className={tab === 'ai' ? `${css.tab} ${css.tabActive}` : css.tab} aria-pressed={tab === 'ai'} onClick={() => { setTab('ai') }}>{t('ai')}</button>
+        <button type="button" className={tab === 'favorites' ? `${css.tab} ${css.tabActive}` : css.tab} aria-pressed={tab === 'favorites'} onClick={() => { setTab('favorites') }}>{t('favorites')}</button>
+        <button type="button" className={tab === 'trash' ? `${css.tab} ${css.tabActive}` : css.tab} aria-pressed={tab === 'trash'} onClick={() => { setTab('trash') }}>{t('trash')}</button>
+      </nav>
+
+      <div className={css.folders}>
+        <button type="button" className={folderId === '' ? `${css.folder} ${css.folderActive}` : css.folder} onClick={() => { setFolderId('') }}>
+          {t('folderAll')}
+        </button>
+        {(overview?.folders ?? []).map(folder => (
+          <button
+            key={folder.id}
+            type="button"
+            className={folderId === folder.id ? `${css.folder} ${css.folderActive}` : css.folder}
+            onClick={() => { setFolderId(folder.id) }}
+          >
+            {folder.name}
+          </button>
+        ))}
+      </div>
+
+      {failure === undefined ? null : (
+        <div className={css.error} role="alert">
+          <p>{t('errorTitle')}</p>
+          <p className={css.hint}>{failure}</p>
+          <button type="button" className={css.button} onClick={() => { void reload() }}>{t('retry')}</button>
+        </div>
+      )}
+
+      {loading && overview === undefined ? (
+        <p className={css.hint}>{t('loading')}</p>
+      ) : overview === undefined || overview.page.items.length === 0 ? (
+        <div className={css.empty}>
+          <p>{query.trim() === '' ? t('empty') : t('noResults')}</p>
+          {query.trim() === '' ? <p className={css.hint}>{t('emptyHint')}</p> : null}
+        </div>
+      ) : (
+        <ul className={css.list}>
+          {overview.page.items.map(asset => (
+            <li key={asset.id}>
+              <button type="button" className={css.row} onClick={() => { void openDetail(asset) }}>
+                <span className={css.name}>{asset.name}</span>
+                <span className={css.meta}>{sourceLabel(asset.source, t)}</span>
+                <span className={css.meta}>{formatBytes(asset.version.size)}</span>
+                <span className={css.meta}>{formatDate(asset.updatedAt)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {selected === undefined ? null : (
+        <div className={css.overlay} role="presentation" onClick={() => { setSelected(undefined) }}>
+          <aside
+            className={css.drawer}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.name}
+            onClick={(event) => { event.stopPropagation() }}
+          >
+            <header className={css.detailHead}>
+              <h2 className={css.detailTitle}>{selected.name}</h2>
+              <button type="button" className={css.button} onClick={() => { setSelected(undefined) }}>{t('close')}</button>
+            </header>
+            <dl className={css.detailList}>
+              <dt>{t('version')}</dt><dd>{t('versionLine', { n: selected.version.ordinal })}</dd>
+              <dt>{t('size')}</dt><dd>{formatBytes(selected.version.size)}</dd>
+              <dt>{t('updated')}</dt><dd>{formatDate(selected.updatedAt)}</dd>
+            </dl>
+            {preview?.kind === 'text' ? (
+              <pre className={css.preview}>{preview.text ?? ''}</pre>
+            ) : preview?.kind === 'image' ? (
+              <img className={css.image} src={props.contentUrl(selected.version.id)} alt={selected.name} />
+            ) : (
+              <p className={css.hint}>{t('previewUnavailable')}</p>
+            )}
+            <div className={css.actions}>
+              <a className={css.button} href={props.downloadUrl(selected.version.id)} download={selected.name}>{t('download')}</a>
+              {selected.status === 'trashed' ? (
+                <button type="button" className={css.button} onClick={() => { void props.restore(selected.id).then(reload) }}>{t('restore')}</button>
+              ) : (
+                <button
+                  type="button"
+                  className={css.button}
+                  onClick={() => {
+                    if (!globalThis.confirm(t('deleteConfirm'))) return
+                    void props.trash(selected.id, true, selected.revision).then(async () => {
+                      setSelected(undefined)
+                      await reload()
+                    })
+                  }}
+                >
+                  {t('delete')}
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Read the localized source label of one asset.
+ * @param source - recorded origin.
+ * @param t - locale translator.
+ * @returns the label.
+ */
+function sourceLabel(source: SpaceSource, t: SpacePageProps['t']): string {
+  switch (source) {
+    case 'upload': return t('sourceUpload')
+    case 'chat': return t('sourceChat')
+    case 'delivery': return t('sourceDelivery')
+    case 'answer': return t('sourceAnswer')
+    case 'legacy': return t('sourceLegacy')
+    default: return t('sourceUpload')
+  }
+}
+
+/**
+ * Format one byte count.
+ * @param bytes - size in bytes.
+ * @returns a short human-readable size.
+ */
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} B`
+  const units = ['KiB', 'MiB', 'GiB', 'TiB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value.toFixed(1)} ${units[unit] ?? 'KiB'}`
+}
+
+/**
+ * Format one ISO timestamp for the active locale.
+ * @param iso - ISO timestamp.
+ * @returns the localized date and time.
+ */
+function formatDate(iso: string): string {
+  const value = new Date(iso)
+  if (Number.isNaN(value.getTime())) return iso
+  return value.toLocaleString()
+}

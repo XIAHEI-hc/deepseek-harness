@@ -414,6 +414,7 @@
       "@deepseek-ai/dsh-client-ui-permission-presets": ["./packages/client/ui-permission-presets/src"],
       "@deepseek-ai/dsh-client-ui-skill": ["./packages/client/ui-skill/src"],
       "@deepseek-ai/dsh-client-ui-skill-plaza": ["./packages/client/ui-skill-plaza/src"],
+    "@deepseek-ai/dsh-client-ui-space": ["./packages/client/ui-space/src"],
       "@deepseek-ai/dsh-client-ui-subagent": ["./packages/client/ui-subagent/src"],
       "@deepseek-ai/dsh-client-ui-agent-team": ["./packages/client/ui-agent-team/src"],
       "@deepseek-ai/dsh-client-ui-agent-team/client": ["./packages/client/ui-agent-team/src/client/index.ts"],

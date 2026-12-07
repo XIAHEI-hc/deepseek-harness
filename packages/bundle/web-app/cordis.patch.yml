@@ -490,6 +490,11 @@
     - id: ui-skill-plaza
       name: '@deepseek-ai/dsh-client-ui-skill-plaza'
 
+    # W3 personal asset space; enabled only by the platform overlay.
+    - id: ui-space
+      name: '@deepseek-ai/dsh-client-ui-space'
+      disabled: true
+
     - id: ui-agent-team
       name: '@deepseek-ai/dsh-client-ui-agent-team'
 
