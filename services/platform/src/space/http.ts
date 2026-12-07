@@ -1,0 +1,448 @@
+/**
+ * Browser HTTP surface of the asset space.
+ *
+ * The gateway authenticates the platform session and checks CSRF and Origin
+ * before this router sees a request. The router then parses only documented
+ * fields: it rejects any body that tries to name an owner, a workspace path, or
+ * a trusted event coordinate. A request for another owner's object is answered
+ * exactly like a missing object.
+ *
+ * @module @deepseek-ai/dsh-platform-services/space/http
+ */
+
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Readable } from 'node:stream'
+import type { ValidatedSession } from '../contracts.ts'
+import { SpaceError, isSpaceError } from './errors.ts'
+import { newRequestId, type SpaceActor, type SpaceService } from './service.ts'
+import type { AssetListFilter } from './store.ts'
+import type { AssetStatus, BindingScope, SpaceSource } from './types.ts'
+
+/** URL prefix owned by the asset space. */
+export const SPACE_API_PREFIX = '/api/space/v1'
+
+/** Largest buffered JSON body the space router accepts. */
+const MAX_JSON_BYTES = 1024 * 1024
+
+/** Report whether a path belongs to the asset-space surface. */
+export function isSpacePath(pathname: string): boolean {
+  return pathname === SPACE_API_PREFIX || pathname.startsWith(`${SPACE_API_PREFIX}/`)
+}
+
+/** Browser router of the asset space. */
+export class SpaceHttp {
+  private readonly service: SpaceService | undefined
+
+  /**
+   * @param service - ready service, or undefined when the feature is disabled.
+   */
+  constructor(service: SpaceService | undefined) {
+    this.service = service
+  }
+
+  /**
+   * Handle one `/api/space/v1` request.
+   * @param request - authenticated request.
+   * @param response - browser response.
+   * @param url - parsed request URL.
+   * @param session - validated platform session.
+   * @returns a promise settling after the response is written.
+   */
+  async handle(request: IncomingMessage, response: ServerResponse, url: URL, session: ValidatedSession): Promise<void> {
+    const requestId = requestIdOf(request)
+    const method = (request.method ?? 'GET').toUpperCase()
+    const segments = url.pathname.slice(SPACE_API_PREFIX.length).split('/').filter(segment => segment !== '')
+    const actor: SpaceActor = { ownerId: session.user.id, sessionId: session.sessionId, requestId }
+    try {
+      if (this.service === undefined) {
+        if (segments.length === 1 && segments[0] === 'capabilities' && method === 'GET') {
+          sendJson(response, 200, {
+            enabled: false,
+            maxBytes: 0,
+            quota: { usedBytes: 0, reservedBytes: 0, limitBytes: 0 },
+            features: { folders: false, preview: false, trash: false, projects: false, outbox: false },
+          }, requestId)
+          return
+        }
+        throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
+      }
+      await this.route(method, segments, request, response, url, actor)
+    } catch (error) {
+      this.fail(response, error, requestId)
+    }
+  }
+
+  /**
+   * Dispatch one request to its route.
+   * @param method - upper-case method.
+   * @param segments - path segments after the prefix.
+   * @param request - incoming request.
+   * @param response - browser response.
+   * @param url - parsed URL carrying the query.
+   * @param actor - authenticated actor.
+   * @param session - validated platform session.
+   */
+  private async route(method: string, segments: string[], request: IncomingMessage, response: ServerResponse, url: URL, actor: SpaceActor): Promise<void> {
+    const service = this.service
+    if (service === undefined) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
+    const [head, id, tail] = segments
+    if (head === 'capabilities' && id === undefined) {
+      expectMethod(method, ['GET'])
+      sendJson(response, 200, service.capabilities(actor.ownerId), actor.requestId)
+      return
+    }
+    if (head === 'folders') {
+      if (id === undefined) {
+        if (method === 'GET') {
+          sendJson(response, 200, { items: service.folders(actor.ownerId) }, actor.requestId)
+          return
+        }
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const folder = service.createFolder(actor, { parentId: stringField(body, 'parentId') ?? '', name: stringField(body, 'name') ?? '' })
+        sendJson(response, 201, folder, actor.requestId)
+        return
+      }
+      if (tail === undefined) {
+        if (method === 'PATCH') {
+          const body = await readJson(request)
+          rejectIdentityFields(body)
+          const folder = service.updateFolder(actor, id, { name: optionalString(body, 'name'), parentId: optionalString(body, 'parentId') }, ifMatch(request))
+          sendJson(response, 200, folder, actor.requestId)
+          return
+        }
+        if (method === 'DELETE') {
+          service.deleteFolder(actor, id, ifMatch(request))
+          response.writeHead(204, { 'cache-control': 'no-store' })
+          response.end()
+          return
+        }
+        throw new SpaceError('not-found', 404, 'The route does not exist.')
+      }
+    }
+    if (head === 'assets') {
+      if (id === undefined) {
+        expectMethod(method, ['GET'])
+        sendJson(response, 200, service.assets(actor.ownerId, parseFilter(url), parseLimit(url), url.searchParams.get('cursor') ?? undefined), actor.requestId)
+        return
+      }
+      if (tail === undefined) {
+        if (method === 'GET') {
+          sendJson(response, 200, service.asset(actor.ownerId, id), actor.requestId)
+          return
+        }
+        if (method === 'PATCH') {
+          const body = await readJson(request)
+          rejectIdentityFields(body)
+          const view = service.updateAsset(actor, id, {
+            name: optionalString(body, 'name'),
+            folderId: optionalString(body, 'folderId'),
+            favorite: optionalBoolean(body, 'favorite'),
+            revision: ifMatch(request),
+          })
+          sendJson(response, 200, view, actor.requestId)
+          return
+        }
+        if (method === 'DELETE') {
+          const detach = url.searchParams.get('detach') === '1' || url.searchParams.get('detach') === 'true'
+          const impactRevision = url.searchParams.get('impactRevision')
+          const revoked = service.trashAsset(actor, id, {
+            detach,
+            ...(impactRevision === null ? {} : { impactRevision: Number(impactRevision) }),
+          })
+          sendJson(response, 200, { assetId: id, status: 'trashed', revokedBindings: revoked }, actor.requestId)
+          return
+        }
+        throw new SpaceError('not-found', 404, 'The route does not exist.')
+      }
+      if (tail === 'versions' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        sendJson(response, 200, { items: service.versions(actor.ownerId, id) }, actor.requestId)
+        return
+      }
+      if (tail === 'impact' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        sendJson(response, 200, service.impact(actor.ownerId, id), actor.requestId)
+        return
+      }
+      if (tail === 'restore' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        sendJson(response, 200, service.restoreAsset(actor, id), actor.requestId)
+        return
+      }
+    }
+    if (head === 'uploads') {
+      if (id === undefined) {
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const upload = service.createUpload(actor, {
+          name: stringField(body, 'name') ?? '',
+          size: numberField(body, 'size'),
+          sha256: stringField(body, 'sha256') ?? '',
+          folderId: stringField(body, 'folderId') ?? '',
+          ...(stringField(body, 'assetId') === undefined ? {} : { assetId: stringField(body, 'assetId') }),
+          ...(stringField(body, 'baseVersionId') === undefined ? {} : { baseVersionId: stringField(body, 'baseVersionId') }),
+        }, idempotencyKey(request))
+        sendJson(response, 201, { uploadId: upload.id, expiresAt: upload.expiresAt, maxBytes: service.config.maxAssetBytes }, actor.requestId)
+        return
+      }
+      if (tail === 'content' && segments.length === 3) {
+        expectMethod(method, ['PUT'])
+        const received = await service.receiveUpload(actor, id, request)
+        response.writeHead(204, { 'cache-control': 'no-store', 'x-content-sha256': received.sha256 })
+        response.end()
+        return
+      }
+      if (tail === 'commit' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        const result = await service.commitUpload(actor, id, idempotencyKey(request))
+        sendJson(response, 201, result, actor.requestId)
+        return
+      }
+      if (tail === undefined) {
+        expectMethod(method, ['DELETE'])
+        await service.abortUpload(actor, id)
+        response.writeHead(204, { 'cache-control': 'no-store' })
+        response.end()
+        return
+      }
+    }
+    if (head === 'versions' && id !== undefined && tail !== undefined && segments.length === 3) {
+      expectMethod(method, ['GET'])
+      if (tail === 'download') {
+        const download = await service.download(actor, id)
+        response.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': String(download.size),
+          'content-disposition': download.disposition,
+          'cache-control': 'private, max-age=0, must-revalidate',
+          etag: download.etag,
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "default-src 'none'; sandbox",
+        })
+        pipeBody(response, download.stream)
+        return
+      }
+      if (tail === 'preview') {
+        const preview = await service.preview(actor, id)
+        if (preview.kind === 'text') {
+          sendJson(response, 200, { kind: 'text', mime: preview.mime, name: preview.name, sha256: preview.sha256, size: preview.size, text: preview.text ?? '' }, actor.requestId)
+          return
+        }
+        if (preview.kind === 'image' && preview.stream !== undefined) {
+          response.writeHead(200, {
+            'content-type': preview.mime,
+            'content-length': String(preview.size),
+            'cache-control': 'private, max-age=0, must-revalidate',
+            'x-content-type-options': 'nosniff',
+            'content-security-policy': "default-src 'none'; sandbox",
+          })
+          pipeBody(response, preview.stream)
+          return
+        }
+        if (preview.stream !== undefined) {
+          response.writeHead(200, {
+            'content-type': 'application/octet-stream',
+            'content-length': String(preview.size),
+            'content-disposition': 'attachment',
+            'cache-control': 'private, max-age=0, must-revalidate',
+            'x-content-type-options': 'nosniff',
+          })
+          pipeBody(response, preview.stream)
+          return
+        }
+        throw new SpaceError('not-ready', 409, 'The preview is not available.')
+      }
+    }
+    if ((head === 'projects' || head === 'sessions') && id !== undefined) {
+      const scopeKind: BindingScope = head === 'projects' ? 'project' : 'session'
+      if (tail === 'assets' && segments.length === 3) {
+        if (method === 'GET') {
+          const bindings = scopeKind === 'project' ? service.projectBindings(actor.ownerId, id) : service.sessionBindings(actor.ownerId, id)
+          sendJson(response, 200, { items: bindings }, actor.requestId)
+          return
+        }
+        if (method === 'POST') {
+          const body = await readJson(request)
+          rejectIdentityFields(body)
+          const assetId = stringField(body, 'assetId')
+          const versionId = stringField(body, 'versionId')
+          if (assetId === undefined || versionId === undefined) throw new SpaceError('invalid-request', 400, 'assetId and versionId are required.')
+          const binding = scopeKind === 'project' ? service.bindProject(actor, id, assetId, versionId) : service.bindSession(actor, id, assetId, versionId)
+          sendJson(response, 201, binding, actor.requestId)
+          return
+        }
+      }
+      if (tail === 'assets' && segments.length === 4) {
+        const bindingId = segments[3]
+        if (bindingId === undefined) throw new SpaceError('not-found', 404, 'The route does not exist.')
+        expectMethod(method, ['DELETE'])
+        if (scopeKind === 'project') service.revokeProjectBinding(actor, bindingId)
+        else service.revokeSessionBinding(actor, bindingId)
+        response.writeHead(204, { 'cache-control': 'no-store' })
+        response.end()
+        return
+      }
+    }
+    throw new SpaceError('not-found', 404, 'The route does not exist.')
+  }
+
+  /**
+   * Write a typed failure.
+   * @param response - browser response.
+   * @param error - thrown value.
+   * @param requestId - request id echoed to the client.
+   */
+  private fail(response: ServerResponse, error: unknown, requestId: string): void {
+    if (response.headersSent) {
+      response.destroy()
+      return
+    }
+    if (isSpaceError(error)) {
+      sendJson(response, error.status, { code: error.code, message: error.message, requestId, ...error.detail }, requestId)
+      return
+    }
+    sendJson(response, 500, { code: 'internal', message: 'The asset space failed to answer this request.', requestId }, requestId)
+  }
+}
+
+/** Assert the method is one of the allowed ones. */
+function expectMethod(method: string, allowed: readonly string[]): void {
+  if (!allowed.includes(method)) throw new SpaceError('method-not-allowed', 405, 'The method is not allowed for this route.')
+}
+
+/** Read one request id from the header or generate one. */
+function requestIdOf(request: IncomingMessage): string {
+  const header = request.headers['x-request-id']
+  const value = Array.isArray(header) ? header[0] : header
+  return value !== undefined && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : newRequestId()
+}
+
+/** Read `Idempotency-Key` from the request. */
+function idempotencyKey(request: IncomingMessage): string | undefined {
+  const header = request.headers['idempotency-key']
+  const value = Array.isArray(header) ? header[0] : header
+  if (value === undefined) return undefined
+  if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(value)) throw new SpaceError('invalid-request', 400, 'The idempotency key is not valid.')
+  return value
+}
+
+/** Parse `If-Match` into a revision number. */
+function ifMatch(request: IncomingMessage): number | undefined {
+  const header = request.headers['if-match']
+  const value = Array.isArray(header) ? header[0] : header
+  if (value === undefined || value === '') return undefined
+  const normalized = value.replace(/^W\//, '').replace(/"/g, '')
+  if (!/^\d+$/.test(normalized)) throw new SpaceError('invalid-request', 400, 'If-Match must name a revision.')
+  return Number(normalized)
+}
+
+/** Read a bounded JSON object body. */
+async function readJson(request: IncomingMessage): Promise<Readonly<Record<string, unknown>>> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
+    size += buffer.length
+    if (size > MAX_JSON_BYTES) throw new SpaceError('invalid-request', 413, 'The request body is too large.')
+    chunks.push(buffer)
+  }
+  if (chunks.length === 0) return {}
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new SpaceError('invalid-request', 400, 'The request body is not valid JSON.')
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new SpaceError('invalid-request', 400, 'The request body must be a JSON object.')
+  return parsed as Readonly<Record<string, unknown>>
+}
+
+/** Reject identity fields a browser must never assert. */
+function rejectIdentityFields(body: Readonly<Record<string, unknown>>): void {
+  for (const field of ['ownerId', 'owner_id', 'owner', 'userId', 'user_id', 'subject', 'permissionVersion']) {
+    if (field in body) throw new SpaceError('invalid-request', 400, `The request may not set ${field}.`)
+  }
+}
+
+/** Read one required-or-optional string field. */
+function stringField(body: Readonly<Record<string, unknown>>, field: string): string | undefined {
+  const value = body[field]
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') throw new SpaceError('invalid-request', 400, `${field} must be a string.`)
+  return value
+}
+
+/** Read one optional string field. */
+function optionalString(body: Readonly<Record<string, unknown>>, field: string): string | undefined {
+  return stringField(body, field)
+}
+
+/** Read one required non-negative integer field. */
+function numberField(body: Readonly<Record<string, unknown>>, field: string): number {
+  const value = body[field]
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new SpaceError('invalid-request', 400, `${field} must be a non-negative integer.`)
+  return value
+}
+
+/** Read one optional boolean field. */
+function optionalBoolean(body: Readonly<Record<string, unknown>>, field: string): boolean | undefined {
+  const value = body[field]
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'boolean') throw new SpaceError('invalid-request', 400, `${field} must be a boolean.`)
+  return value
+}
+
+/** Parse the listing filters from the query string. */
+function parseFilter(url: URL): AssetListFilter {
+  const source = url.searchParams.get('source') ?? undefined
+  if (source !== undefined && !['upload', 'chat', 'delivery', 'answer', 'legacy'].includes(source)) {
+    throw new SpaceError('invalid-request', 400, 'The source filter is not recognized.')
+  }
+  const status = url.searchParams.get('status') ?? undefined
+  if (status !== undefined && status !== 'ready' && status !== 'trashed') {
+    throw new SpaceError('invalid-request', 400, 'The status filter is not recognized.')
+  }
+  const favorite = url.searchParams.get('favorite')
+  return {
+    q: url.searchParams.get('q') ?? undefined,
+    source: source as SpaceSource | undefined,
+    type: url.searchParams.get('type') ?? undefined,
+    folderId: url.searchParams.get('folderId') ?? undefined,
+    favorite: favorite === null ? undefined : favorite === 'true',
+    status: status as AssetStatus | undefined,
+  }
+}
+
+/** Parse the requested page size. */
+function parseLimit(url: URL): number | undefined {
+  const raw = url.searchParams.get('limit')
+  if (raw === null) return undefined
+  if (!/^\d+$/.test(raw)) throw new SpaceError('invalid-request', 400, 'limit must be a positive integer.')
+  return Number(raw)
+}
+
+/** Write one JSON response. */
+function sendJson(response: ServerResponse, status: number, value: unknown, requestId: string): void {
+  const body = JSON.stringify(value)
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-request-id': requestId,
+    'x-content-type-options': 'nosniff',
+  })
+  response.end(body)
+}
+
+/** Pipe one body stream and destroy it on a client abort. */
+function pipeBody(response: ServerResponse, stream: Readable): void {
+  stream.once('error', () => {
+    response.destroy()
+  })
+  response.once('close', () => {
+    stream.destroy()
+  })
+  stream.pipe(response)
+}

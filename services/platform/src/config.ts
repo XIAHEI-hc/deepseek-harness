@@ -14,6 +14,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:cry
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { loadIntegrationConfig, type IntegrationConfig } from './integration/config.ts'
+import { loadSpaceConfig, validateSpaceConfig, type SpaceConfig } from './space/config.ts'
 
 /** Deployment environment class. */
 export type AppEnv = 'development' | 'testing' | 'production'
@@ -181,6 +182,8 @@ export interface PlatformConfig {
   readonly gateway: GatewayConfig
   /** Optional system-fusion settings; disabled unless explicitly enabled. */
   readonly integration: IntegrationConfig
+  /** W3 asset-space settings; disabled unless explicitly enabled. */
+  readonly space: SpaceConfig
 }
 
 /** Per-section overrides accepted by {@link createPlatformConfig}. */
@@ -192,6 +195,7 @@ export interface PlatformConfigOverrides {
   readonly runtime?: Partial<RuntimeConfig>
   readonly gateway?: Partial<GatewayConfig>
   readonly integration?: Partial<IntegrationConfig>
+  readonly space?: Partial<SpaceConfig>
 }
 
 /** Raised when startup configuration is incomplete or unsafe for its environment. */
@@ -467,11 +471,13 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
     ? defaultProcessCommand(repoRoot)
     : parseCommand(readEnv(env, 'DSH_RUNTIME_PROCESS_COMMAND', ''), 'DSH_RUNTIME_PROCESS_COMMAND')
   const dockerCommand = readEnv(env, 'DSH_RUNTIME_DOCKER_COMMAND', 'docker')
+  const runtimeRoot = resolve(readEnv(env, 'DSH_RUNTIME_ROOT', join(dataDir, 'spaces')))
   const integration = loadIntegrationConfig(env, {
     appEnv,
     dataDir,
     runtimeDockerCommand: dockerCommand,
   })
+  const space = loadSpaceConfig(env, { appEnv, dataDir, runtimeRoot })
   const config: PlatformConfig = {
     appEnv,
     realm: readEnv(env, 'DSH_PLATFORM_REALM', 'dsh'),
@@ -504,7 +510,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
     runtime: {
       kind: runtimeKindRaw,
       spaceKeySecret,
-      root: resolve(readEnv(env, 'DSH_RUNTIME_ROOT', join(dataDir, 'spaces'))),
+      root: runtimeRoot,
       idleSeconds: parseInteger(readEnv(env, 'DSH_RUNTIME_IDLE_SECONDS', ''), 'DSH_RUNTIME_IDLE_SECONDS', DEFAULT_IDLE_SECONDS),
       reapIntervalMs: parseInteger(readEnv(env, 'DSH_RUNTIME_REAP_INTERVAL_SECONDS', ''), 'DSH_RUNTIME_REAP_INTERVAL_SECONDS', 30) * 1000,
       repoRoot,
@@ -546,6 +552,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
       generateKeyPairIfMissing: !production,
     },
     integration,
+    space,
   }
   if (config.gateway.assertionTtlSeconds > config.gateway.maxAssertionLifetimeSeconds) {
     problems.push('DSH_GATEWAY_ASSERTION_TTL_SECONDS must not exceed the runtime policy lifetime of 300 seconds')
@@ -583,18 +590,22 @@ export function createPlatformConfig(overrides: PlatformConfigOverrides = {}): P
   })
   const gateway: GatewayConfig = { ...base.gateway, ...overrides.gateway }
   constraintCheck(gateway)
+  const runtime: RuntimeConfig = {
+    ...base.runtime,
+    ...overrides.runtime,
+    repoRoot: overrides.runtime?.repoRoot ?? repoRoot,
+    publicAuthority: new URL(gateway.publicOrigin).host,
+  }
+  const space: SpaceConfig = { ...base.space, ...overrides.space }
+  validateSpaceConfig(space, { appEnv, dataDir, runtimeRoot: runtime.root })
   return {
     ...base,
     realm: overrides.realm ?? base.realm,
     identity: { ...base.identity, ...overrides.identity },
-    runtime: {
-      ...base.runtime,
-      ...overrides.runtime,
-      repoRoot: overrides.runtime?.repoRoot ?? repoRoot,
-      publicAuthority: new URL(gateway.publicOrigin).host,
-    },
+    runtime,
     gateway,
     integration: { ...base.integration, ...overrides.integration },
+    space,
   }
 }
 

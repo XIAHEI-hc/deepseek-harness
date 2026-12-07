@@ -1,0 +1,691 @@
+/**
+ * Business operations of the W3 asset space.
+ *
+ * The gateway authenticates the browser and derives `ownerId` from the session;
+ * this service never accepts an owner from the request body. Object bytes move
+ * before the metadata transaction commits, so a crash leaves an unreferenced
+ * object for the cleanup sweep instead of an asset whose bytes are missing.
+ *
+ * @module @deepseek-ai/dsh-platform-services/space/service
+ */
+
+import { createHash, randomUUID } from 'node:crypto'
+import type { Readable } from 'node:stream'
+import type { SyncDatabase } from '../storage/database.ts'
+import { SpaceBlobStore, prepareSpaceStorage } from './blob-store.ts'
+import { ensureSpaceRoots, resolveSpacePaths, type SpaceConfig } from './config.ts'
+import { SpaceError } from './errors.ts'
+import { migrateSpaceDatabase } from './migrations.ts'
+import { attachmentDisposition, detectType, mayRenderInline, versionEtag } from './mime.ts'
+import { SpaceQuotaStore } from './quota.ts'
+import { SpaceStore, type AssetListFilter, type RunInputRow } from './store.ts'
+import type {
+  SpaceAssetView,
+  SpaceBinding,
+  SpaceCapabilities,
+  SpaceCommitResult,
+  SpaceFolderView,
+  SpaceImpact,
+  SpacePage,
+  SpaceUpload,
+  SpaceVersionView,
+} from './types.ts'
+
+/** The authenticated actor of one operation. */
+export interface SpaceActor {
+  /** Owning platform user; derived from the validated session, never from the body. */
+  readonly ownerId: string
+  /** Session id of the browser request. */
+  readonly sessionId: string
+  /** Per-request id written to the audit row. */
+  readonly requestId: string
+}
+
+/** Input of an upload reservation. */
+export interface CreateUploadInput {
+  readonly name: string
+  readonly size: number
+  readonly sha256: string
+  readonly folderId: string
+  readonly assetId?: string | undefined
+  readonly baseVersionId?: string | undefined
+}
+
+/** Input of an asset metadata update. */
+export interface UpdateAssetInput {
+  readonly name?: string | undefined
+  readonly folderId?: string | undefined
+  readonly favorite?: boolean | undefined
+  readonly revision?: number | undefined
+}
+
+/** One downloadable version. */
+export interface SpaceDownload {
+  readonly stream: Readable
+  readonly size: number
+  readonly mime: string
+  readonly name: string
+  readonly sha256: string
+  readonly disposition: string
+  readonly etag: string
+}
+
+/** One preview answer. */
+export interface SpacePreview {
+  readonly kind: 'text' | 'image' | 'download'
+  readonly mime: string
+  readonly name: string
+  readonly sha256: string
+  /** Bytes of a text preview, truncated to the preview limit. */
+  readonly text?: string | undefined
+  readonly stream?: Readable | undefined
+  readonly size: number
+}
+
+/** Limits of one text preview. */
+const TEXT_PREVIEW_BYTES = 256 * 1024
+
+/** Asset-space service. */
+export class SpaceService {
+  readonly config: SpaceConfig
+  readonly store: SpaceStore
+  readonly blobs: SpaceBlobStore
+  readonly quota: SpaceQuotaStore
+  private readonly clock: () => Date
+
+  /**
+   * @param config - resolved space configuration.
+   * @param database - open metadata database.
+   * @param blobs - object store.
+   * @param store - relational store.
+   * @param quota - byte accounting.
+   * @param clock - injectable clock for tests.
+   */
+  constructor(config: SpaceConfig, database: SyncDatabase, blobs: SpaceBlobStore, store: SpaceStore, quota: SpaceQuotaStore, clock: () => Date) {
+    this.config = config
+    this.blobs = blobs
+    this.store = store
+    this.quota = quota
+    this.clock = clock
+    void database
+  }
+
+  /**
+   * Report the browser-visible capabilities of the current user.
+   * @param ownerId - owning user.
+   * @returns enabled flag, limits, quota accounting, and feature switches.
+   */
+  capabilities(ownerId: string): SpaceCapabilities {
+    if (!this.config.enabled) {
+      return {
+        enabled: false,
+        maxBytes: 0,
+        quota: { usedBytes: 0, reservedBytes: 0, limitBytes: 0 },
+        features: { folders: false, preview: false, trash: false, projects: false, outbox: false },
+      }
+    }
+    const quota = this.store.quota(ownerId, this.now())
+    return {
+      enabled: true,
+      maxBytes: this.config.maxAssetBytes,
+      quota: { usedBytes: quota.usedBytes, reservedBytes: quota.reservedBytes, limitBytes: quota.limitBytes },
+      features: { folders: true, preview: true, trash: true, projects: true, outbox: true },
+    }
+  }
+
+  /**
+   * List folders of the current user.
+   * @param ownerId - owning user.
+   * @returns folder rows.
+   */
+  folders(ownerId: string): SpaceFolderView[] {
+    return this.store.listFolders(ownerId).map(folder => ({
+      id: folder.id,
+      parentId: folder.parentId,
+      name: folder.name,
+      revision: folder.revision,
+      updatedAt: folder.updatedAt,
+    }))
+  }
+
+  /**
+   * Create one folder.
+   * @param actor - authenticated actor.
+   * @param input - parent id and display name.
+   * @returns the created folder.
+   */
+  createFolder(actor: SpaceActor, input: { readonly parentId: string; readonly name: string }): SpaceFolderView {
+    this.assertEnabled()
+    const now = this.now()
+    const folder = this.store.createFolder(actor.ownerId, input, now)
+    this.audit(actor, 'folder.create', folder.id, 'success')
+    return { id: folder.id, parentId: folder.parentId, name: folder.name, revision: folder.revision, updatedAt: folder.updatedAt }
+  }
+
+  /**
+   * Rename or move one folder.
+   * @param actor - authenticated actor.
+   * @param folderId - folder id.
+   * @param patch - new name and/or parent id.
+   * @returns the updated folder.
+   */
+  updateFolder(actor: SpaceActor, folderId: string, patch: { readonly name?: string | undefined; readonly parentId?: string | undefined }, revision: number | undefined): SpaceFolderView {
+    this.assertEnabled()
+    const folder = this.store.updateFolder(actor.ownerId, folderId, patch, revision, this.now())
+    this.audit(actor, 'folder.update', folder.id, 'success')
+    return { id: folder.id, parentId: folder.parentId, name: folder.name, revision: folder.revision, updatedAt: folder.updatedAt }
+  }
+
+  /**
+   * Delete an empty folder.
+   * @param actor - authenticated actor.
+   * @param folderId - folder id.
+   * @param revision - revision the caller observed.
+   */
+  deleteFolder(actor: SpaceActor, folderId: string, revision: number | undefined): void {
+    this.assertEnabled()
+    const folder = this.store.requireFolder(actor.ownerId, folderId)
+    if (revision !== undefined && folder.revision !== revision) throw new SpaceError('stale-revision', 409, 'The folder changed since this page was loaded.')
+    this.store.deleteFolder(actor.ownerId, folderId)
+    this.audit(actor, 'folder.delete', folderId, 'success')
+  }
+
+  /**
+   * List assets with filters and a cursor.
+   * @param ownerId - owning user.
+   * @param filter - listing filters.
+   * @param limit - requested page size.
+   * @param cursor - opaque cursor from the previous page.
+   * @returns one page.
+   */
+  assets(ownerId: string, filter: AssetListFilter, limit: number | undefined, cursor: string | undefined): SpacePage<SpaceAssetView> {
+    this.assertEnabled()
+    const pageSize = limit ?? this.config.listDefaultLimit
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > this.config.listMaxLimit) {
+      throw new SpaceError('invalid-request', 400, `The page size must be between 1 and ${String(this.config.listMaxLimit)}.`)
+    }
+    return this.store.listAssets(ownerId, filter, pageSize, cursor)
+  }
+
+  /**
+   * Read one asset with its current version.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns the asset view.
+   */
+  asset(ownerId: string, assetId: string): SpaceAssetView {
+    this.assertEnabled()
+    return this.store.assetView(ownerId, assetId)
+  }
+
+  /**
+   * List versions of one asset, newest first.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns version rows.
+   */
+  versions(ownerId: string, assetId: string): SpaceVersionView[] {
+    this.assertEnabled()
+    return this.store.listVersions(ownerId, assetId)
+  }
+
+  /**
+   * Reserve one upload and return its id.
+   * @param actor - authenticated actor.
+   * @param input - declared size, digest, target, and name.
+   * @param idempotencyKey - browser-supplied key for a safe retry.
+   * @returns the open upload.
+   */
+  createUpload(actor: SpaceActor, input: CreateUploadInput, idempotencyKey: string | undefined): SpaceUpload {
+    this.assertEnabled()
+    if (input.size === 0) throw new SpaceError('upload-empty', 422, 'Empty files cannot be stored in the asset space.')
+    if (input.size > this.config.maxAssetBytes) throw new SpaceError('upload-too-large', 413, 'The file exceeds the maximum asset size.')
+    if (input.sha256 !== '' && !/^[0-9a-f]{64}$/i.test(input.sha256)) throw new SpaceError('invalid-request', 400, 'The declared digest is not a SHA-256 hex value.')
+    const now = this.now()
+    const name = input.name.trim()
+    if (name === '') throw new SpaceError('invalid-name', 422, 'The file name is required.')
+    if (input.folderId !== '') this.store.requireFolder(actor.ownerId, input.folderId)
+    const requestHash = createHash('sha256').update(JSON.stringify([name, input.size, input.folderId, input.assetId ?? '', input.baseVersionId ?? '', input.sha256.toLowerCase()])).digest('hex')
+    if (idempotencyKey !== undefined) {
+      const existing = this.store.idempotency(actor.ownerId, 'upload.create', idempotencyKey)
+      if (existing !== undefined) {
+        if (existing.requestHash !== requestHash) throw new SpaceError('version-conflict', 409, 'The idempotency key was used for a different request.')
+        if (existing.resultId !== null) return this.store.requireUpload(actor.ownerId, existing.resultId)
+      }
+    }
+    if (input.assetId !== undefined) {
+      const asset = this.store.requireAsset(actor.ownerId, input.assetId)
+      if (asset.status !== 'ready') throw new SpaceError('not-ready', 409, 'The asset is in the trash.')
+      if (input.baseVersionId !== undefined && asset.currentVersionId !== input.baseVersionId) {
+        throw new SpaceError('version-conflict', 409, 'A newer version was stored while this upload was prepared.')
+      }
+    }
+    const uploadId = SpaceBlobStore.newUploadId()
+    this.quota.ensure(actor.ownerId, this.config.quotaBytes, now)
+    this.quota.reserve(actor.ownerId, input.size, now)
+    try {
+      const upload: SpaceUpload = {
+        ownerId: actor.ownerId,
+        id: uploadId,
+        name,
+        folderId: input.folderId,
+        assetId: input.assetId ?? null,
+        baseVersionId: input.baseVersionId ?? null,
+        expectedSize: input.size,
+        reservedBytes: input.size,
+        sha256: input.sha256.toLowerCase(),
+        state: 'open',
+        expiresAt: new Date(this.clock().getTime() + this.config.uploadTtlMs).toISOString(),
+        createdAt: now,
+        updatedAt: now,
+      }
+      this.store.insertUpload(upload)
+      if (idempotencyKey !== undefined) this.store.recordIdempotency(actor.ownerId, 'upload.create', idempotencyKey, requestHash, uploadId, 'open', now)
+      return upload
+    } catch (error) {
+      this.quota.release(actor.ownerId, input.size, now)
+      throw error
+    }
+  }
+
+  /**
+   * Receive one upload body into staging.
+   * @param actor - authenticated actor.
+   * @param uploadId - upload id.
+   * @param source - request body stream.
+   * @returns the stored size and digest.
+   */
+  async receiveUpload(actor: SpaceActor, uploadId: string, source: AsyncIterable<Uint8Array>): Promise<{ size: number; sha256: string }> {
+    this.assertEnabled()
+    const upload = this.store.requireUpload(actor.ownerId, uploadId)
+    if (upload.state !== 'open') throw new SpaceError('upload-expired', 409, 'The upload is no longer open.')
+    if (Date.parse(upload.expiresAt) <= this.clock().getTime()) {
+      this.abortExpired(actor.ownerId, upload)
+      throw new SpaceError('upload-expired', 409, 'The upload expired before its body arrived.')
+    }
+    const body = await this.blobs.receive(uploadId, source, this.config.maxAssetBytes)
+    try {
+      if (upload.expectedSize > 0 && body.size !== upload.expectedSize) throw new SpaceError('upload-mismatch', 409, 'The uploaded bytes do not match the declared size.')
+      if (upload.sha256 !== '' && body.sha256 !== upload.sha256) throw new SpaceError('upload-mismatch', 409, 'The uploaded bytes do not match the declared digest.')
+      if (body.size === 0) throw new SpaceError('upload-empty', 422, 'Empty files cannot be stored in the asset space.')
+      const blobId = SpaceBlobStore.newBlobId()
+      this.store.recordReceived(actor.ownerId, uploadId, { size: body.size, sha256: body.sha256, blobId }, this.now())
+      return { size: body.size, sha256: body.sha256 }
+    } catch (error) {
+      await this.abortUpload(actor, uploadId)
+      throw error
+    }
+  }
+
+  /**
+   * Commit one received upload into an asset version.
+   * @param actor - authenticated actor.
+   * @param uploadId - upload id.
+   * @param idempotencyKey - browser-supplied key for a safe retry.
+   * @returns the committed version facts.
+   */
+  async commitUpload(actor: SpaceActor, uploadId: string, idempotencyKey: string | undefined): Promise<SpaceCommitResult> {
+    this.assertEnabled()
+    const upload = this.store.requireUpload(actor.ownerId, uploadId)
+    if (idempotencyKey !== undefined) {
+      const existing = this.store.idempotency(actor.ownerId, 'upload.commit', idempotencyKey)
+      if (existing !== undefined) {
+        if (existing.resultId !== null) {
+          const version = this.store.content(actor.ownerId, existing.resultId)
+          return { assetId: this.assetIdOfVersion(actor.ownerId, version.versionId), versionId: version.versionId, ordinal: this.ordinalOfVersion(actor.ownerId, version.versionId), sha256: version.sha256, size: version.size, created: false }
+        }
+      }
+    }
+    if (upload.state === 'committed') {
+      const result = this.store.commitUpload(actor.ownerId, uploadId, { actor: actor.sessionId, mime: detectType(upload.name).mime, now: this.now(), origin: { kind: 'upload' } })
+      return { ...result, created: false }
+    }
+    if (upload.state !== 'open') throw new SpaceError('upload-expired', 409, 'The upload is no longer open.')
+    const blobId = upload.blobIdForCommit()
+    try {
+      await this.blobs.commit(actor.ownerId, uploadId, blobId)
+    } catch (error) {
+      if (!(error instanceof SpaceError) || error.code !== 'not-found') throw error
+      // A retry after a failed metadata transaction finds the object already moved.
+      await this.blobs.open(actor.ownerId, blobId).catch(() => {
+        throw new SpaceError('storage-unavailable', 503, 'The upload body is no longer available.')
+      })
+    }
+    const result = this.store.commitUpload(actor.ownerId, uploadId, {
+      actor: actor.sessionId,
+      mime: detectType(upload.name).mime,
+      now: this.now(),
+      origin: { kind: 'upload' },
+    })
+    if (idempotencyKey !== undefined) {
+      this.store.recordIdempotency(actor.ownerId, 'upload.commit', idempotencyKey, uploadId, result.versionId, 'committed', this.now())
+    }
+    this.audit(actor, 'upload.commit', result.assetId, 'success')
+    return result
+  }
+
+  /**
+   * Abort an open upload and release its reservation.
+   * @param actor - authenticated actor.
+   * @param uploadId - upload id.
+   */
+  async abortUpload(actor: SpaceActor, uploadId: string): Promise<void> {
+    this.assertEnabled()
+    const upload = this.store.requireUpload(actor.ownerId, uploadId)
+    const released = this.store.closeUpload(actor.ownerId, uploadId, 'aborted', this.now())
+    this.quota.release(actor.ownerId, released, this.now())
+    await this.blobs.discardStaging(uploadId).catch(() => undefined)
+    this.audit(actor, 'upload.abort', upload.id, 'success')
+  }
+
+  /**
+   * Open one version for download after re-checking ownership.
+   * @param actor - authenticated actor.
+   * @param versionId - version id.
+   * @returns the stream and response headers.
+   */
+  async download(actor: SpaceActor, versionId: string): Promise<SpaceDownload> {
+    this.assertEnabled()
+    const content = this.store.content(actor.ownerId, versionId)
+    const { stream, size } = await this.blobs.open(actor.ownerId, content.blobId)
+    this.audit(actor, 'asset.download', versionId, 'success')
+    return {
+      stream,
+      size,
+      mime: content.mime,
+      name: content.name,
+      sha256: content.sha256,
+      disposition: attachmentDisposition(content.name),
+      etag: versionEtag(content.sha256),
+    }
+  }
+
+  /**
+   * Read one version for preview; active content is never rendered.
+   * @param actor - authenticated actor.
+   * @param versionId - version id.
+   * @returns the preview representation.
+   */
+  async preview(actor: SpaceActor, versionId: string): Promise<SpacePreview> {
+    this.assertEnabled()
+    const content = this.store.content(actor.ownerId, versionId)
+    const inline = mayRenderInline(content.mime, this.config.inlinePreview)
+    if (!inline) {
+      const { stream } = await this.blobs.open(actor.ownerId, content.blobId)
+      this.audit(actor, 'asset.preview', versionId, 'success')
+      return { kind: 'download', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size, stream }
+    }
+    if (content.mime.startsWith('text/') || content.mime === 'application/json') {
+      const bytes = await this.blobs.readPrefix(actor.ownerId, content.blobId, TEXT_PREVIEW_BYTES)
+      this.audit(actor, 'asset.preview', versionId, 'success')
+      return { kind: 'text', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size, text: new TextDecoder('utf-8', { fatal: false }).decode(bytes) }
+    }
+    const { stream } = await this.blobs.open(actor.ownerId, content.blobId)
+    this.audit(actor, 'asset.preview', versionId, 'success')
+    return { kind: 'image', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size, stream }
+  }
+
+  /**
+   * Rename, move, or favorite one asset.
+   * @param actor - authenticated actor.
+   * @param assetId - asset id.
+   * @param input - fields to change and the observed revision.
+   * @returns the updated asset view.
+   */
+  updateAsset(actor: SpaceActor, assetId: string, input: UpdateAssetInput): SpaceAssetView {
+    this.assertEnabled()
+    const view = this.store.updateAsset(actor.ownerId, assetId, input, input.revision, this.now())
+    this.audit(actor, 'asset.update', assetId, 'success')
+    return view
+  }
+
+  /**
+   * Report what trashing one asset would affect.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns the impact report.
+   */
+  impact(ownerId: string, assetId: string): SpaceImpact {
+    this.assertEnabled()
+    return this.store.impact(ownerId, assetId)
+  }
+
+  /**
+   * Move one asset to the trash.
+   * @param actor - authenticated actor.
+   * @param assetId - asset id.
+   * @param options - impact revision and whether to revoke references.
+   * @returns the number of revoked references.
+   */
+  trashAsset(actor: SpaceActor, assetId: string, options: { readonly impactRevision?: number | undefined; readonly detach: boolean }): number {
+    this.assertEnabled()
+    const revoked = this.store.trashAsset(actor.ownerId, assetId, options, this.now())
+    this.audit(actor, 'asset.trash', assetId, 'success')
+    return revoked
+  }
+
+  /**
+   * Restore one trashed asset.
+   * @param actor - authenticated actor.
+   * @param assetId - asset id.
+   * @returns the restored asset view.
+   */
+  restoreAsset(actor: SpaceActor, assetId: string): SpaceAssetView {
+    this.assertEnabled()
+    const view = this.store.restoreAsset(actor.ownerId, assetId, this.now())
+    this.audit(actor, 'asset.restore', assetId, 'success')
+    return view
+  }
+
+  /**
+   * Bind one fixed version to a project.
+   * @param actor - authenticated actor.
+   * @param projectId - project/workspace id resolved by the trusted host.
+   * @param assetId - asset id.
+   * @param versionId - version id.
+   * @returns the active binding.
+   */
+  bindProject(actor: SpaceActor, projectId: string, assetId: string, versionId: string): SpaceBinding {
+    this.assertEnabled()
+    const binding = this.store.bindProject(actor.ownerId, { projectId, assetId, versionId, grantedBy: actor.sessionId }, this.now())
+    this.audit(actor, 'binding.project.add', binding.id, 'success')
+    return binding
+  }
+
+  /**
+   * Revoke one binding of a project.
+   * @param actor - authenticated actor.
+   * @param bindingId - binding id.
+   */
+  revokeProjectBinding(actor: SpaceActor, bindingId: string): void {
+    this.assertEnabled()
+    if (!this.store.revokeBinding(actor.ownerId, bindingId, this.now())) throw new SpaceError('not-found', 404, 'The binding does not exist.')
+    this.audit(actor, 'binding.project.remove', bindingId, 'success')
+  }
+
+  /**
+   * List active bindings of one project.
+   * @param ownerId - owning user.
+   * @param projectId - project id.
+   * @returns active bindings.
+   */
+  projectBindings(ownerId: string, projectId: string): SpaceBinding[] {
+    this.assertEnabled()
+    return this.store.listBindings(ownerId, 'project', projectId)
+  }
+
+  /**
+   * Bind one fixed version to a conversation selection.
+   * @param actor - authenticated actor.
+   * @param sessionId - conversation id resolved by the trusted host.
+   * @param assetId - asset id.
+   * @param versionId - version id.
+   * @returns the active binding.
+   */
+  bindSession(actor: SpaceActor, sessionId: string, assetId: string, versionId: string): SpaceBinding {
+    this.assertEnabled()
+    const binding = this.store.bindSession(actor.ownerId, { sessionId, assetId, versionId, grantedBy: actor.sessionId }, this.now())
+    this.audit(actor, 'binding.session.add', binding.id, 'success')
+    return binding
+  }
+
+  /**
+   * Revoke one conversation binding.
+   * @param actor - authenticated actor.
+   * @param bindingId - binding id.
+   */
+  revokeSessionBinding(actor: SpaceActor, bindingId: string): void {
+    this.assertEnabled()
+    if (!this.store.revokeBinding(actor.ownerId, bindingId, this.now())) throw new SpaceError('not-found', 404, 'The binding does not exist.')
+    this.audit(actor, 'binding.session.remove', bindingId, 'success')
+  }
+
+  /**
+   * List active conversation bindings.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @returns active bindings.
+   */
+  sessionBindings(ownerId: string, sessionId: string): SpaceBinding[] {
+    this.assertEnabled()
+    return this.store.listBindings(ownerId, 'session', sessionId)
+  }
+
+  /**
+   * Prepare one run manifest from the union of project and conversation bindings.
+   * @param actor - authenticated actor.
+   * @param input - run identity and resolved scope.
+   * @returns the manifest rows.
+   */
+  prepareRun(actor: SpaceActor, input: { readonly runId: string; readonly sessionId: string; readonly workspaceId: string; readonly generation: number; readonly projectId?: string | undefined; readonly expiresAt: string }): RunInputRow[] {
+    this.assertEnabled()
+    const reasons = new Map<string, Set<string>>()
+    const rows = new Map<string, RunInputRow>()
+    const collect = (bindings: readonly SpaceBinding[], reason: string): void => {
+      for (const binding of bindings) {
+        const existing = rows.get(binding.versionId)
+        if (existing === undefined) {
+          const content = this.store.content(actor.ownerId, binding.versionId)
+          rows.set(binding.versionId, { alias: '', versionId: binding.versionId, sha256: content.sha256, size: content.size, grantReasons: [] })
+        }
+        const set = reasons.get(binding.versionId) ?? new Set<string>()
+        set.add(reason)
+        reasons.set(binding.versionId, set)
+      }
+    }
+    if (input.projectId !== undefined) collect(this.store.listBindings(actor.ownerId, 'project', input.projectId), 'project')
+    collect(this.store.listBindings(actor.ownerId, 'session', input.sessionId), 'session-selection')
+    const ordered = [...rows.values()].sort((left, right) => left.versionId.localeCompare(right.versionId))
+    const inputs = ordered.map((row, index) => ({
+      ...row,
+      alias: `a${String(index + 1).padStart(2, '0')}`,
+      grantReasons: [...(reasons.get(row.versionId) ?? new Set<string>())].sort() as RunInputRow['grantReasons'],
+    }))
+    this.store.createRun(actor.ownerId, { runId: input.runId, sessionId: input.sessionId, workspaceId: input.workspaceId, generation: input.generation, expiresAt: input.expiresAt, inputs }, this.now())
+    this.audit(actor, 'run.prepare', input.runId, 'success')
+    return inputs
+  }
+
+  /**
+   * List one run's manifest.
+   * @param ownerId - owning user.
+   * @param runId - run id.
+   * @returns the manifest rows.
+   */
+  runInputs(ownerId: string, runId: string): RunInputRow[] {
+    this.assertEnabled()
+    return this.store.runInputs(ownerId, runId)
+  }
+
+  /**
+   * Mark one run revoked.
+   * @param actor - authenticated actor.
+   * @param runId - run id.
+   */
+  revokeRun(actor: SpaceActor, runId: string): void {
+    this.assertEnabled()
+    this.store.closeRun(actor.ownerId, runId, 'revoked')
+    this.audit(actor, 'run.revoke', runId, 'success')
+  }
+
+  /**
+   * Expire stale uploads and release their reservations.
+   * @returns the number of expired uploads.
+   */
+  sweepUploads(): number {
+    if (!this.config.enabled) return 0
+    const now = this.now()
+    let expired = 0
+    for (const row of this.store.expiredUploads(now)) {
+      const released = this.store.closeUpload(row.ownerId, row.id, 'expired', now)
+      this.quota.release(row.ownerId, released, now)
+      void this.blobs.discardStaging(row.id).catch(() => undefined)
+      expired += 1
+    }
+    return expired
+  }
+
+  /** Ensure the feature is enabled. */
+  private assertEnabled(): void {
+    if (!this.config.enabled) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
+  }
+
+  /** Read one asset id from a version. */
+  private assetIdOfVersion(ownerId: string, versionId: string): string {
+    return this.store.assetIdOfVersion(ownerId, versionId)
+  }
+
+  /** Read one version ordinal. */
+  private ordinalOfVersion(ownerId: string, versionId: string): number {
+    return this.store.ordinalOfVersion(ownerId, versionId)
+  }
+
+  /** Record one redacted audit row. */
+  private audit(actor: SpaceActor, action: string, targetId: string, result: string, reasonCode?: string): void {
+    this.store.appendEvent({ ownerId: actor.ownerId, actor: actor.sessionId, action, targetId, requestId: actor.requestId, result, reasonCode, createdAt: this.now() })
+  }
+
+  /** Abort one expired upload. */
+  private abortExpired(ownerId: string, upload: SpaceUpload): void {
+    const released = this.store.closeUpload(ownerId, upload.id, 'expired', this.now())
+    this.quota.release(ownerId, released, this.now())
+    void this.blobs.discardStaging(upload.id).catch(() => undefined)
+  }
+
+  /** Current time as an ISO timestamp. */
+  private now(): string {
+    return this.clock().toISOString()
+  }
+}
+
+/**
+ * Open the space service: migrate its schema, create directories, and build its stores.
+ * @param input - configuration, database, HMAC secret, and realm.
+ * @returns the ready service.
+ */
+export async function openSpaceService(input: {
+  readonly config: SpaceConfig
+  readonly database: SyncDatabase
+  readonly secret: string
+  readonly realm: string
+  readonly clock?: (() => Date) | undefined
+}): Promise<SpaceService> {
+  const clock = input.clock ?? ((): Date => new Date())
+  const appliedAt = clock().toISOString()
+  migrateSpaceDatabase(input.database, appliedAt)
+  const paths = resolveSpacePaths(input.config)
+  await ensureSpaceRoots(input.config)
+  await prepareSpaceStorage(paths)
+  const store = new SpaceStore(input.database, input.config.quotaBytes)
+  const quota = new SpaceQuotaStore(input.database)
+  const blobs = new SpaceBlobStore(paths, input.secret, input.realm)
+  return new SpaceService(input.config, input.database, blobs, store, quota, clock)
+}
+
+/**
+ * Read one upload id from a request path segment or generate a request id.
+ * @returns a random 32-character hex request id.
+ */
+export function newRequestId(): string {
+  return randomUUID().replace(/-/g, '')
+}

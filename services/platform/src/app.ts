@@ -16,6 +16,10 @@ import { createIdentityService } from './identity/index.ts'
 import { findPlatformUserStateById } from './identity/lookup.ts'
 import { createIntegrationService, runPreflight } from './integration/index.ts'
 import { createRuntimeManager } from './runtime/index.ts'
+import type { SyncDatabase } from './storage/database.ts'
+import { openSpaceDatabase } from './space/database.ts'
+import { SpaceHttp } from './space/http.ts'
+import { openSpaceService, type SpaceService } from './space/service.ts'
 import type { IdentityService, IntegrationService, RuntimeManager } from './contracts.ts'
 
 /** Everything a running platform process owns. */
@@ -25,6 +29,8 @@ export interface PlatformApp {
   readonly runtime: RuntimeManager
   /** Present only when `DSH_INTEGRATION_ENABLED=true`. */
   readonly integration: IntegrationService | undefined
+  /** Present only when `DSH_SPACE_ENABLED=true`. */
+  readonly space: SpaceService | undefined
   readonly gateway: GatewayHandle
   /**
    * Start the public listener.
@@ -116,10 +122,22 @@ export async function createPlatformApp(
       ...(envForUser === undefined ? {} : { envForUser }),
     },
   )
+  let spaceDatabase: SyncDatabase | undefined
+  let space: SpaceService | undefined
+  if (config.space.enabled) {
+    spaceDatabase = openSpaceDatabase(config.identity.storage, config.dataDir)
+    space = await openSpaceService({
+      config: config.space,
+      database: spaceDatabase,
+      secret: config.runtime.spaceKeySecret,
+      realm: config.realm,
+    })
+  }
   const gateway = await createGateway(config, {
     identity,
     runtime,
     ...(integration === undefined ? {} : { integration }),
+    space: new SpaceHttp(space),
   })
   let closed = false
   const close = async (): Promise<void> => {
@@ -129,12 +147,14 @@ export async function createPlatformApp(
     await integration?.close().catch(() => undefined)
     await runtime.close().catch(() => undefined)
     await identity.close().catch(() => undefined)
+    spaceDatabase?.close()
   }
   return {
     config,
     identity,
     runtime,
     integration,
+    space,
     gateway,
     listen: () => gateway.listen(),
     close,

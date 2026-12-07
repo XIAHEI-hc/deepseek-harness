@@ -29,6 +29,7 @@ import type {
   ValidatedSession,
 } from '../contracts.ts'
 import { INTEGRATION_API_PREFIX } from '../integration/service.ts'
+import { SPACE_API_PREFIX, SpaceHttp } from '../space/http.ts'
 import { parseCookieHeader } from './cookies.ts'
 import { hashUserId, noopGatewayLogger, type GatewayLogger } from './log.ts'
 import {
@@ -78,6 +79,8 @@ export interface GatewayDeps {
   readonly runtime: RuntimeManager
   /** Optional system-fusion API; absent when fusion is disabled. */
   readonly integration?: IntegrationService | undefined
+  /** Asset-space router; always present so the prefix never reaches a user runtime. */
+  readonly space?: SpaceHttp | undefined
   /**
    * Injected signer; tests and embedded deployments may supply one instead of
    * the key pair named by the gateway configuration.
@@ -489,6 +492,54 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
   }
 
   /**
+   * Answer one `/api/space/v1` request.
+   *
+   * The asset-space prefix is intercepted before the runtime proxy even when the
+   * feature is disabled, so a turn-off cannot fall through to a user runtime.
+   * The router receives the raw request stream for uploads; JSON and download
+   * surfaces are bounded by the router itself.
+   * @param request - incoming request.
+   * @param response - browser response.
+   * @param url - parsed request URL.
+   */
+  const handleSpace = async (request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
+    const method = (request.method ?? 'GET').toUpperCase()
+    let lookup: SessionLookup
+    try {
+      lookup = await authenticate(request)
+    } catch (error) {
+      void error
+      log({ code: 'identity-unavailable' })
+      sendApiError(response, 502, 'identity-unavailable')
+      return
+    }
+    if (!lookup.ok) {
+      sendApiError(response, 401, lookup.code)
+      return
+    }
+    if (!isReadMethod(method)) {
+      const cookies = requestCookies(request)
+      const csrfHeader = headerValue(request.headers, 'x-csrf-token')
+      if (!deps.identity.verifyCsrf(lookup.session, csrfHeader, cookies[facts.csrfCookieName])) {
+        log({ code: 'csrf-invalid', userIdHash: hashUserId(lookup.session.user.id) })
+        sendApiError(response, 403, 'csrf-invalid')
+        return
+      }
+      const origin = headerValue(request.headers, 'origin')
+      if (origin !== undefined && !isSameOrigin(origin, facts.publicOrigin)) {
+        log({ code: 'space-origin-refused', userIdHash: hashUserId(lookup.session.user.id) })
+        sendApiError(response, 403, 'origin-invalid')
+        return
+      }
+    }
+    if (deps.space === undefined) {
+      sendApiError(response, 503, 'space-disabled')
+      return
+    }
+    await deps.space.handle(request, response, url, lookup.session)
+  }
+
+  /**
    * Route one unauthenticated or authenticated non-platform request.
    * @param request - incoming request.
    * @param response - browser response.
@@ -617,6 +668,10 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     }
     if (pathname === INTEGRATION_API_PREFIX || pathname.startsWith(`${INTEGRATION_API_PREFIX}/`)) {
       await handleIntegration(request, response, url)
+      return
+    }
+    if (pathname === SPACE_API_PREFIX || pathname.startsWith(`${SPACE_API_PREFIX}/`)) {
+      await handleSpace(request, response, url)
       return
     }
     await handleProxiedRoute(request, response, url)
