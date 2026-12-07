@@ -21,6 +21,7 @@ import { archivePresented, type ArchiveTarget } from './archive.ts'
 import { archiveChatFiles } from './chat.ts'
 import { installSpaceScopeGuard } from './scope-guard.ts'
 import { installSpaceRunInputs } from './run-inputs.ts'
+import { installSourceArchiveSync } from './source-sync.ts'
 
 export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } from './archive.ts'
 
@@ -68,6 +69,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   const attachments = ctx.get('attachments')
   installSpaceScopeGuard(ctx)
+  installSourceArchiveSync(ctx, target)
   installSpaceRunInputs(ctx, target, config.generation)
   ctx.on('session/event', (session: Session, event) => {
     if (event.type === 'user/message') {

@@ -258,6 +258,17 @@ export class SpaceService {
   }
 
   /**
+   * Clear the deleted-source flag when a conversation is restored from the archive.
+   * @param ownerId - owning user.
+   * @param sessionId - restored conversation id.
+   * @returns the number of cleared origin rows.
+   */
+  restoreSessionInternal(ownerId: string, sessionId: string): number {
+    this.assertEnabled()
+    return this.store.clearSourceDeleted(ownerId, sessionId)
+  }
+
+  /**
    * List versions of one asset, newest first.
    * @param ownerId - owning user.
    * @param assetId - asset id.

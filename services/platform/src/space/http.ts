@@ -100,6 +100,11 @@ export class SpaceHttp {
         sendJson(response, 200, { marked: this.service.markSessionDeletedInternal(ownerId, id) }, actor.requestId)
         return
       }
+      if (head === 'sessions' && id !== undefined && tail === 'restored' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        sendJson(response, 200, { cleared: this.service.restoreSessionInternal(ownerId, id) }, actor.requestId)
+        return
+      }
       if (head === 'versions' && id !== undefined && tail === 'content' && segments.length === 3) {
         expectMethod(method, ['GET'])
         const version = await this.service.readVersionBytes(ownerId, id)

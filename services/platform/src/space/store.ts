@@ -962,6 +962,18 @@ export class SpaceStore {
   }
 
   /**
+   * Clear the deleted-source flag when a conversation returns from the archive set.
+   * @param ownerId - owning user.
+   * @param sessionId - restored session id.
+   * @returns the number of cleared origin rows.
+   */
+  clearSourceDeleted(ownerId: string, sessionId: string): number {
+    return this.database
+      .prepare('UPDATE space_origins SET source_deleted = 0 WHERE owner_id = ? AND session_id = ? AND source_deleted = 1')
+      .run(ownerId, sessionId).changes
+  }
+
+  /**
    * Mark the origin of a deleted source conversation without touching the archived bytes.
    * @param ownerId - owning user.
    * @param sessionId - deleted session id.

@@ -14,3 +14,8 @@ UI:
 - download link remains present; no source link is rendered for a deleted conversation
 
 gap: the Host deletion path is expected to call the internal mark endpoint; this drill calls it directly, so product wiring to the archive/delete flow is still pending
+
+Host wiring (same branch):
+- installSourceArchiveSync listens to workspace/session-archived and posts /internal/sessions/{id}/deleted; workspace/session-unarchiving posts /restored
+- bridge tests: archive marks deleted, unarchive clears, platform failure does not block archiving
+- platform integration: restoreSessionInternal clears sourceDeleted and the version bytes stay readable

@@ -144,6 +144,8 @@ describe('bridge to platform delivery archival', () => {
     expect(harness.space.markSessionDeletedInternal('user-a', 'ses-del')).toBe(1)
     const after = harness.space.origins('user-a', asset?.id ?? '')
     expect(after[0]?.sourceDeleted).toBe(true)
+    expect(harness.space.restoreSessionInternal('user-a', 'ses-del')).toBe(1)
+    expect(harness.space.origins('user-a', asset?.id ?? '')[0]?.sourceDeleted).toBe(false)
     const bytes = await harness.space.readVersionBytes('user-a', asset?.version.id ?? '')
     expect(Buffer.from(bytes.bytes).toString()).toBe('still here')
   })
