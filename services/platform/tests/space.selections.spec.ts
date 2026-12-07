@@ -62,6 +62,14 @@ describe('draft selections', () => {
     expect(inputs).toEqual([])
   })
 
+  it('reports an invalid version before it is added to a draft', async () => {
+    const test = await space()
+    const item = await upload(test.service, 'user-a', 'gone.txt', Buffer.from('gone'))
+    test.service.trashAsset({ ownerId: 'user-a', sessionId: 'browser', requestId: 'req' }, item.assetId, { detach: true })
+    const outcomes = test.service.validateSelections('user-a', [item.versionId])
+    expect(outcomes).toEqual([{ versionId: item.versionId, ok: false, reason: 'not-ready' }])
+  })
+
   it('never exposes another owner selection', async () => {
     const test = await space()
     const item = await upload(test.service, 'user-a', 'mine.txt', Buffer.from('mine'))

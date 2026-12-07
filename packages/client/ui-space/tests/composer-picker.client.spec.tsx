@@ -12,6 +12,11 @@ afterEach(cleanup)
 
 const t = makeTranslate(zh, commonZh)
 
+/** Validation face used by the picker tests. */
+type Validate = (
+  versionIds: readonly string[],
+) => Promise<readonly { readonly versionId: string; readonly ok: boolean; readonly reason?: string }[]>
+
 const asset: SpaceAssetView = {
   id: 'ast_1',
   name: '需求.xlsx',
@@ -32,6 +37,7 @@ const asset: SpaceAssetView = {
  */
 function makeFace(
   selections: readonly SpaceSelection[] = [],
+  validate: Validate = async versionIds => versionIds.map(versionId => ({ versionId, ok: true })),
 ): { face: ComposerSpacePickerFace; add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> } {
   const selected: SpaceSelection = {
     id: 'sel_1',
@@ -49,6 +55,7 @@ function makeFace(
       list: async () => [asset],
       selections: async () => selections,
       add,
+      validate,
       remove,
     },
     add,
@@ -91,6 +98,17 @@ describe('composer space picker', () => {
     fireEvent.click(await screen.findByRole('button', { name: '移除所选资料' }))
     await waitFor(() => { expect(remove).toHaveBeenCalledWith('sel_1') })
     await waitFor(() => { expect(screen.queryByRole('button', { name: '移除所选资料' })).toBeNull() })
+  })
+
+  it('keeps the draft and reports an invalid selection per item', async () => {
+    const { face, add } = makeFace([], async versionIds => versionIds.map(versionId => ({ versionId, ok: false, reason: 'not-ready' })))
+    render(<ComposerSpacePicker t={t} {...face} />)
+    fireEvent.click(await screen.findByRole('button', { name: '资料空间' }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    expect(await screen.findByText('有 1 项已失效，未加入本次选择。')).toBeTruthy()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(add).not.toHaveBeenCalled()
   })
 
   it('closes the popover with Escape without adding', async () => {

@@ -16,7 +16,15 @@ export interface ComposerSpacePickerFace {
   list(): Promise<readonly SpaceAssetView[]>
   selections(): Promise<readonly SpaceSelection[]>
   add(versionIds: readonly string[]): Promise<readonly SpaceSelection[]>
+  validate(versionIds: readonly string[]): Promise<readonly VersionOutcome[]>
   remove(selectionId: string): Promise<boolean>
+}
+
+/** One version validation outcome. */
+export interface VersionOutcome {
+  readonly versionId: string
+  readonly ok: boolean
+  readonly reason?: string
 }
 
 /** Props of the composer picker. */
@@ -34,6 +42,7 @@ export function ComposerSpacePicker(props: ComposerSpacePickerProps): ReactNode 
   const [open, setOpen] = useState(false)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [failure, setFailure] = useState<string | undefined>(undefined)
+  const [invalid, setInvalid] = useState<ReadonlyMap<string, string>>(new Map())
   const face = useRef(props)
   face.current = props
 
@@ -44,8 +53,13 @@ export function ComposerSpacePicker(props: ComposerSpacePickerProps): ReactNode 
     }, () => {
       if (!cancelled) setFailure(t('loadFailed', { reason: 'list' }))
     })
-    void face.current.selections().then((value) => {
-      if (!cancelled) setSelections(value)
+    void face.current.selections().then(async (value) => {
+      if (cancelled) return
+      setSelections(value)
+      if (value.length === 0) return
+      const outcomes = await face.current.validate(value.map(selection => selection.versionId))
+      if (cancelled) return
+      setInvalid(new Map(outcomes.filter(outcome => !outcome.ok).map(outcome => [outcome.versionId, outcome.reason ?? 'not-found'])))
     }, () => undefined)
     return () => { cancelled = true }
   }, [t])
@@ -72,10 +86,19 @@ export function ComposerSpacePicker(props: ComposerSpacePickerProps): ReactNode 
     const versionIds = [...checked]
     if (versionIds.length === 0) { setOpen(false); return }
     try {
-      setSelections(await face.current.add(versionIds))
-      setChecked(new Set())
-      setOpen(false)
-      setFailure(undefined)
+      const outcomes = await face.current.validate(versionIds)
+      const valid = outcomes.filter(outcome => outcome.ok).map(outcome => outcome.versionId)
+      const rejected = outcomes.filter(outcome => !outcome.ok)
+      if (rejected.length > 0) {
+        setInvalid(new Map(rejected.map(outcome => [outcome.versionId, outcome.reason ?? 'not-found'])))
+        setFailure(t('selectionInvalid', { count: rejected.length }))
+      }
+      if (valid.length > 0) setSelections(await face.current.add(valid))
+      if (rejected.length === 0) {
+        setChecked(new Set())
+        setOpen(false)
+        setFailure(undefined)
+      }
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
     }
@@ -90,7 +113,7 @@ export function ComposerSpacePicker(props: ComposerSpacePickerProps): ReactNode 
       {selections.length === 0 ? null : (
         <ul className={css.chips} aria-label={t('selectedTitle')}>
           {selections.map(selection => (
-            <li key={selection.id} className={css.chip}>
+            <li key={selection.id} className={invalid.has(selection.versionId) ? `${css.chip} ${css.chipInvalid}` : css.chip} title={invalid.get(selection.versionId)}>
               <span>{names.get(selection.assetId) ?? t('panel')}</span>
               <button
                 type="button"

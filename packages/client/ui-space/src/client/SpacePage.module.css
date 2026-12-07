@@ -321,6 +321,10 @@
   font: var(--dsw-font-s-14);
 }
 
+.chipInvalid {
+  color: var(--dsw-alias-state-danger-primary, var(--dsw-alias-label-primary));
+}
+
 .chip button {
   border: 0;
   background: transparent;

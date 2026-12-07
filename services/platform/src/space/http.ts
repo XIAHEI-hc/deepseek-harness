@@ -412,6 +412,13 @@ export class SpaceHttp {
         sendJson(response, 201, { items }, actor.requestId)
         return
       }
+      if (head === 'sessions' && tail === 'selections' && segments.length === 4 && segments[3] === 'validate') {
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        sendJson(response, 200, { items: service.validateSelections(actor.ownerId, stringArrayField(body, 'versionIds')) }, actor.requestId)
+        return
+      }
       if (head === 'sessions' && tail === 'selections' && segments.length === 4) {
         expectMethod(method, ['DELETE'])
         const selectionId = segments[3]

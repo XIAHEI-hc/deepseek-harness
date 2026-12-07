@@ -128,6 +128,13 @@ export interface SpaceSelection {
   readonly createdAt: string
 }
 
+/** One version validation outcome. */
+export interface SelectionOutcome {
+  readonly versionId: string
+  readonly ok: boolean
+  readonly reason?: string
+}
+
 /** Asset listing filters. */
 export interface SpaceAssetFilter {
   readonly q?: string | undefined
@@ -171,6 +178,7 @@ export interface SpaceApi {
   downloadUrl(versionId: string): string
   selections(sessionId: string): Promise<readonly SpaceSelection[]>
   addSelections(sessionId: string, versionIds: readonly string[], draftId?: string): Promise<readonly SpaceSelection[]>
+  validateSelections(sessionId: string, versionIds: readonly string[]): Promise<readonly SelectionOutcome[]>
   removeSelection(sessionId: string, selectionId: string): Promise<boolean>
   delivery(sessionId: string, seq: number, itemIndex: number): Promise<SpaceDeliveryStatus>
   retryDelivery(sessionId: string, seq: number, itemIndex: number): Promise<boolean>
@@ -217,6 +225,10 @@ export function browserSpaceApi(): SpaceApi {
     addSelections: async (sessionId, versionIds, draftId) => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`, {
       method: 'POST',
       body: JSON.stringify({ versionIds, ...(draftId === undefined ? {} : { draftId }) }),
+    }, true)).items,
+    validateSelections: async (sessionId, versionIds) => (await request<{ items: readonly { versionId: string; ok: boolean; reason?: string }[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections/validate`, {
+      method: 'POST',
+      body: JSON.stringify({ versionIds }),
     }, true)).items,
     removeSelection: async (sessionId, selectionId) => (await request<{ removed: boolean }>(`/sessions/${encodeURIComponent(sessionId)}/selections/${encodeURIComponent(selectionId)}`, { method: 'DELETE' }, true)).removed,
     delivery: (sessionId, seq, itemIndex) => request<SpaceDeliveryStatus>(`/deliveries?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`),

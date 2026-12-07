@@ -88,6 +88,7 @@ export function apply(ctx: ClientContext): void {
     list: async () => (await api.assets({ limit: 50 })).items,
     selections: () => api.selections(sessionId),
     add: versionIds => api.addSelections(sessionId, versionIds),
+    validate: versionIds => api.validateSelections(sessionId, versionIds),
     remove: selectionId => api.removeSelection(sessionId, selectionId),
   })
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({

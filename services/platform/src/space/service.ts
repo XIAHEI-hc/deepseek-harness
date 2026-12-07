@@ -724,6 +724,25 @@ export class SpaceService {
   }
 
   /**
+   * Validate versions before they are added to or sent from a draft.
+   * @param ownerId - owning user.
+   * @param versionIds - versions the browser wants to use.
+   * @returns one outcome per version; invalid ones carry a stable reason.
+   */
+  validateSelections(ownerId: string, versionIds: readonly string[]): { readonly versionId: string; readonly ok: boolean; readonly reason?: string }[] {
+    this.assertEnabled()
+    return versionIds.map(versionId => {
+      try {
+        this.store.content(ownerId, versionId)
+        return { versionId, ok: true }
+      } catch (error) {
+        const reason = error instanceof SpaceError ? error.code : 'not-found'
+        return { versionId, ok: false, reason }
+      }
+    })
+  }
+
+  /**
    * Remove one draft selection.
    * @param ownerId - owning user.
    * @param sessionId - conversation id.
