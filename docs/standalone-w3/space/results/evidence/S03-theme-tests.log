@@ -1,0 +1,41 @@
+# S03 theme-token conformance of the library panel CSS
+time: 2026-12-07T21:01:49.8609152+08:00
+2026-12-07T21:01:26.8208734+08:00
+command: pnpm exec vitest run packages/client/ui-theme/tests/focus-ring-styles.client.spec.ts packages/client/ui-theme/tests/hover-styles.client.spec.ts packages/client/ui-theme/tests/elevation-styles.client.spec.ts packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts packages/client/ui-theme/tests/radius-styles.client.spec.ts packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts packages/client/ui-theme/tests/menu-surfaces.client.spec.ts packages/client/ui-theme/tests/color-tokens.client.spec.ts
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ |thread-safe| packages/client/ui-theme/tests/radius-styles.client.spec.ts (2 tests) 664ms
+     ✓ keeps client component radii on the shared scale with exact package-owned exceptions  651ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/focus-ring-styles.client.spec.ts (4 tests) 671ms
+     ✓ uses the shared ring color throughout a non-empty client stylesheet corpus  656ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts (4 tests) 739ms
+     ✓ pairs corner-shape: round with every full-round border-radius under packages/  726ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts (22 tests) 741ms
+     ✓ every reader of the width variable outside ui-theme references a defined variable  691ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/hover-styles.client.spec.ts (2 tests) 2119ms
+   ✓ limits every client hover selector to hover-capable primary input  2109ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/color-tokens.client.spec.ts (4 tests) 2272ms
+   ✓ keeps feature stylesheets on alias tokens  377ms
+   ✓ keeps static palette steps out of feature scripts  1881ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/elevation-styles.client.spec.ts (14 tests) 3411ms
+     ✓ covers every package menu-fill consumer  719ms
+     ✓ keeps backdrop filtering on background layers when descendants use fixed positioning  329ms
+     ✓ never pairs an lv/elevation shadow with a neutral border token under packages/  629ms
+     ✓ draws every solid neutral-token border at 0.5px under packages/  557ms
+     ✓ keeps literal neutral inset strokes at or below 0.5px under packages/  612ms
+     ✓ draws every filled divider line at 0.5px under packages/  543ms
+ ✓ |thread-safe| packages/client/ui-theme/tests/menu-surfaces.client.spec.ts (5 tests) 5724ms
+     ✓ requires shared material outside the schedule-owned menu and clock picker  2921ms
+     ✓ keeps menu consumer classes from replacing the material  2261ms
+     ✓ keeps menu fill and blur tokens owned by the theme on every platform  513ms
+
+ Test Files  8 passed (8)
+      Tests  57 passed (57)
+   Start at  21:01:30
+   Duration  7.31s (transform 2.61s, setup 1.27s, import 3.90s, tests 16.34s, environment 2ms)
+
+exit=0
