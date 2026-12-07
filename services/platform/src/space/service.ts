@@ -22,6 +22,7 @@ import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow, type SpaceSelectionRow } from './store.ts'
+import type { SpaceOriginView } from './types.ts'
 import type {
   SpaceAssetView,
   SpaceBinding,
@@ -226,6 +227,34 @@ export class SpaceService {
   asset(ownerId: string, assetId: string): SpaceAssetView {
     this.assertEnabled()
     return this.store.assetView(ownerId, assetId)
+  }
+
+  /**
+   * List the recorded origins of an asset's current version.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns public origin rows; a deleted source conversation stays visible as a flag.
+   */
+  origins(ownerId: string, assetId: string): SpaceOriginView[] {
+    this.assertEnabled()
+    const view = this.store.assetView(ownerId, assetId)
+    return this.store.listOrigins(ownerId, view.version.id).map(origin => ({
+      kind: origin.kind,
+      sessionId: origin.sessionId,
+      turnId: origin.turnId,
+      sourceDeleted: origin.sourceDeleted,
+    }))
+  }
+
+  /**
+   * Mark every origin of one deleted conversation without touching archived bytes.
+   * @param ownerId - owning user.
+   * @param sessionId - deleted conversation id.
+   * @returns the number of marked origin rows.
+   */
+  markSessionDeletedInternal(ownerId: string, sessionId: string): number {
+    this.assertEnabled()
+    return this.store.markSourceDeleted(ownerId, sessionId, this.now())
   }
 
   /**

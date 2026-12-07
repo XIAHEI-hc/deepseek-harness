@@ -135,6 +135,14 @@ export interface SelectionOutcome {
   readonly reason?: string
 }
 
+/** One public origin of an asset version. */
+export interface SpaceOriginView {
+  readonly kind: SpaceSource
+  readonly sessionId: string | null
+  readonly turnId: string | null
+  readonly sourceDeleted: boolean
+}
+
 /** Asset listing filters. */
 export interface SpaceAssetFilter {
   readonly q?: string | undefined
@@ -173,6 +181,7 @@ export interface SpaceApi {
   createFolder(name: string, parentId: string): Promise<SpaceFolderView>
   assets(filter: SpaceAssetFilter, cursor?: string): Promise<SpacePage<SpaceAssetView>>
   asset(id: string): Promise<SpaceAssetView>
+  origins(id: string): Promise<readonly SpaceOriginView[]>
   impact(id: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   downloadUrl(versionId: string): string
@@ -218,6 +227,7 @@ export function browserSpaceApi(): SpaceApi {
     }, true),
     assets: (filter, cursor) => request<SpacePage<SpaceAssetView>>(`/assets${query(filter, cursor)}`),
     asset: id => request<SpaceAssetView>(`/assets/${encodeURIComponent(id)}`),
+    origins: async id => (await request<{ items: readonly SpaceOriginView[] }>(`/assets/${encodeURIComponent(id)}/origins`)).items,
     impact: id => request<SpaceImpact>(`/assets/${encodeURIComponent(id)}/impact`),
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
     downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,

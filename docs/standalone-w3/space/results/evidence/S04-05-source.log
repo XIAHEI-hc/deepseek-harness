@@ -1,0 +1,16 @@
+# S04-05 source conversation deletion keeps the archived file
+time: 2026-12-07T23:39:41.6218013+08:00
+2026-12-07T23:36:33.1523853+08:00
+platform: mock, process runtime; browser: Chromium 1280x800
+
+API:
+- staged a chat-source delivery for ses-s04-delete (sha256 b3f...); origins before: sourceDeleted=false
+- POST /api/space/internal/sessions/ses-s04-delete/deleted -> 200 {"marked":1}
+- origins after: sourceDeleted=true
+- download still 200 and sha256 equals the staged version hash
+
+UI:
+- detail drawer shows 来源对话已删除，已归档文件仍可下载。
+- download link remains present; no source link is rendered for a deleted conversation
+
+gap: the Host deletion path is expected to call the internal mark endpoint; this drill calls it directly, so product wiring to the archive/delete flow is still pending

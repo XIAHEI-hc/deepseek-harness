@@ -47,6 +47,7 @@ function makeFace(
   const face: SpaceFace = {
     load,
     asset: async () => asset,
+    origins: async () => [],
     impact: async () => ({ assetId: asset.id, name: asset.name, projectBindings: [{ id: 'bnd-1', scopeId: 'proj-1' }], sessionBindings: [{ id: 'bnd-2', scopeId: 'ses-1' }], revision: 3 }),
     preview: async () => preview,
     contentUrl: () => '/content',
@@ -82,6 +83,15 @@ describe('space page', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByText('需求.xlsx')).toBeTruthy()
+  })
+
+  it('notes a deleted source conversation without removing the download', async () => {
+    const { face } = makeFace()
+    render(<SpacePage t={t} {...face} origins={async () => [{ kind: 'chat', sessionId: 'ses-1', turnId: null, sourceDeleted: true }]} />)
+    const nameNode = await screen.findByText(asset.name)
+    fireEvent.click(nameNode.closest('button') as HTMLButtonElement)
+    expect(await screen.findByText('来源对话已删除，已归档文件仍可下载。')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '下载' })).toBeTruthy()
   })
 
   it('opens a text preview and closes it with Escape', async () => {

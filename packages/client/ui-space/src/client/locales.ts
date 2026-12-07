@@ -72,6 +72,7 @@ export const zh = {
   sourceDelivery: 'AI 生成',
   sourceAnswer: '回答快照',
   sourceLegacy: '旧资料',
+  sourceDeleted: '来源对话已删除，已归档文件仍可下载。',
   uploadFailed: '上传失败：{reason}',
   loadFailed: '加载失败：{reason}',
 } as const
@@ -143,6 +144,7 @@ export const en = {
   sourceDelivery: 'AI generated',
   sourceAnswer: 'Answer snapshot',
   sourceLegacy: 'Legacy file',
+  sourceDeleted: 'The source conversation was deleted; the archived file is still downloadable.',
   uploadFailed: 'Upload failed: {reason}',
   loadFailed: 'Loading failed: {reason}',
 } as const

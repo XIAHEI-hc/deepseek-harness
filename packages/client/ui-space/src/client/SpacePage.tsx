@@ -16,6 +16,7 @@ import type {
   SpacePage as SpaceAssetPage,
   SpaceImpact,
   SpacePreview,
+  SpaceOriginView,
   SpaceSource,
 } from './api.ts'
 import css from './SpacePage.module.css'
@@ -31,6 +32,7 @@ export interface SpaceOverview {
 export interface SpaceFace {
   load(filter: SpaceAssetFilter, cursor?: string): Promise<SpaceOverview>
   asset(assetId: string): Promise<SpaceAssetView>
+  origins(assetId: string): Promise<readonly SpaceOriginView[]>
   impact(assetId: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   contentUrl(versionId: string): string
@@ -64,6 +66,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<SpaceAssetView | undefined>(undefined)
   const [preview, setPreview] = useState<SpacePreview | undefined>(undefined)
+  const [origins, setOrigins] = useState<readonly SpaceOriginView[]>([])
   const [uploading, setUploading] = useState(false)
   const [folderDraft, setFolderDraft] = useState<string | undefined>(undefined)
   const [titleDraft, setTitleDraft] = useState('')
@@ -111,6 +114,8 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const openDetail = useCallback(async (asset: SpaceAssetView): Promise<void> => {
     setSelected(asset)
     setPreview(undefined)
+    setOrigins([])
+    void props.origins(asset.id).then(setOrigins, () => { setOrigins([]) })
     try {
       setPreview(await props.preview(asset.version.id))
     } catch {
@@ -326,6 +331,9 @@ export function SpacePage(props: SpacePageProps): ReactNode {
               <h2 className={css.detailTitle}>{selected.name}</h2>
               <button type="button" className={css.button} onClick={closeDetail}>{t('close')}</button>
             </header>
+            {origins.some(origin => origin.sourceDeleted) ? (
+              <p className={css.hint}>{t('sourceDeleted')}</p>
+            ) : null}
             <dl className={css.detailList}>
               <dt>{t('version')}</dt><dd>{t('versionLine', { n: selected.version.ordinal })}</dd>
               <dt>{t('size')}</dt><dd>{formatBytes(selected.version.size)}</dd>

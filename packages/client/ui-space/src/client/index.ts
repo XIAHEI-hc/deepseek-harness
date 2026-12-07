@@ -36,7 +36,7 @@ export type { SpaceFace } from './SpacePage.tsx'
 const PANEL_ID = 'space'
 
 /** Required services: slot registration and localized copy. */
-export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces']
+export const inject = ['slots', 'locale']
 
 /**
  * Register the sidebar entry and the main panel.
@@ -44,6 +44,8 @@ export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces']
  */
 export function apply(ctx: ClientContext): void {
   const api = browserSpaceApi()
+  const uiWorkspace = ctx.get('uiWorkspace')
+  const workspaces = ctx.get('workspaces')
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-space: dictionaries')
   const face = (): SpaceFace => ({
@@ -52,6 +54,7 @@ export function apply(ctx: ClientContext): void {
       return { capabilities, folders, page }
     },
     asset: assetId => api.asset(assetId),
+    origins: assetId => api.origins(assetId),
     impact: assetId => api.impact(assetId),
     preview: versionId => api.preview(versionId),
     contentUrl: versionId => api.downloadUrl(versionId),
@@ -89,19 +92,19 @@ export function apply(ctx: ClientContext): void {
     downloadUrl: versionId => api.downloadUrl(versionId),
     openSource: (actionUrl) => {
       const coordinates = deliveryCoordinates(actionUrl)
-      if (coordinates === undefined) return
-      ctx.uiWorkspace.openSession(brandString<SessionId>(coordinates.sessionId))
+      if (coordinates === undefined || uiWorkspace === undefined) return
+      uiWorkspace.openSession(brandString<SessionId>(coordinates.sessionId))
     },
     useInNewConversation: async (actionUrl, versionId) => {
       const coordinates = deliveryCoordinates(actionUrl)
-      if (coordinates === undefined) return false
+      if (coordinates === undefined || uiWorkspace === undefined || workspaces === undefined) return false
       const source = brandString<SessionId>(coordinates.sessionId)
-      const snapshot = ctx.workspaces.list.getSnapshot()
+      const snapshot = workspaces.list.getSnapshot()
       const workspace = snapshot.items.find(item => item.sessionIds.includes(source))
         ?? snapshot.items.find(item => item.personal === true)
         ?? snapshot.items[0]
       if (workspace === undefined) return false
-      await ctx.uiWorkspace.openWorkspace(workspace.workspaceId, (sessionId) => {
+      await uiWorkspace.openWorkspace(workspace.workspaceId, (sessionId) => {
         void api.addSelections(sessionId, [versionId]).catch(() => undefined)
       })
       return true

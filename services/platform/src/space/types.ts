@@ -226,6 +226,14 @@ export interface SpaceAssetView {
   }
 }
 
+/** One public origin row of an asset version. */
+export interface SpaceOriginView {
+  readonly kind: SpaceSource
+  readonly sessionId: string | null
+  readonly turnId: string | null
+  readonly sourceDeleted: boolean
+}
+
 /** One public folder row. */
 export interface SpaceFolderView {
   readonly id: string

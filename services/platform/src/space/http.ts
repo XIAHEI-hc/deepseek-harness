@@ -95,6 +95,11 @@ export class SpaceHttp {
     try {
       if (this.service === undefined) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
       const [head, id, tail] = segments
+      if (head === 'sessions' && id !== undefined && tail === 'deleted' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        sendJson(response, 200, { marked: this.service.markSessionDeletedInternal(ownerId, id) }, actor.requestId)
+        return
+      }
       if (head === 'versions' && id !== undefined && tail === 'content' && segments.length === 3) {
         expectMethod(method, ['GET'])
         const version = await this.service.readVersionBytes(ownerId, id)
@@ -261,6 +266,11 @@ export class SpaceHttp {
       if (id === undefined) {
         expectMethod(method, ['GET'])
         sendJson(response, 200, service.assets(actor.ownerId, parseFilter(url), parseLimit(url), url.searchParams.get('cursor') ?? undefined), actor.requestId)
+        return
+      }
+      if (tail === 'origins') {
+        expectMethod(method, ['GET'])
+        sendJson(response, 200, { items: service.origins(actor.ownerId, id) }, actor.requestId)
         return
       }
       if (tail === undefined) {

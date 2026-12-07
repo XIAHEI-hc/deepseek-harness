@@ -133,6 +133,21 @@ describe('bridge to platform delivery archival', () => {
     expect(harness.space.sessionBindings('user-a', 'ses-2')).toHaveLength(1)
   })
 
+  it('marks a deleted conversation origin while keeping the file downloadable', async () => {
+    const harness = await start()
+    await harness.space.stageDelivery({ ownerId: 'user-a', sessionId: 'ses-del', seq: 9, itemIndex: 0, name: 'deleted-source.txt', mime: 'text/plain', bytes: Buffer.from('still here'), source: 'chat' })
+    await harness.space.processDeliveries()
+    const asset = harness.space.assets('user-a', { source: 'chat' }, undefined, undefined).items[0]
+    expect(asset).toBeDefined()
+    const before = harness.space.origins('user-a', asset?.id ?? '')
+    expect(before[0]?.sourceDeleted).toBe(false)
+    expect(harness.space.markSessionDeletedInternal('user-a', 'ses-del')).toBe(1)
+    const after = harness.space.origins('user-a', asset?.id ?? '')
+    expect(after[0]?.sourceDeleted).toBe(true)
+    const bytes = await harness.space.readVersionBytes('user-a', asset?.version.id ?? '')
+    expect(Buffer.from(bytes.bytes).toString()).toBe('still here')
+  })
+
   it('creates one version for a replayed event', async () => {
     const harness = await start()
     await writeFile(join(harness.workspace, 'once.zip'), Buffer.from('once'))
