@@ -14,6 +14,7 @@
 - 已具备：`dsh-runtime:2026.11.23.7` 镜像、Docker daemon 与 Windows→WSL 路径转换脚本；真实容器用例已通过。
 - 缺少：真实模型端点与 `DEEPSEEK_API_KEY`。
 - 影响：S01-03、S01-04、S01-06 的容器模式端到端检查；S09-02 的模型读取随机标记；S05-05 的真实交付卡录像。
+- S01-04 另有一个代码缺口：`buildTaskContainerArgs` 没有调用点，真实任务执行器尚未接入。
 - 本机 Windows 主机通过路径转换脚本运行了真实容器用例；Linux 生产主机不需要转换。
 - 解除方式：用 `deploy/scripts/build-runtime-image.sh` 构建镜像，在隔离主机启动 `DSH_RUNTIME_KIND=container`，模型凭据只注入测试实例。
 

@@ -22,7 +22,7 @@
 ## 遗留风险
 
 1. **真实 W3 未验证**：Mock 双身份只证明 owner 作用域；真实 OAuth、权限版本与重登复用仍为 BLOCKED。
-2. **真实容器未验证**：`DSH_RUNTIME_IMAGE` 与 Docker daemon 用例跳过；运行输入物化与目录守卫只验证到 Host 代码路径。
+2. **任务执行器未接入**：`buildTaskContainerArgs` 手工启动的容器 inspect 通过，但仓库内没有调用点；真实任务执行器尚未使用该 builder，S01-04 仍为 BLOCKED。运行输入物化与目录守卫只验证到 Host 代码路径。
 3. **模型读取与交付卡录像未验证**：需要模型密钥；S05-05 仍为 TODO。
 4. **进程运行时不稳定**：Mock 演练中出现 `RUNTIME_EXITED`，需 `/api/runtime/retry`；未定位根因。
 5. **归档语义**：DSH Web 只有归档/取消归档，S04-05 将归档映射为“来源已删除或不可用”；取消归档会清除标记。
