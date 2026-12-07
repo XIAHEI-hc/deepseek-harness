@@ -303,7 +303,13 @@ export class SpaceService {
       this.abortExpired(actor.ownerId, upload)
       throw new SpaceError('upload-expired', 409, 'The upload expired before its body arrived.')
     }
-    const body = await this.blobs.receive(uploadId, source, this.config.maxAssetBytes)
+    let body: { size: number; sha256: string; stagingPath: string }
+    try {
+      body = await this.blobs.receive(uploadId, source, this.config.maxAssetBytes)
+    } catch (error) {
+      await this.abortUpload(actor, uploadId)
+      throw error
+    }
     try {
       if (upload.expectedSize > 0 && body.size !== upload.expectedSize) throw new SpaceError('upload-mismatch', 409, 'The uploaded bytes do not match the declared size.')
       if (upload.sha256 !== '' && body.sha256 !== upload.sha256) throw new SpaceError('upload-mismatch', 409, 'The uploaded bytes do not match the declared digest.')

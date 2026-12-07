@@ -81,6 +81,44 @@ describe('upload and download', () => {
     expect(createHash('sha256').update(echoed).digest('hex')).toBe(sha256(bytes))
   })
 
+  it('accepts exactly the configured limit and refuses one byte more', async () => {
+    const limit = 6 * 1024 * 1024
+    const test = await space({ maxAssetBytes: limit, quotaBytes: limit * 2 })
+    const bytes = Buffer.alloc(limit, 0x11)
+    const stored = await upload(test.service, 'user-a', 'limit.bin', bytes)
+    expect(stored.size).toBe(limit)
+    expect(() => test.service.createUpload(actor('user-a'), { name: 'over.bin', size: limit + 1, sha256: '', folderId: '' }, undefined)).toThrow(SpaceError)
+  })
+
+  it('aborts an interrupted body, releases the reservation, and removes staging', async () => {
+    const test = await space()
+    const bytes = Buffer.from('interrupted-body')
+    const reservation = test.service.createUpload(actor('user-a'), { name: 'cut.bin', size: bytes.length, sha256: sha256(bytes), folderId: '' }, undefined)
+    await expect(test.service.receiveUpload(actor('user-a'), reservation.id, (async function* stream(): AsyncGenerator<Uint8Array> {
+      yield bytes.subarray(0, 4)
+      throw new Error('connection reset')
+    })())).rejects.toBeInstanceOf(SpaceError)
+    expect(test.service.assets('user-a', {}, undefined, undefined).items).toHaveLength(0)
+    expect(test.service.capabilities('user-a').quota.reservedBytes).toBe(0)
+    await expect(lstat(join(test.directory, 'space', 'staging', reservation.id))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('recovers a commit when the object moved but the metadata transaction failed', async () => {
+    const test = await space()
+    const bytes = Buffer.from('recover')
+    const reservation = test.service.createUpload(actor('user-a'), { name: 'recover.txt', size: bytes.length, sha256: sha256(bytes), folderId: '' }, undefined)
+    await test.service.receiveUpload(actor('user-a'), reservation.id, (async function* stream(): AsyncGenerator<Uint8Array> {
+      yield bytes
+    })())
+    const stored = test.service.store.requireUpload('user-a', reservation.id)
+    const blobId = stored.blobIdForCommit()
+    await test.service.blobs.commit('user-a', reservation.id, blobId)
+    expect(test.service.assets('user-a', {}, undefined, undefined).items).toHaveLength(0)
+    const result = await test.service.commitUpload(actor('user-a'), reservation.id, undefined)
+    expect(result.created).toBe(true)
+    expect(test.service.assets('user-a', {}, undefined, undefined).items).toHaveLength(1)
+  })
+
   it('rejects an empty reservation, an oversized reservation, and a digest mismatch', async () => {
     const test = await space({ maxAssetBytes: 1024, quotaBytes: 4096 })
     expect(() => test.service.createUpload(actor('user-a'), { name: 'empty.txt', size: 0, sha256: '', folderId: '' }, undefined)).toThrow(SpaceError)

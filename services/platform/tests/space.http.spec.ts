@@ -246,6 +246,28 @@ describe('upload over HTTP', () => {
     expect(body.quota.usedBytes).toBe(1024 * 1024)
   })
 
+  it('returns one upload for two concurrent submissions of one idempotency key', async () => {
+    const harness = await start({ maxAssetBytes: 1024 * 1024, quotaBytes: 4 * 1024 * 1024 })
+    const stored = harness.session('user-a')
+    const request = (): Promise<Response> => fetch(`${harness.url}/api/space/v1/uploads`, {
+      method: 'POST',
+      headers: headers(stored, { 'content-type': 'application/json', 'idempotency-key': 'concurrent-1' }),
+      body: JSON.stringify({ name: 'once.txt', size: 4, sha256: digest(Buffer.from('once')), folderId: '' }),
+    })
+    const [first, second] = await Promise.all([request(), request()])
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    const firstBody = await first.json() as { uploadId: string }
+    const secondBody = await second.json() as { uploadId: string }
+    expect(secondBody.uploadId).toBe(firstBody.uploadId)
+    const different = await fetch(`${harness.url}/api/space/v1/uploads`, {
+      method: 'POST',
+      headers: headers(stored, { 'content-type': 'application/json', 'idempotency-key': 'concurrent-1' }),
+      body: JSON.stringify({ name: 'other.txt', size: 5, sha256: digest(Buffer.from('other')), folderId: '' }),
+    })
+    expect(different.status).toBe(409)
+  })
+
   it('refuses a body digest mismatch with 409 and leaves no asset', async () => {
     const harness = await start()
     const stored = harness.session('user-a')
