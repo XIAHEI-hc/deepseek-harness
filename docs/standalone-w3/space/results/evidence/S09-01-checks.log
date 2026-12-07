@@ -1,0 +1,315 @@
+# S09-01 platform typecheck, unit suites, legacy suites, and web build
+time: 2026-12-07T21:33:59.7734867+08:00
+2026-12-07T21:31:33.4970080+08:00
+
+## platform typecheck
+command: pnpm run typecheck:platform
+[WARN] Unsupported engine: wanted: {"node":"^24.22.3 || >=26.13.1"} (current: {"node":"v24.21.0","pnpm":"11.28.5"})
+exit=0
+
+## platform unit/integration
+command: pnpm exec vitest run --config services/platform/vitest.config.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/runtime.container-backend.spec.ts (13 tests | 1 skipped) 677ms
+ ✓ services/platform/tests/identity.w3.spec.ts (14 tests) 879ms
+ ✓ services/platform/tests/space.policy.spec.ts (11 tests) 910ms
+ ✓ services/platform/tests/gateway.signer.spec.ts (17 tests) 653ms
+ ✓ services/platform/tests/integration.service.spec.ts (16 tests) 821ms
+ ✓ services/platform/tests/admin.migrate-home.spec.ts (10 tests) 1001ms
+ ✓ services/platform/tests/space.internal.spec.ts (4 tests) 1094ms
+     ✓ refuses a missing or forged token  719ms
+ ✓ services/platform/tests/runtime.manager.spec.ts (29 tests) 1524ms
+ ✓ services/platform/tests/gateway.routes.spec.ts (34 tests) 1552ms
+     ✓ answers /health with anonymous, non-sensitive facts  457ms
+ ✓ services/platform/tests/gateway.proxy.spec.ts (17 tests) 1603ms
+     ✓ preserves method, path, and query for the session user runtime  473ms
+     ✓ streams a 5 MiB download unchanged  448ms
+ ✓ services/platform/tests/space.lifecycle.spec.ts (17 tests) 1956ms
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests) 1967ms
+ ✓ services/platform/tests/runtime.process-backend.spec.ts (16 tests) 1992ms
+     ✓ injects the per-user environment and never the host credentials  404ms
+     ✓ reports RUNTIME_BACKEND_ERROR when the configured spawn fails  461ms
+     ✓ adopts a still-running child by pid and HTTP probe after a supervisor restart  613ms
+ ✓ services/platform/tests/space.http.spec.ts (13 tests) 1741ms
+     ✓ answers 401 without a session and never touches a runtime  806ms
+ ✓ services/platform/tests/admin.users.spec.ts (6 tests) 483ms
+ ✓ services/platform/tests/identity.mock.spec.ts (10 tests) 434ms
+ ✓ services/platform/tests/gateway.integration.spec.ts (8 tests) 545ms
+ ✓ services/platform/tests/config.spec.ts (14 tests) 226ms
+ ✓ services/platform/tests/identity.session.spec.ts (10 tests) 454ms
+ ✓ services/platform/tests/runtime.registry.spec.ts (6 tests) 165ms
+ ✓ services/platform/tests/admin.runtime.spec.ts (5 tests) 325ms
+ ✓ services/platform/tests/space.delivery.integration.spec.ts (5 tests) 1021ms
+     ✓ creates one version for a replayed event  313ms
+ ✓ services/platform/tests/space.isolation.spec.ts (10 tests) 486ms
+ ✓ services/platform/tests/admin.cleanup.spec.ts (3 tests) 205ms
+ ✓ services/platform/tests/space.outbox.spec.ts (9 tests) 924ms
+ ✓ services/platform/tests/integration.preflight.spec.ts (7 tests) 87ms
+ ✓ services/platform/tests/integration.backup.spec.ts (1 test) 195ms
+ ✓ services/platform/tests/integration.capability.spec.ts (3 tests) 14ms
+ ✓ services/platform/tests/integration.config.spec.ts (7 tests) 29ms
+ ✓ services/platform/tests/integration.http-adapter.spec.ts (7 tests) 113ms
+ ✓ services/platform/tests/space.import.spec.ts (5 tests) 682ms
+ ✓ services/platform/tests/runtime.space.spec.ts (7 tests) 41ms
+ ✓ services/platform/tests/integration.runner.spec.ts (3 tests) 15ms
+ ✓ services/platform/tests/admin.integration.spec.ts (4 tests) 86ms
+ ✓ services/platform/tests/integration.registry.spec.ts (4 tests) 14ms
+ ↓ services/platform/tests/space.postgres.spec.ts (1 test | 1 skipped)
+ ↓ services/platform/tests/identity.postgres.spec.ts (3 tests | 3 skipped)
+ ✓ services/platform/tests/gateway.websocket.spec.ts (13 tests) 6480ms
+     ✓ refuses an anonymous upgrade with an HTTP 401 text response  575ms
+     ✓ closes a live tunnel within one revalidation period after logout  1147ms
+     ✓ closes a live tunnel when the runtime generation changes  1140ms
+     ✓ closes a live tunnel when the runtime leaves READY  1042ms
+     ✓ closes a live tunnel when the session expires  2151ms
+
+ Test Files  36 passed | 2 skipped (38)
+      Tests  377 passed | 5 skipped (382)
+   Start at  21:31:42
+   Duration  8.69s (transform 10.58s, setup 0ms, import 18.99s, tests 31.40s, environment 13ms)
+
+exit=0
+
+## legacy workspace suites
+command: pnpm exec vitest run packages/api/workspace-controller packages/api/workspace-files packages/client/ui-workspace
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ |thread-safe| packages/api/workspace-files/tests/changes.spec.ts (46 tests | 1 skipped) 1298ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/tree.client.spec.ts (80 tests) 104ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/project-context.host.spec.ts (4 tests) 159ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/directory-picker.host.spec.ts (8 tests) 125ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/workspace-controller.host.spec.ts (29 tests) 1133ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/model.client.spec.ts (25 tests) 58ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/host-path.client.spec.ts (18 tests) 103ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/change-feed.client.spec.ts (16 tests) 54ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/browser-styles.client.spec.ts (13 tests) 38ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/recent-views.client.spec.ts (12 tests) 50ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/transport.client.spec.ts (17 tests) 2492ms
+     ✓ provides the Workspace service and stops its follow generation with the plugin fiber  931ms
+     ✓ applies a replace increment in place, so a Workspace hidden and shown again never errors or reconnects  374ms
+ ❯ |thread-safe| packages/api/workspace-files/tests/read.spec.ts (29 tests | 2 failed) 1504ms
+     ✓ returns the whole file as one page with its absolute path, version, and byte size 58ms
+     ✓ reads a nested path relative to the workspace root, not to any backend cwd 66ms
+     ✓ returns an empty page for an empty file 46ms
+     ✓ accepts multi-byte UTF-8 and counts the file bytes, not its characters 40ms
+     ✓ cuts the requested lines and reports that more follow 35ms
+     ✓ reports eof on the page that holds the last line, whether or not the limit is reached 38ms
+     ✓ treats a final newline as the last line terminator, not as an empty line after it 74ms
+     ✓ returns an empty eof page for an offset past the last line 39ms
+     ✓ defaults the limit to the configured page size 48ms
+     ✓ refuses a limit above the configured page size and a non-positive-integer window 35ms
+     ✓ keeps carriage returns: the page is the file text, not a rendering of it 97ms
+     ✓ reads an absolute path outside the workspace without mutating it 88ms
+     ✓ resolves a relative file outside the workspace on the Host 56ms
+     ✓ preserves a filesystem provider refusal for an outside file 24ms
+     × rejects a symlink that points out of the workspace — the case a prefix test cannot see 27ms
+     × rejects a symlink even when it points back inside the workspace 16ms
+     ✓ rejects a directory, which has no text to return 13ms
+     ✓ reports a missing path as not found 11ms
+     ✓ refuses an empty path as a bad request 7ms
+     ✓ fails a page above the cap rather than returning it shortened 26ms
+     ✓ accepts a page exactly at the cap, because the cap is inclusive 67ms
+     ✓ counts the newlines between the page lines against the cap 38ms
+     ✓ caps the page, not the file: a small window of a file far above the cap reads 116ms
+     ✓ rejects bytes that are not valid UTF-8 29ms
+     ✓ rejects a page that carries NUL bytes, wherever in the file the page lies 80ms
+     ✓ reads a page that ends before a NUL byte, because detection is per page 77ms
+     ✓ reports a file deleted after the gate as not found, not as an internal failure 41ms
+     ✓ reports a file replaced by a directory after the gate as not a regular file 48ms
+     ✓ passes any other backend failure through unchanged 152ms
+ ❯ |thread-safe| packages/api/workspace-files/tests/read-all.spec.ts (28 tests | 1 failed) 2014ms
+     ✓ reads the complete bytes independently of the window cap 61ms
+     ✓ returns an empty complete file 60ms
+     ✓ maps the filesystem size refusal for a workspace file 50ms
+     ✓ maps the filesystem size refusal for a outside file 47ms
+     ✓ checks the actual bytes when stat reports undefined 18ms
+     ✓ checks the actual bytes when stat reports 1 36ms
+     ✓ reads outside files while retaining missing-file and kind failures 188ms
+     ✓ preserves non-size filesystem failures: Error: Read denied 74ms
+     ✓ preserves non-size filesystem failures: AbortError: Cancelled 40ms
+     ✓ preserves non-size filesystem failures: null 21ms
+     ✓ preserves non-size filesystem failures: backend failure 19ms
+     ✓ preserves non-size filesystem failures: { code: 'FS_NOT_FOUND' } 26ms
+     ✓ maps a size refusal by code without requiring a shared error class 146ms
+     ✓ resolves relative paths from the base file directory on the Host  633ms
+     ✓ rejects non-relative path "" 61ms
+     ✓ rejects non-relative path "/outside" 43ms
+     ✓ rejects non-relative path "C:\\outside" 31ms
+     ✓ rejects non-relative path "\\\\host\\share" 32ms
+     ✓ rejects non-relative path "https://example.test/a.js" 10ms
+     ✓ rejects non-relative path "bad\u0000path" 27ms
+     ✓ resolves related files on either side of the workspace root 89ms
+     ✓ reads sibling assets beside an outside HTML file with escaped path characters 37ms
+     ✓ uses the backend process-path syntax for related reads from C:\external\page.html 28ms
+     ✓ uses the backend process-path syntax for related reads from \\server\share\page.html 26ms
+     ✓ uses the backend process-path syntax for related reads from /external/back\slash.html 17ms
+     ✓ combines a base file with a bounded range without applying the complete-file cap 122ms
+     ✓ checks the base file kind before reading the target 31ms
+     × rejects a related symlink rather than following it 34ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/read-bytes.spec.ts (15 tests) 1248ms
+ ❯ |thread-safe| packages/api/workspace-files/tests/list.spec.ts (18 tests | 1 failed | 1 skipped) 3443ms
+     ✓ lists the root as the empty workspace path, with types and file sizes 103ms
+     ✓ accepts the absolute workspace root and reports the same empty path 35ms
+     ✓ reports a nested directory as its `/`-joined path relative to the root, decoded 107ms
+     × reports a symlink child as what it points to, and a dangling one as other 30ms
+     ✓ lists a directory link whose target is inside the workspace 16ms
+     ✓ lists a directory link that resolves outside the workspace, and the directories below it, by the requested path 32ms
+     ✓ lists a link cycle outside the workspace level by level until the platform refuses the path  2249ms
+     ✓ names a workspace directory by its resolved position when a link outside the workspace leads back to it 179ms
+     ✓ cuts at the cap in name order and says so 175ms
+     ✓ does not report a cut at exactly the cap 167ms
+     ✓ rejects an absolute directory outside the workspace 30ms
+     ✓ rejects a traversal that climbs out of the workspace 32ms
+     ↓ rejects a `..` segment after a directory link that resolves outside the workspace
+     ✓ rejects the home directory, which the backend expands from `~` without any link in the workspace 83ms
+     ✓ rejects a directory link whose target is gone 119ms
+     ✓ rejects a file, which has no children to list 21ms
+     ✓ reports a missing path as not found 40ms
+     ✓ refuses an empty path as a bad request 17ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts (4 tests) 145ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/scope.spec.ts (2 tests) 259ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/provider.client.spec.ts (33 tests) 79ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/binary-rpc.spec.ts (7 tests) 656ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/shortcuts.client.spec.ts (27 tests) 650ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/descent.spec.ts (8 tests) 20ms
+ ❯ |thread-safe| packages/api/workspace-files/tests/stat.spec.ts (6 tests | 1 failed) 338ms
+     ✓ returns the absolute path, a version, and the byte size 52ms
+     ✓ answers with the version a read of the same file reports, and a new one after a write 117ms
+     ✓ rejects under a signal the caller already aborted, before any path resolves 35ms
+     ✓ resolves the workspace root and then the file under the caller's signal 54ms
+     ✓ omits bytes when the backend reports no size 53ms
+     × accepts outside files and refuses symlinks, directories, missing and empty paths 19ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/apply.client.spec.ts (1 test) 32ms
+ ✓ |thread-safe| packages/api/workspace-controller/tests/default-directory.host.spec.ts (12 tests) 31ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/config.host.spec.ts (2 tests) 27ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/path-suffix.client.spec.ts (5 tests) 20ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/project-files-dialog.client.spec.tsx (4 tests) 1123ms
+     ✓ loads and lists the material versions of the requested project  570ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/apply.client.spec.ts (38 tests) 3136ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/workspaces-service.client.spec.ts (116 tests) 3834ms
+     ✓ uses only an explicit Workspace or the recent-Workspace policy for new Sessions  303ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/host-home-staleness.client.spec.tsx (1 test) 941ms
+     ✓ abbreviates the path once a home learned after first render reaches the rows  935ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx (24 tests) 3139ms
+     ✓ shows the sole workspace without search and clears a query when the list shrinks  944ms
+     ✓ filters the full list by displayed title and keeps matching workspaces in order  372ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx (3 tests) 3099ms
+     ✓ renders independently registered Session actions in declared order  1785ms
+     ✓ renames via the row menu: binding.session.rename fires, the dialog closes, the row re-labels from the list  709ms
+     ✓ a rejected rename keeps the dialog open with the error surfaced  600ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/session-actions.client.spec.tsx (41 tests) 3377ms
+     ✓ row button toggles the pin  585ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/rows.client.spec.tsx (90 tests) 4379ms
+     ✓ shares the first workspace dwell across mixed rows and resets on list exit  1228ms
+     ✓ shares the first session dwell across mixed rows and resets on list exit  414ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx (3 tests) 1074ms
+     ✓ lists the existing Workspaces inside a caller Modal and reports a chosen one through onPick  657ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/session-context-menu.client.spec.tsx (1 test) 48ms
+ ✓ |thread-safe| packages/api/workspace-files/tests/search.spec.ts (10 tests) 11995ms
+     ✓ matches entry names case-insensitively, shallower levels first, with each type  898ms
+     ✓ matches workspace-relative paths case-insensitively when the query holds a slash  815ms
+     ✓ excludes a name at every depth without entering it  1075ms
+     ✓ excludes one exact relative path without entering it  2236ms
+     ✓ leaves hidden entries out and unentered unless they are included  2849ms
+     ✓ applies nested .gitignore files to their own subtree, with negation and directory-only patterns  2495ms
+     ✓ applies the root .git/info/exclude  873ms
+     ✓ applies no ignore file when ignore files are not respected  702ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/access-assembly.client.spec.tsx (2 tests) 833ms
+     ✓ offers New Session, the Workspace menu, and the drag handle only where the snapshot grants them  674ms
+ ❯ |thread-safe| packages/api/workspace-files/tests/search-rg.spec.ts (35 tests | 1 failed | 3 skipped) 33718ms
+     ✓ sorts shallow matches before path-sorted deep files and truncates only matching results  2000ms
+     ✓ sorts full paths independently of rg directory visitation order  847ms
+     ✓ does not truncate at exactly the result cap  865ms
+     ✓ reports incompleteness only when 2 files exceed the two-file cap  849ms
+     ✓ reports incompleteness only when 3 files exceed the two-file cap  1194ms
+     ✓ uses native hidden/ignore switches, path sorting, lossless separators and no ambient config  1047ms
+     ✓ excludes .git internals even with hidden and ignored files enabled  2609ms
+     ✓ excludes .svn internals even with hidden and ignored files enabled  1897ms
+     ✓ excludes .hg internals even with hidden and ignored files enabled  1999ms
+     ✓ excludes .bzr internals even with hidden and ignored files enabled  1681ms
+     ✓ excludes .jj internals even with hidden and ignored files enabled  2192ms
+     ✓ excludes .sl internals even with hidden and ignored files enabled  2804ms
+     ✓ quotes the portable glob metacharacters in [x] literally  1979ms
+     ✓ quotes the portable glob metacharacters in {x,y} literally  1472ms
+     ✓ quotes the portable glob metacharacters in !x literally  1446ms
+     ↓ quotes star, question mark and backslash names and preserves embedded newlines
+     ✓ does not return empty directories or directory links inside/outside the root  1855ms
+     ↓ omits regular and broken file symlinks
+     ✓ finishes over directory links that form cycles, and returns nothing below a link  615ms
+     × keeps git ignore repository detection and does not interpret core.ignorecase 613ms
+     ✓ honors the private home global Git exclude file  1161ms
+     ✓ honors parent .gitignore and .ignore without disabling native defaults  671ms
+     ↓ returns actual rg exit-2 partial results for an unreadable directory
+     ✓ reports synchronous and asynchronous launch failures with a stable Remote code  499ms
+     ✓ classifies exit facts {"exitCode":2,"signal":null} independently from retained paths  530ms
+     ✓ classifies exit facts {"exitCode":3,"signal":null} independently from retained paths  537ms
+     ✓ classifies exit facts {"exitCode":null,"signal":"SIGTERM"} independently from retained paths  609ms
+     ✓ classifies exit facts {"exitCode":null,"signal":null} independently from retained paths  525ms
+     ✓ includes the configured bounded stderr excerpt in execution failures  599ms
+     ✓ preserves cancellation before start and after real stdout arrives  565ms
+     ✓ enforces the configured deadline and waits for process cleanup 13ms
+   ✓ fails only search when subprocess is absent; reads and listings remain usable 19ms
+   ✓ validates subprocess budgets and supplies defaults 9ms
+   ✓ fills every search default when the search group is omitted 7ms
+   ✓ fills the remaining search defaults when the search group is partial 6ms
+ ✓ |thread-safe| packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx (127 tests) 23104ms
+     ✓ creates a named project in managed mode without opening a directory flow  886ms
+     ✓ keeps workspace recency independent of arrival order and saved manual positions  420ms
+     ✓ keeps ungrouped recency independent of arrival order and saved manual positions  319ms
+     ✓ starts Manual from the current workspace order and forgets discarded layouts  936ms
+     ✓ starts Manual from the current flat order and forgets discarded layouts  619ms
+     ✓ starts Manual from the current ungrouped order and forgets discarded layouts  644ms
+     ✓ renders the grouped tree by default and switches to the flat list via Group by  376ms
+     ✓ the archived filters are one exclusive choice and re-picking keeps it  388ms
+     ✓ keeps Workspaces as siblings by default and restores the selected tree grouping  353ms
+     ✓ persists flat-list drag order locally and applies Last updated within that account  366ms
+     ✓ raises the watermark to the last attention row and keeps it after the attention ends  518ms
+     ✓ stops automatic raises at 50 rows while Show more continues past them  659ms
+     ✓ expands 17 ordinary sessions five at a time and resets after the final partial batch (blank: false)  838ms
+     ✓ expands 17 ordinary sessions five at a time and resets after the final partial batch (blank: true)  872ms
+     ✓ keeps each Workspace batch limit independent when another Workspace expands or collapses  514ms
+     ✓ discards manual positions on recency selection and switches to Manual on drag  425ms
+     ✓ keeps complete workspace order through archived filters and both drag partitions  365ms
+     ✓ keeps complete ungrouped order through archived filters and both drag partitions  301ms
+     ✓ keeps a new blank first across workspace mode switches and enables drag after the first prompt  605ms
+     ✓ keeps a new blank first across flat mode switches and enables drag after the first prompt  605ms
+     ✓ keeps a new blank first across ungrouped mode switches and enables drag after the first prompt  515ms
+     ✓ reveals a search result beyond the automatic 50-row limit  340ms
+     ✓ folding a parent Workspace resets descendant watermarks  305ms
+
+ Test Files  5 failed | 35 passed (40)
+      Tests  6 failed | 949 passed | 5 skipped (960)
+   Start at  21:31:55
+   Duration  46.63s (transform 137.48s, setup 4.83s, import 261.10s, tests 109.88s, environment 50.23s)
+
+exit=1
+
+## web build
+command: pnpm run build:web
+[WARN] Unsupported engine: wanted: {"node":"^24.22.3 || >=26.13.1"} (current: {"node":"v24.21.0","pnpm":"11.28.5"})
+.                                        | [WARN] Unsupported engine: wanted: {"node":"^24.22.3 || >=26.13.1"} (current: {"node":"v24.21.0","pnpm":"11.28.5"})
+apps/cli                                 | [WARN] Unsupported engine: wanted: {"node":"^24.22.3 || >=26.13.1"} (current: {"node":"v24.21.0","pnpm":"11.28.5"})
+native/system/packages/darwin-arm64      | [WARN] Unsupported platform: wanted: {"cpu":["arm64"],"os":["darwin"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+native/system/packages/darwin-x64        | [WARN] Unsupported platform: wanted: {"cpu":["x64"],"os":["darwin"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+native/system/packages/linux-arm64       | [WARN] Unsupported platform: wanted: {"cpu":["arm64"],"os":["linux"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+native/system/packages/linux-x64         | [WARN] Unsupported platform: wanted: {"cpu":["x64"],"os":["linux"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+packages/experimental/cua-macos          | [WARN] Unsupported platform: wanted: {"cpu":["any"],"os":["darwin"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+vite v6.4.3 building for production...
+transforming...
+✓ 144 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                        0.85 kB │ gzip:   0.41 kB
+dist/assets/fonts/Montserrat-OFL.txt                   4.40 kB │ gzip:   1.98 kB
+dist/assets/fonts/montserrat-light-Cvd2VjE_.woff2     61.55 kB
+dist/assets/fonts/montserrat-regular-DYep38cA.woff2   62.01 kB
+dist/assets/fonts/montserrat-medium-B4OyO9CN.woff2    62.15 kB
+dist/preview/worker-f5dLhA7L.js                      312.35 kB
+dist/assets/index-B-Ft6Qw2.css                         4.24 kB │ gzip:   1.48 kB
+dist/preview/bootstrap-CuIM06zx.js                    22.52 kB │ gzip:   7.53 kB │ map:    66.55 kB
+dist/assets/index-BeE8uOOg.js                        709.55 kB │ gzip: 194.29 kB │ map: 2,809.28 kB
+✓ built in 6.63s
+exit=0
