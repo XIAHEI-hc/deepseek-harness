@@ -1,0 +1,14 @@
+# S01-02 forged workspace, foreign conversation, stale generation
+time: 2026-12-07T20:17:05.1612636+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'forged workspace|another owner|stale runtime generation|deliberate project switch|fails closed|revokes every conversation' services/platform/tests/space.policy.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.policy.spec.ts (11 tests | 5 skipped) 313ms
+
+ Test Files  1 passed (1)
+      Tests  6 passed | 5 skipped (11)
+   Start at  20:17:07
+   Duration  810ms (transform 182ms, setup 0ms, import 249ms, tests 313ms, environment 0ms)
+
+exit=0

@@ -1,0 +1,14 @@
+# S01-05 delivery path traversal, links, and size limits
+time: 2026-12-07T20:17:07.9732750+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'delivery path safety' services/platform/tests/space.isolation.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.isolation.spec.ts (10 tests | 5 skipped) 38ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed | 5 skipped (10)
+   Start at  20:17:09
+   Duration  412ms (transform 69ms, setup 0ms, import 105ms, tests 38ms, environment 0ms)
+
+exit=0

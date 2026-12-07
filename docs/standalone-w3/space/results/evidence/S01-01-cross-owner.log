@@ -1,0 +1,14 @@
+# S01-01 anonymous and cross-owner access
+time: 2026-12-07T20:17:02.0279452+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t '404 for another owner|401 without a session|expired session' services/platform/tests/space.http.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.http.spec.ts (13 tests | 10 skipped) 232ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed | 10 skipped (13)
+   Start at  20:17:03
+   Duration  1.07s (transform 410ms, setup 0ms, import 569ms, tests 232ms, environment 0ms)
+
+exit=0

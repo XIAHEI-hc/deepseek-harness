@@ -1,0 +1,8 @@
+# S01-04 容器挂载与进程可见性
+time: 2026-12-07T20:17:45.5217133+08:00
+2026-12-07T20:17:10.3368764+08:00
+
+状态: BLOCKED（真实容器检查）
+已完成: space.isolation.spec.ts 断言任务容器参数只含 /input(ro)、/work、/output、/tmp，--read-only、--network none、--cap-drop ALL、no-new-privileges，且不含 Docker socket 或用户卷
+缺少: DSH_RUNTIME_IMAGE（已构建任务镜像）、可用 Docker daemon、DSH_RUNTIME_NETWORK；无法运行真实 docker inspect
+解除: 构建任务镜像后在隔离主机执行容器 inspect 与进程可见性探针
