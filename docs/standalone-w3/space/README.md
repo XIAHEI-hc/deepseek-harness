@@ -43,7 +43,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S03 | 接口已就绪 | 面板/API 客户端/组件测试完成；真实浏览器流程待 W3 | [S03.md](reports/S03.md) |
 | S04 | 接口部分就绪 | 选择器未接入 | — |
 | S06 | 项目绑定、固定版本、回答快照完成；不一致检查未实现 | 项目页未接入 | [S06.md](reports/S06.md) |
-| S07 | 服务端完成；影响提示待界面 | 未开始 | [S07.md](reports/S07.md) |
+| S07 | 服务端与影响提示完成；缺浏览器录像 | 未开始 | [S07.md](reports/S07.md) |
 | S08 | 服务层完成；管理命令未接入 | — | [S08.md](reports/S08.md) |
 | S09 | 未开始 | — | — |
 

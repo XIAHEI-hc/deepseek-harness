@@ -1,0 +1,16 @@
+# S07-02 reference impact in the panel
+time: 2026-12-07T21:39:29.3617060+08:00
+2026-12-07T21:39:11.2527579+08:00
+command: pnpm exec vitest run packages/client/ui-space/tests/space.client.spec.tsx -t 'shows the reference impact'
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ |thread-safe| packages/client/ui-space/tests/space.client.spec.tsx (7 tests | 6 skipped) 515ms
+     ✓ shows the reference impact before confirming a delete  511ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 6 skipped (7)
+   Start at  21:39:15
+   Duration  13.15s (transform 5.54s, setup 190ms, import 9.03s, tests 515ms, environment 2.89s)
+
+exit=0
