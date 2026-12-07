@@ -28,7 +28,7 @@
 5. **归档语义**：DSH Web 只有归档/取消归档，S04-05 将归档映射为“来源已删除或不可用”；取消归档会清除标记。
 6. **项目页未接入**：S06 服务与面板删除影响已接入，项目页仍无资料入口。
 7. **管理命令未接线**：`SpaceImportService` 有服务与测试，`main.ts` 尚无 `space-import scan|apply|verify|rollback` 子命令。
-8. **告警与灰度**：S09-05 只有进程级停机和运行时暂停，没有外部告警通道、灰度控制器或自动阻断。
+8. **告警与灰度**：S09-05 已接入 `DSH_SPACE_ALERT_WEBHOOK_URL`，权限泄漏/哈希不符触发进程级停机，积压触发告警与自动暂停；没有独立灰度批次控制器。
 9. **性能基线有限**：10,068 资产、单用户、本机回环；未覆盖并发写、网络延迟与生产规模。
 10. **PostgreSQL 与 SQLite 双后端**：PostgreSQL 集成测试通过，但生产备份、连接池与故障切换未演练。
 11. **Windows GUI 既有失败**：`ui-deliverables` 符号链接拒绝与 `ui-sidebar-documentpreview` 打包超时来自未改动包，需 Linux CI 复跑。

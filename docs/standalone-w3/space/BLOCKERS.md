@@ -18,12 +18,6 @@
 - 本机 Windows 主机通过路径转换脚本运行了真实容器用例；Linux 生产主机不需要转换。
 - 解除方式：用 `deploy/scripts/build-runtime-image.sh` 构建镜像，在隔离主机启动 `DSH_RUNTIME_KIND=container`，模型凭据只注入测试实例。
 
-## 告警与灰度控制
-
-- 缺少：外部告警通道、灰度批次控制器与处置人目录。
-- 影响：S09-05 的外部告警与自动灰度停止。
-- 已具备：哈希不符进程级停机、权限请求 404、outbox 暂停/恢复与审计；这些只是本地防护，不等于告警接入。
-
 ## 既有测试差异
 
 - `packages/client/ui-deliverables` 的 `present-open` 符号链接拒绝用例在本机 Windows 返回 `EPERM`。

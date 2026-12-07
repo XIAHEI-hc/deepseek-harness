@@ -46,7 +46,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S06 | 项目绑定、固定版本、回答快照、目录一致性守卫完成 | 面板删除影响已接入；项目页未接入 | [S06.md](reports/S06.md) |
 | S07 | 影响预检/回收站/审计完成 | 真实浏览器删除流程录像完成 | [S07.md](reports/S07.md) |
 | S08 | 旧数据扫描/映射/校验/回退服务完成 | 管理子命令未接入 `main.ts` | [S08.md](reports/S08.md) |
-| S09 | 真实容器/PostgreSQL gate、性能、发布演练完成；真实 W3 与告警 BLOCKED | 不涉及 | [S09.md](reports/S09.md) |
+| S09 | 真实容器/PostgreSQL gate、性能、发布演练、告警处置完成；真实 W3 BLOCKED | 不涉及 | [S09.md](reports/S09.md) |
 
 当前 `results/RESULTS.csv`：**45 PASS、5 BLOCKED、4 TODO**。逐条状态以该表为准。
 
