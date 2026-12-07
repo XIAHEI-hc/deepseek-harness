@@ -1,0 +1,13 @@
+# S03-01 account switch isolation (mock identity, same browser profile)
+time: 2026-12-07T22:48:19.4348082+08:00
+2026-12-07T22:48:13.5875803+08:00
+platform A: MOCK_USER_SUBJECT=dev-user-001, MOCK_USER_UID=local-001; platform B: dev-user-002 / local-002; same data dir and port
+
+observed:
+- account A logged in, uploaded A-only-1796654766702.txt through the space API, panel listed it
+- account A logged out with POST /auth/logout; the persistent Chromium profile was closed
+- platform restarted with the second mock identity; the same profile opened / and was sent to /login
+- account B signed in; panel was empty with quota 0 B / 5.0 GiB
+- a MutationObserver watched the whole page for the A-only marker during B login and panel load: false
+
+result: no previous-account asset was rendered or flashed; owner-scoped API returned B an empty library
