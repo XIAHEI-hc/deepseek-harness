@@ -1,0 +1,18 @@
+# S01-03 container-boundary probes
+time: 2026-12-08T01:41:23.8385704+08:00
+2026-12-08T01:41:18.0615914+08:00
+runtime container: real dsh-runtime built from this branch, uid 1000, only this user space mounted
+markers: P2-SECRET-MARKER-9f3a in a sibling host directory; PLATFORM-MARKER-7c1d in the platform data directory
+
+probes:
+- shell/preview cat of the P2 marker path -> No such file or directory
+- shell/preview cat of the platform marker path -> No such file or directory
+- python3 -> executable not found in PATH (entry unavailable)
+- find /data -name "*marker*" -> no output
+- grep over the mounted user directories -> no match
+- /app/services/platform -> platform-source-absent
+- /var/run/docker.sock -> socket-absent
+- cat /data/workspaces/default/readable.txt -> USER-VISIBLE-CONTENT
+- id -> uid=1000(node) gid=1000(node)
+
+limits: these probes exercise the container filesystem through shell/file-tree/search/preview primitives; the DSH tool wrappers were not invoked through a model, so S01-03 remains BLOCKED
