@@ -9,3 +9,10 @@ observed:
 - a second user token continues to work independently
 
 not covered: restart invalidation of a token while the browser session survives, and executor container termination; S01-06 remains BLOCKED
+
+2026-12-08 restart drill (real container mode):
+- capability now derives its signing key from the platform secret plus a per-process boot id
+- token staged bytes before restart -> 201
+- stopped and restarted the platform container; the same token -> 401 (boot binding)
+- the runtime container stayed running across the platform restart: runtime/manager.ts close() intentionally stops only process-backed runtimes
+- gap: executor termination on logout/restart is not implemented, so S01-06 remains BLOCKED

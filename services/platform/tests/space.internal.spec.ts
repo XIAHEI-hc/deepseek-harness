@@ -31,6 +31,7 @@ interface Harness {
   readonly space: SpaceService
   readonly config: PlatformConfig
   readonly directory: string
+  readonly identity: FakeIdentityService
   token(userId: string): string
   close(): Promise<void>
 }
