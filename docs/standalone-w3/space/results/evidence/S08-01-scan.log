@@ -1,0 +1,15 @@
+# S08-01 read-only inventory categories
+time: 2026-12-07T21:31:11.2676040+08:00
+2026-12-07T21:30:45.4820878+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'categorizes eligible' services/platform/tests/space.import.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.import.spec.ts (5 tests | 4 skipped) 74ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  21:30:48
+   Duration  887ms (transform 287ms, setup 0ms, import 389ms, tests 74ms, environment 0ms)
+
+exit=0

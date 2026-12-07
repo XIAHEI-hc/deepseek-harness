@@ -1,0 +1,15 @@
+# S08-04 batch rollback keeps new writes and old files
+time: 2026-12-07T21:31:11.2866727+08:00
+2026-12-07T21:30:56.7161859+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'deactivates mappings' services/platform/tests/space.import.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.import.spec.ts (5 tests | 4 skipped) 139ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  21:30:59
+   Duration  978ms (transform 281ms, setup 0ms, import 384ms, tests 139ms, environment 0ms)
+
+exit=0

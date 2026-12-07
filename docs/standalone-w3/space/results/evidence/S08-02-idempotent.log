@@ -1,0 +1,15 @@
+# S08-02 two owners, same names, replay adds nothing
+time: 2026-12-07T21:31:11.2836822+08:00
+2026-12-07T21:30:49.2784493+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'imports two owners' services/platform/tests/space.import.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.import.spec.ts (5 tests | 4 skipped) 141ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  21:30:52
+   Duration  841ms (transform 230ms, setup 0ms, import 314ms, tests 141ms, environment 0ms)
+
+exit=0

@@ -43,7 +43,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S03 | 接口已就绪 | 面板/API 客户端/组件测试完成；真实浏览器流程待 W3 | [S03.md](reports/S03.md) |
 | S04–S06 | 部分接口已就绪 | 未开始 | — |
 | S07 | 服务端完成；影响提示待界面 | 未开始 | [S07.md](reports/S07.md) |
-| S08 | 未开始 | — | — |
+| S08 | 服务层完成；管理命令未接入 | — | [S08.md](reports/S08.md) |
 | S09 | 未开始 | — | — |
 
 真实 W3 身份、真实容器与真实模型未接入时，相关编号只记录本地或模拟证据，状态保持 TODO 或 BLOCKED。
