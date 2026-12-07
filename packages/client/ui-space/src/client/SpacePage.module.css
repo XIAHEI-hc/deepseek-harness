@@ -189,6 +189,8 @@
   overflow: auto;
   background: var(--dsw-alias-bg-base);
   box-shadow: var(--dsw-shadow-l);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .detailHead {
