@@ -16,7 +16,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
+import type {} from '@deepseek-ai/dsh-attachment'
 import { archivePresented, type ArchiveTarget } from './archive.ts'
+import { archiveChatFiles } from './chat.ts'
 import { installSpaceScopeGuard } from './scope-guard.ts'
 
 export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } from './archive.ts'
@@ -25,7 +27,7 @@ export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } 
 export const name = 'space-bridge'
 
 /** No Cordis service is required; the bridge listens on the session event bus. */
-export const inject = ['workspaceRegistry'] as const
+export const inject = ['workspaceRegistry', 'attachments'] as const
 
 /** Platform connection and delivery limits. */
 export interface Config {
@@ -62,6 +64,18 @@ export function apply(ctx: Context, config: Config): void {
   }
   installSpaceScopeGuard(ctx)
   ctx.on('session/event', (session: Session, event) => {
+    if (event.type === 'user/message') {
+      const files = event.data.content.filter(part => part.type === 'file').map(part => part.type === 'file' ? part.attachment : undefined).filter((ref): ref is NonNullable<typeof ref> => ref !== undefined)
+      if (files.length === 0) return
+      void archiveChatFiles(target, session.id, event.seq, files, ref => ctx.attachments.readFileStream(ref)).then((outcomes) => {
+        for (const outcome of outcomes) {
+          if (!outcome.ok) ctx.logger.warn(`space-bridge: chat file ${String(outcome.index)} not staged (${outcome.code ?? 'unknown'})`)
+        }
+      }, (error: unknown) => {
+        ctx.logger.warn(`space-bridge: chat attachment staging failed (${error instanceof Error ? error.message : 'unknown'})`)
+      })
+      return
+    }
     if (event.type !== 'deliverables/presented') return
     void archivePresented(target, session.id, event.seq, session.header.cwd, event.data).then((outcomes) => {
       for (const outcome of outcomes) {

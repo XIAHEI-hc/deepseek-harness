@@ -87,6 +87,7 @@ export interface OutboxRow {
   readonly size: number
   readonly sha256: string
   readonly folderId: string
+  readonly source: SpaceSource
   readonly assetId: string | null
   readonly versionId: string | null
   readonly state: string
@@ -1116,9 +1117,9 @@ export class SpaceStore {
   insertOutbox(row: OutboxRow): boolean {
     const result = this.database
       .prepare(
-        "INSERT INTO space_outbox (owner_id, event_key, session_id, seq, item_index, snapshot_id, blob_id, name, mime, size, sha256, folder_id, asset_id, version_id, state, attempts, retry_at, lease_until, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'pending', 0, NULL, NULL, NULL, ?, ?) ON CONFLICT (owner_id, event_key) DO NOTHING",
+        "INSERT INTO space_outbox (owner_id, event_key, session_id, seq, item_index, snapshot_id, blob_id, name, mime, size, sha256, folder_id, source, asset_id, version_id, state, attempts, retry_at, lease_until, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'pending', 0, NULL, NULL, NULL, ?, ?) ON CONFLICT (owner_id, event_key) DO NOTHING",
       )
-      .run(row.ownerId, row.eventKey, row.sessionId, row.seq, row.itemIndex, row.snapshotId, row.blobId, row.name, row.mime, row.size, row.sha256, row.folderId, row.createdAt, row.updatedAt)
+      .run(row.ownerId, row.eventKey, row.sessionId, row.seq, row.itemIndex, row.snapshotId, row.blobId, row.name, row.mime, row.size, row.sha256, row.folderId, row.source, row.createdAt, row.updatedAt)
     return result.changes === 1
   }
 
@@ -1191,14 +1192,14 @@ export class SpaceStore {
       const versionId = newResourceId('ver')
       this.insertBlob(row.ownerId, row.blobId, row.sha256, row.size, now)
       this.database
-        .prepare("INSERT INTO space_assets (owner_id, id, folder_id, name, normalized_name, source, current_version_id, status, favorite, revision, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, 'delivery', ?, 'ready', 0, 1, ?, ?, NULL)")
-        .run(row.ownerId, assetId, row.folderId, row.name, normalizeName(row.name), versionId, now, now)
+        .prepare('INSERT INTO space_assets (owner_id, id, folder_id, name, normalized_name, source, current_version_id, status, favorite, revision, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, \'ready\', 0, 1, ?, ?, NULL)')
+        .run(row.ownerId, assetId, row.folderId, row.name, normalizeName(row.name), row.source, versionId, now, now)
       this.database
         .prepare('INSERT INTO space_versions (owner_id, id, asset_id, ordinal, blob_id, sha256, size, mime, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)')
         .run(row.ownerId, versionId, assetId, row.blobId, row.sha256, row.size, row.mime, now)
       this.database
-        .prepare("INSERT INTO space_origins (owner_id, version_id, kind, workspace_id, session_id, turn_id, event_key, source_deleted, created_at) VALUES (?, ?, 'delivery', NULL, ?, ?, ?, 0, ?)")
-        .run(row.ownerId, versionId, row.sessionId, String(row.seq), row.eventKey, now)
+        .prepare('INSERT INTO space_origins (owner_id, version_id, kind, workspace_id, session_id, turn_id, event_key, source_deleted, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?, 0, ?)')
+        .run(row.ownerId, versionId, row.source, row.sessionId, String(row.seq), row.eventKey, now)
       this.database
         .prepare("UPDATE space_outbox SET state = 'ready', asset_id = ?, version_id = ?, lease_until = NULL, last_error = NULL, updated_at = ? WHERE owner_id = ? AND event_key = ?")
         .run(assetId, versionId, now, row.ownerId, row.eventKey)
@@ -1741,6 +1742,7 @@ function mapOutbox(row: SqlRow): OutboxRow {
     size: integer(row, 'size'),
     sha256: text(row, 'sha256'),
     folderId: text(row, 'folder_id'),
+    source: text(row, 'source') as SpaceSource,
     assetId: optionalText(row, 'asset_id'),
     versionId: optionalText(row, 'version_id'),
     state: text(row, 'state'),

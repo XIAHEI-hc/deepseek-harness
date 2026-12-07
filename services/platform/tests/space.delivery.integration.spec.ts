@@ -117,6 +117,16 @@ describe('bridge to platform delivery archival', () => {
     expect(items[0]?.version.sha256).toBe(sha256(Buffer.from('final-bytes')))
   })
 
+  it('archives a chat attachment as one chat-source asset', async () => {
+    const harness = await start()
+    await harness.space.stageDelivery({ ownerId: 'user-a', sessionId: 'ses-1', seq: 8, itemIndex: 0, name: 'notes.txt', mime: 'text/plain', bytes: Buffer.from('notes'), source: 'chat' })
+    await harness.space.processDeliveries()
+    const items = harness.space.assets('user-a', { source: 'chat' }, undefined, undefined).items
+    expect(items).toHaveLength(1)
+    expect(items[0]?.name).toBe('notes.txt')
+    expect(items[0]?.version.sha256).toBe(sha256(Buffer.from('notes')))
+  })
+
   it('creates one version for a replayed event', async () => {
     const harness = await start()
     await writeFile(join(harness.workspace, 'once.zip'), Buffer.from('once'))

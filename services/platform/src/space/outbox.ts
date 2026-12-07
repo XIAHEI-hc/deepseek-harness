@@ -29,6 +29,8 @@ export interface StageDeliveryInput {
   readonly name: string
   readonly mime: string
   readonly bytes: Uint8Array
+  /** Origin of the bytes: a formal delivery or a chat attachment. */
+  readonly source?: 'delivery' | 'chat' | undefined
   readonly folderId?: string | undefined
 }
 
@@ -211,6 +213,7 @@ export class SpaceOutboxWorker {
       size: input.bytes.length,
       sha256: sha256(input.bytes),
       folderId: input.folderId ?? '',
+      source: input.source ?? 'delivery',
       assetId: null,
       versionId: null,
       state: 'pending',
@@ -275,6 +278,7 @@ function publicEntry(row: OutboxRow): SpaceOutboxEntry {
     size: row.size,
     sha256: row.sha256,
     folderId: row.folderId,
+    source: row.source,
     assetId: row.assetId,
     versionId: row.versionId,
     state: row.state as SpaceOutboxEntry['state'],

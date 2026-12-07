@@ -142,6 +142,7 @@ export interface SpaceOutboxEntry {
   readonly size: number
   readonly sha256: string
   readonly folderId: string
+  readonly source: SpaceSource
   readonly assetId: string | null
   readonly versionId: string | null
   readonly state: OutboxState

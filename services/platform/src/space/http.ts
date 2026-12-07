@@ -104,7 +104,8 @@ export class SpaceHttp {
           const name = requiredQuery(url, 'name')
           const mime = url.searchParams.get('mime') ?? 'application/octet-stream'
           const bytes = await readBodyBytes(request, this.service.config.maxAssetBytes)
-          const staged = await this.service.stageDelivery({ ownerId, sessionId, seq, itemIndex, name, mime, bytes })
+          const source = url.searchParams.get('source') === 'chat' ? 'chat' as const : 'delivery' as const
+          const staged = await this.service.stageDelivery({ ownerId, sessionId, seq, itemIndex, name, mime, bytes, source })
           sendJson(response, 201, staged, requestId)
           return
         }
