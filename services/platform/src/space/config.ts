@@ -214,6 +214,15 @@ export function validateSpaceConfig(config: SpaceConfig, context: SpaceConfigCon
   if (config.orphanGraceMs < 60_000) problems.push('DSH_SPACE_ORPHAN_GRACE_MINUTES must be at least one minute')
   if (config.listDefaultLimit < 1 || config.listDefaultLimit > MAX_SPACE_LIST_LIMIT) problems.push('DSH_SPACE_LIST_DEFAULT_LIMIT must be between 1 and 100')
   if (config.listMaxLimit < config.listDefaultLimit || config.listMaxLimit > MAX_SPACE_LIST_LIMIT) problems.push('DSH_SPACE_LIST_MAX_LIMIT must be between DSH_SPACE_LIST_DEFAULT_LIMIT and 100')
+  if (config.backlogAlertThreshold < 0) problems.push('DSH_SPACE_BACKLOG_ALERT_THRESHOLD must not be negative')
+  if (config.alertWebhookUrl !== '') {
+    try {
+      const url = new URL(config.alertWebhookUrl)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol')
+    } catch {
+      problems.push('DSH_SPACE_ALERT_WEBHOOK_URL must be an http or https URL')
+    }
+  }
   if (isStrictlyInside(context.runtimeRoot, config.root) || isStrictlyInside(config.root, context.runtimeRoot) || resolve(context.runtimeRoot) === resolve(config.root)) {
     problems.push('DSH_SPACE_ROOT must not overlap DSH_RUNTIME_ROOT: user runtimes must not reach original asset bytes')
   }
