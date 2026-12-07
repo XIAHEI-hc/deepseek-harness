@@ -99,6 +99,10 @@ export class SpaceService {
   readonly policy: SpacePolicy
   readonly outbox: SpaceOutboxWorker
   private readonly clock: () => Date
+  /** Set when stored bytes fail their digest check; all later space calls fail until restart. */
+  private halted: string | undefined
+  /** Runtime pause override for the archival worker. */
+  private outboxPaused: boolean
 
   /**
    * @param config - resolved space configuration.
@@ -111,6 +115,7 @@ export class SpaceService {
    */
   constructor(config: SpaceConfig, database: SyncDatabase, blobs: SpaceBlobStore, store: SpaceStore, quota: SpaceQuotaStore, policy: SpacePolicy, clock: () => Date) {
     this.config = config
+    this.outboxPaused = config.outboxPaused
     this.blobs = blobs
     this.store = store
     this.quota = quota
@@ -745,6 +750,12 @@ export class SpaceService {
     for await (const chunk of opened.stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
     const bytes = Buffer.concat(chunks)
     if (bytes.length !== content.size) throw new SpaceError('storage-unavailable', 503, 'The stored version size does not match its record.')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    if (digest !== content.sha256) {
+      this.halted = `${content.name} (${content.versionId})`
+      this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'space.integrity.halt', targetId: content.versionId, requestId: `integrity-${content.versionId}`, result: 'failure', createdAt: this.now() })
+      throw new SpaceError('integrity-failed', 500, 'The stored version bytes do not match the recorded digest.')
+    }
     return { bytes, name: content.name, mime: content.mime, sha256: content.sha256, size: content.size }
   }
 
@@ -936,6 +947,7 @@ export class SpaceService {
    */
   async processDeliveries(): Promise<{ readonly processed: number; readonly failed: number; readonly requeued: number }> {
     this.assertEnabled()
+    if (this.outboxPaused) return { processed: 0, failed: 0, requeued: 0 }
     return await this.outbox.process()
   }
 
@@ -966,6 +978,17 @@ export class SpaceService {
   }
 
   /**
+   * Pause or resume archival passes, recording the operator and action.
+   * @param actor - authenticated operator.
+   * @param paused - true pauses new passes without dropping pending rows.
+   */
+  setOutboxPaused(actor: SpaceActor, paused: boolean): void {
+    this.assertEnabled()
+    this.outboxPaused = paused
+    this.audit(actor, paused ? 'outbox.pause' : 'outbox.resume', 'outbox', 'success')
+  }
+
+  /**
    * Run one retention and orphan cleanup sweep.
    * @returns counts of everything the sweep changed.
    */
@@ -976,6 +999,7 @@ export class SpaceService {
 
   /** Ensure the feature is enabled. */
   private assertEnabled(): void {
+    if (this.halted !== undefined) throw new SpaceError('space-halted', 503, `The asset space is halted after an integrity failure (${this.halted}).`)
     if (!this.config.enabled) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
   }
 

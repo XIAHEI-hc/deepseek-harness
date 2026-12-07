@@ -1,0 +1,15 @@
+# S09-05 integrity halt and outbox pause drill
+time: 2026-12-07T23:50:08.0127430+08:00
+2026-12-07T23:50:00.0390920+08:00
+
+hash mismatch:
+- space.integrity.spec corrupts the one committed object after upload
+- readVersionBytes -> 500 integrity-failed; a space_events row space.integrity.halt records actor runtime:user-a
+- every later asset call -> 503 space-halted until process restart
+permission leak:
+- cross-owner asset/version reads return 404 (space.internal/space.http tests); the request is refused, no global trip because a guessed id must not be able to halt the service
+backlog:
+- space.outbox.spec starts paused: stage leaves pending, processDeliveries returns 0, no asset
+- setOutboxPaused(operator, false) processes exactly once; audit action outbox.resume actor ops is recorded
+
+gap: no external alert channel or gray-release controller is wired; the halt is process-local and the pause is a runtime service action, so S09-05 stays TODO

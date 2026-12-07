@@ -31,6 +31,8 @@ export interface SpaceConfig {
   readonly runTtlMs: number
   /** Lifetime of one draft conversation selection, in milliseconds. */
   readonly selectionTtlMs: number
+  /** Whether the outbox worker pauses new archival passes. */
+  readonly outboxPaused: boolean
   /** Whether text and safe images may be rendered inline by the browser. */
   readonly inlinePreview: boolean
   /** Whether the delivery archival worker runs in this process. */
@@ -151,6 +153,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
   const trashRetentionDays = integer(read('DSH_SPACE_TRASH_DAYS', ''), 'DSH_SPACE_TRASH_DAYS', DEFAULT_SPACE_TRASH_DAYS)
   const uploadTtlMs = integer(read('DSH_SPACE_UPLOAD_TTL_MINUTES', ''), 'DSH_SPACE_UPLOAD_TTL_MINUTES', DEFAULT_SPACE_UPLOAD_TTL_MS / 60_000) * 60_000
   const runTtlMs = integer(read('DSH_SPACE_RUN_TTL_MINUTES', ''), 'DSH_SPACE_RUN_TTL_MINUTES', DEFAULT_SPACE_RUN_TTL_MS / 60_000) * 60_000
+  const outboxPaused = boolean(read('DSH_SPACE_OUTBOX_PAUSED', ''), 'DSH_SPACE_OUTBOX_PAUSED', false)
   const selectionTtlMs = integer(read('DSH_SPACE_SELECTION_TTL_MINUTES', ''), 'DSH_SPACE_SELECTION_TTL_MINUTES', DEFAULT_SPACE_SELECTION_TTL_MS / 60_000) * 60_000
   const inlinePreview = boolean(read('DSH_SPACE_INLINE_PREVIEW', ''), 'DSH_SPACE_INLINE_PREVIEW', true)
   const archiveWorker = boolean(read('DSH_SPACE_ARCHIVE_WORKER', ''), 'DSH_SPACE_ARCHIVE_WORKER', true)
@@ -168,6 +171,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
     uploadTtlMs,
     runTtlMs,
     selectionTtlMs,
+    outboxPaused,
     inlinePreview,
     archiveWorker,
     archiveIntervalMs,

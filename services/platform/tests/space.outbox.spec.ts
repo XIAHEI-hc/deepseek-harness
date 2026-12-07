@@ -52,6 +52,24 @@ async function stage(test: TestSpace, bytes: Uint8Array, index = 0, seq = 5): Pr
 }
 
 describe('delivery staging and archival', () => {
+  it('leaves staged deliveries pending while the outbox is paused', async () => {
+    const test = await space({ outboxPaused: true })
+    const bytes = Buffer.from('paused')
+    const staged = await stage(test, bytes)
+    const pass = await test.service.processDeliveries()
+    expect(pass).toEqual({ processed: 0, failed: 0, requeued: 0 })
+    expect(test.service.deliveryStatus(OWNER, SESSION, 5, 0)?.state).toBe('pending')
+    expect(test.service.assets(OWNER, {}, undefined, undefined).items).toHaveLength(0)
+    expect(staged.created).toBe(true)
+    test.service.setOutboxPaused({ ownerId: OWNER, sessionId: 'ops', requestId: 'ops-1' }, false)
+    const resumed = await test.service.processDeliveries()
+    expect(resumed.processed).toBe(1)
+    expect(test.service.assets(OWNER, {}, undefined, undefined).items).toHaveLength(1)
+    const audit = test.database.prepare("SELECT action, actor FROM space_events WHERE action IN ('outbox.pause', 'outbox.resume') ORDER BY created_at").all()
+    expect(audit.map(row => row.action)).toEqual(['outbox.resume'])
+    expect(audit[0]?.actor).toBe('ops')
+  })
+
   it('archives one delivery once and removes the snapshot after readiness', async () => {
     const test = await space()
     const bytes = Buffer.from('delivered-archive')

@@ -11,6 +11,8 @@
 /** Stable failure codes returned to a browser. */
 export type SpaceErrorCode =
   | 'space-disabled'
+  | 'space-halted'
+  | 'integrity-failed'
   | 'not-found'
   | 'unauthenticated'
   | 'forbidden'
