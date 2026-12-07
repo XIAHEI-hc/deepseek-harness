@@ -17,6 +17,7 @@ import z from '@deepseek-ai/schemastery'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
 import { archivePresented, type ArchiveTarget } from './archive.ts'
+import { installSpaceScopeGuard } from './scope-guard.ts'
 
 export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } from './archive.ts'
 
@@ -24,7 +25,7 @@ export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } 
 export const name = 'space-bridge'
 
 /** No Cordis service is required; the bridge listens on the session event bus. */
-export const inject = [] as const
+export const inject = ['workspaceRegistry'] as const
 
 /** Platform connection and delivery limits. */
 export interface Config {
@@ -59,6 +60,7 @@ export function apply(ctx: Context, config: Config): void {
     maxFileBytes: config.maxFileBytes,
     timeoutMs: config.timeoutMs,
   }
+  installSpaceScopeGuard(ctx)
   ctx.on('session/event', (session: Session, event) => {
     if (event.type !== 'deliverables/presented') return
     void archivePresented(target, session.id, event.seq, session.header.cwd, event.data).then((outcomes) => {
