@@ -16,6 +16,8 @@ export interface DeliverySpaceFace {
   lookup(actionUrl: string): Promise<SpaceDeliveryStatus | undefined>
   retry(actionUrl: string): Promise<boolean>
   downloadUrl(versionId: string): string
+  openSource(actionUrl: string): void
+  useInNewConversation(actionUrl: string, versionId: string): Promise<boolean>
 }
 
 /** Props of the delivery action. */
@@ -48,7 +50,13 @@ export function DeliverySpaceAction(props: DeliverySpaceProps): ReactNode {
   }, [actionUrl])
   if (status === 'loading' || status === undefined) return null
   if (status.state === 'ready' && status.versionId !== null) {
-    return <a className={css.deliveryAction} href={props.downloadUrl(status.versionId)} download>{t('openInSpace')}</a>
+    return (
+      <span className={css.deliveryAction}>
+        <a href={props.downloadUrl(status.versionId)} download>{t('openInSpace')}</a>
+        <button type="button" onClick={() => { void props.useInNewConversation(actionUrl, status.versionId ?? '') }}>{t('useInNewConversation')}</button>
+        <button type="button" onClick={() => { props.openSource(actionUrl) }}>{t('returnToSource')}</button>
+      </span>
+    )
   }
   if (status.state === 'retryable' || status.state === 'failed') {
     return (
@@ -71,5 +79,10 @@ export function DeliverySpaceAction(props: DeliverySpaceProps): ReactNode {
       </span>
     )
   }
-  return <span className={css.deliveryAction}>{t('deliveryPending')}</span>
+  return (
+    <span className={css.deliveryAction}>
+      {t('deliveryPending')}
+      <button type="button" onClick={() => { props.openSource(actionUrl) }}>{t('returnToSource')}</button>
+    </span>
+  )
 }

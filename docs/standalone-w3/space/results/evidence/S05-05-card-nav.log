@@ -1,0 +1,8 @@
+# S05-05 delivery-card navigation actions
+time: 2026-12-07T23:32:18.4800548+08:00
+2026-12-07T23:32:07.2772194+08:00
+implementation: the delivery action now calls uiWorkspace.openSession for 返回来源 and uiWorkspace.openWorkspace with a beforeOpen draft selection for 在新对话使用; the new selection contains only the card version
+component test: pnpm exec vitest run packages/client/ui-space/tests/delivery-action.client.spec.tsx -> 5 passed
+build: pnpm run build:artifacts -> 8 passed
+
+not covered: a real delivery card in a model-driven session, because no model key or container is available; no browser recording of the jump yet

@@ -34,13 +34,13 @@ function status(overrides: Partial<SpaceDeliveryStatus> = {}): SpaceDeliveryStat
 
 describe('delivery card action', () => {
   it('links a ready delivery to its version download', async () => {
-    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => status()} retry={async () => false} downloadUrl={versionId => `/download/${versionId}`} />)
+    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => status()} retry={async () => false} downloadUrl={versionId => `/download/${versionId}`} openSource={() => {}} useInNewConversation={async () => true} />)
     const link = await screen.findByRole('link', { name: '在资料空间打开' })
     expect(link.getAttribute('href')).toBe('/download/ver_1')
   })
 
   it('shows the pending state', async () => {
-    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => status({ state: 'copying', versionId: null })} retry={async () => false} downloadUrl={() => ''} />)
+    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => status({ state: 'copying', versionId: null })} retry={async () => false} downloadUrl={() => ''} openSource={() => {}} useInNewConversation={async () => true} />)
     expect(await screen.findByText('正在归档…')).toBeTruthy()
   })
 
@@ -49,14 +49,24 @@ describe('delivery card action', () => {
       .mockResolvedValueOnce(status({ state: 'failed', versionId: null, lastError: 'not-found' }))
       .mockResolvedValueOnce(status())
     const retry = vi.fn(async () => true)
-    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={lookup} retry={retry} downloadUrl={versionId => `/download/${versionId}`} />)
+    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={lookup} retry={retry} downloadUrl={versionId => `/download/${versionId}`} openSource={() => {}} useInNewConversation={async () => true} />)
     fireEvent.click(await screen.findByRole('button', { name: '重试归档' }))
     await waitFor(() => { expect(retry).toHaveBeenCalledWith(actionUrl) })
     expect(await screen.findByRole('link', { name: '在资料空间打开' })).toBeTruthy()
   })
 
+  it('returns to the source and uses the version in a new conversation', async () => {
+    const openSource = vi.fn()
+    const useInNewConversation = vi.fn(async () => true)
+    render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => status()} retry={async () => false} downloadUrl={versionId => `/download/${versionId}`} openSource={openSource} useInNewConversation={useInNewConversation} />)
+    fireEvent.click(await screen.findByRole('button', { name: '返回来源' }))
+    expect(openSource).toHaveBeenCalledWith(actionUrl)
+    fireEvent.click(screen.getByRole('button', { name: '在新对话使用' }))
+    await waitFor(() => { expect(useInNewConversation).toHaveBeenCalledWith(actionUrl, 'ver_1') })
+  })
+
   it('renders nothing before a delivery row exists', async () => {
-    const { container } = render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => undefined} retry={async () => false} downloadUrl={() => ''} />)
+    const { container } = render(<DeliverySpaceAction t={t} actionUrl={actionUrl} lookup={async () => undefined} retry={async () => false} downloadUrl={() => ''} openSource={() => {}} useInNewConversation={async () => true} />)
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(container.textContent).toBe('')
   })

@@ -42,7 +42,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
 | S03 | 真实 Mock 浏览器完成入口/切号/筛选分页/两级目录/收藏/预览/失败态/axe | 面板/API/组件测试完成 | [S03.md](reports/S03.md) |
 | S04 | 草稿选择、失效拒绝、聊天附件复用、运行输入物化完成；模型读取受容器阻塞 | 选择器已注册 | — |
-| S05 | 归档器、内部能力与 Runtime 桥、卡片状态/重试完成；来源跳转待接入 | 未开始 | [S05.md](reports/S05.md) |
+| S05 | 归档器、内部能力、Runtime 桥、卡片状态/重试、返回来源与新对话动作完成；真实模型录像待补 | 未开始 | [S05.md](reports/S05.md) |
 | S06 | 项目绑定、固定版本、回答快照完成；不一致检查未实现 | 项目页未接入 | [S06.md](reports/S06.md) |
 | S07 | 服务端与影响提示完成；缺浏览器录像 | 未开始 | [S07.md](reports/S07.md) |
 | S08 | 服务层完成；管理命令未接入 | — | [S08.md](reports/S08.md) |

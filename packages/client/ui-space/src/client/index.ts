@@ -11,6 +11,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { browserSpaceApi, type SpaceAssetFilter } from './api.ts'
 import type { SpaceFace, SpaceOverview } from './SpacePage.tsx'
 import { SpacePage } from './SpacePage.tsx'
@@ -33,7 +36,7 @@ export type { SpaceFace } from './SpacePage.tsx'
 const PANEL_ID = 'space'
 
 /** Required services: slot registration and localized copy. */
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces']
 
 /**
  * Register the sidebar entry and the main panel.
@@ -84,6 +87,25 @@ export function apply(ctx: ClientContext): void {
       return await api.retryDelivery(coordinates.sessionId, coordinates.seq, coordinates.itemIndex)
     },
     downloadUrl: versionId => api.downloadUrl(versionId),
+    openSource: (actionUrl) => {
+      const coordinates = deliveryCoordinates(actionUrl)
+      if (coordinates === undefined) return
+      ctx.uiWorkspace.openSession(brandString<SessionId>(coordinates.sessionId))
+    },
+    useInNewConversation: async (actionUrl, versionId) => {
+      const coordinates = deliveryCoordinates(actionUrl)
+      if (coordinates === undefined) return false
+      const source = brandString<SessionId>(coordinates.sessionId)
+      const snapshot = ctx.workspaces.list.getSnapshot()
+      const workspace = snapshot.items.find(item => item.sessionIds.includes(source))
+        ?? snapshot.items.find(item => item.personal === true)
+        ?? snapshot.items[0]
+      if (workspace === undefined) return false
+      await ctx.uiWorkspace.openWorkspace(workspace.workspaceId, (sessionId) => {
+        void api.addSelections(sessionId, [versionId]).catch(() => undefined)
+      })
+      return true
+    },
   })
   const pickerFace = (sessionId: SessionId): ComposerSpacePickerFace => ({
     list: async () => (await api.assets({ limit: 50 })).items,
