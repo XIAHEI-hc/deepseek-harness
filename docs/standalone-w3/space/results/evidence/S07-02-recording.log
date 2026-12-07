@@ -1,0 +1,15 @@
+# S07-02 delete impact and trash flow (browser recording)
+time: 2026-12-07T22:54:30.5983528+08:00
+2026-12-07T22:54:24.5282669+08:00
+platform: mock, process runtime; browser: Chromium 1280x720, Playwright video recording
+
+flow:
+01 upload 删除演示-*.txt and find it by name
+02 click 移入回收站; the impact alert shows "关联 0 个项目、0 条对话" with cancel and move-to-trash actions
+03 confirm; the asset disappears from 全部
+04 open 回收站; the asset is listed
+05 open the asset, click 恢复, return to 全部
+
+observed: impact alert present; after delete not listed; trash has asset; restored asset listed again
+video: S07-02-delete-flow.webm (WebM, recorded with Playwright)
+note: GIF conversion was not attempted because the bundled ffmpeg build has no GIF muxer; the WebM is the original recording
