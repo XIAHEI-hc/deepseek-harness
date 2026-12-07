@@ -1,0 +1,15 @@
+# S07-01 concurrent updates of one asset
+time: 2026-12-07T20:11:41.6622571+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'stale version|stale metadata revision' services/platform/tests/space.storage.spec.ts services/platform/tests/space.lifecycle.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.lifecycle.spec.ts (17 tests | 16 skipped) 81ms
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests | 19 skipped) 100ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 35 skipped (37)
+   Start at  20:11:43
+   Duration  659ms (transform 324ms, setup 0ms, import 472ms, tests 181ms, environment 0ms)
+
+exit=0

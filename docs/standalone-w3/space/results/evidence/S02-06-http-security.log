@@ -1,0 +1,14 @@
+# S02-06 session, CSRF, Origin, and owner-forgery checks
+time: 2026-12-07T20:09:45.8950325+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts services/platform/tests/space.http.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.http.spec.ts (13 tests) 640ms
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  20:09:47
+   Duration  1.46s (transform 357ms, setup 0ms, import 497ms, tests 640ms, environment 0ms)
+
+exit=0

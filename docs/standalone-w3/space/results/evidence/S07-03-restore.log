@@ -1,0 +1,14 @@
+# S07-03 restore after the original folder was deleted
+time: 2026-12-07T20:11:46.8549700+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'restores to the root' services/platform/tests/space.lifecycle.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.lifecycle.spec.ts (17 tests | 16 skipped) 84ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 16 skipped (17)
+   Start at  20:11:48
+   Duration  554ms (transform 162ms, setup 0ms, import 225ms, tests 84ms, environment 0ms)
+
+exit=0

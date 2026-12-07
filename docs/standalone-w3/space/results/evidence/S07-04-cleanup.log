@@ -1,0 +1,14 @@
+# S07-04 retention and orphan cleanup sweep
+time: 2026-12-07T20:11:49.3438334+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'purges a trashed asset|keeps a trashed asset|unreferenced object|abandoned upload' services/platform/tests/space.lifecycle.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.lifecycle.spec.ts (17 tests | 13 skipped) 275ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed | 13 skipped (17)
+   Start at  20:11:51
+   Duration  786ms (transform 166ms, setup 0ms, import 229ms, tests 275ms, environment 0ms)
+
+exit=0

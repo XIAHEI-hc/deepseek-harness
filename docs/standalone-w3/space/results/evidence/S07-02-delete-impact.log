@@ -1,0 +1,14 @@
+# S07-02 delete impact and reference detach
+time: 2026-12-07T20:11:44.3695112+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'reports impact' services/platform/tests/space.lifecycle.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.lifecycle.spec.ts (17 tests | 16 skipped) 103ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 16 skipped (17)
+   Start at  20:11:46
+   Duration  567ms (transform 158ms, setup 0ms, import 218ms, tests 103ms, environment 0ms)
+
+exit=0

@@ -1,0 +1,17 @@
+# S02-01 SQLite and PostgreSQL migrations, each applied twice
+time: 2026-12-07T20:09:23.8448986+08:00
+DSH_TEST_POSTGRES_URL=postgres://spacetest:***@127.0.0.1:55432/spacetest
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'migrations' services/platform/tests/space.storage.spec.ts services/platform/tests/space.postgres.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests | 19 skipped) 45ms
+ ✓ services/platform/tests/space.postgres.spec.ts (1 test) 613ms
+     ✓ applies migrations twice without duplicate rows and keeps the identity schema  610ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 19 skipped (21)
+   Start at  20:09:25
+   Duration  1.03s (transform 205ms, setup 0ms, import 314ms, tests 658ms, environment 0ms)
+
+exit=0

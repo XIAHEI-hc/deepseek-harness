@@ -34,3 +34,15 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 ## 阶段记录
 
 逐阶段报告在 `reports/`，每份包含提交 SHA、变更文件、实际命令与结果、证据路径和回退点。设计说明见 [DESIGN.md](DESIGN.md)，验收结果见 [results/RESULTS.csv](results/RESULTS.csv)。
+
+| 阶段 | 服务端 | 网页端 | 报告 |
+|---|---|---|---|
+| S00 | 基线核对完成 | 未开始 | 见 `results/evidence/S00-01-source.log` |
+| S01 | 未开始 | 未开始 | — |
+| S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
+| S03–S06 | 部分接口已就绪 | 未开始 | — |
+| S07 | 服务端完成；影响提示待界面 | 未开始 | [S07.md](reports/S07.md) |
+| S08 | 未开始 | — | — |
+| S09 | 未开始 | — | — |
+
+真实 W3 身份、真实容器与真实模型未接入时，相关编号只记录本地或模拟证据，状态保持 TODO 或 BLOCKED。

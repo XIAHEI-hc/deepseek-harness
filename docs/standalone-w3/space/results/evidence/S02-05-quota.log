@@ -1,0 +1,15 @@
+# S02-05 concurrent quota reservation
+time: 2026-12-07T20:09:42.8343744+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'concurrent reservations|quota overflow' services/platform/tests/space.storage.spec.ts services/platform/tests/space.http.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests | 19 skipped) 77ms
+ ✓ services/platform/tests/space.http.spec.ts (13 tests | 12 skipped) 158ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 31 skipped (33)
+   Start at  20:09:44
+   Duration  1.08s (transform 614ms, setup 0ms, import 868ms, tests 235ms, environment 0ms)
+
+exit=0

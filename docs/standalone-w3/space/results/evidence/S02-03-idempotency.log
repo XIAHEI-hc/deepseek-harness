@@ -1,0 +1,15 @@
+# S02-03 idempotency under retry and concurrency
+time: 2026-12-07T20:09:37.3707638+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'same upload|same version on a repeated commit|concurrent submissions' services/platform/tests/space.storage.spec.ts services/platform/tests/space.http.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests | 18 skipped) 140ms
+ ✓ services/platform/tests/space.http.spec.ts (13 tests | 12 skipped) 138ms
+
+ Test Files  2 passed (2)
+      Tests  3 passed | 30 skipped (33)
+   Start at  20:09:39
+   Duration  927ms (transform 517ms, setup 0ms, import 749ms, tests 278ms, environment 0ms)
+
+exit=0

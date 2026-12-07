@@ -1,0 +1,14 @@
+# S02-02 upload sizes and limits
+time: 2026-12-07T20:09:34.2753245+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'byte|mebibyte|configured limit|empty reservation' services/platform/tests/space.storage.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.storage.spec.ts (20 tests | 13 skipped) 527ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed | 13 skipped (20)
+   Start at  20:09:36
+   Duration  1.01s (transform 156ms, setup 0ms, import 215ms, tests 527ms, environment 0ms)
+
+exit=0
