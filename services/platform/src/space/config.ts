@@ -33,6 +33,8 @@ export interface SpaceConfig {
   readonly archiveWorker: boolean
   /** Interval of the trash and orphan cleanup sweep, in milliseconds. */
   readonly cleanupIntervalMs: number
+  /** Age an unreferenced object or staging directory must reach before cleanup deletes it. */
+  readonly orphanGraceMs: number
   /** Default page size of list endpoints. */
   readonly listDefaultLimit: number
   /** Largest accepted page size of list endpoints. */
@@ -70,6 +72,8 @@ export const DEFAULT_SPACE_TRASH_DAYS = 30
 export const DEFAULT_SPACE_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000
 /** Default cleanup sweep interval: fifteen minutes. */
 export const DEFAULT_SPACE_CLEANUP_INTERVAL_MS = 15 * 60 * 1000
+/** Default grace for an unreferenced object or staging directory: sixty minutes. */
+export const DEFAULT_SPACE_ORPHAN_GRACE_MS = 60 * 60 * 1000
 /** Default list page size. */
 export const DEFAULT_SPACE_LIST_LIMIT = 50
 /** Largest accepted list page size. */
@@ -137,6 +141,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
   const inlinePreview = boolean(read('DSH_SPACE_INLINE_PREVIEW', ''), 'DSH_SPACE_INLINE_PREVIEW', true)
   const archiveWorker = boolean(read('DSH_SPACE_ARCHIVE_WORKER', ''), 'DSH_SPACE_ARCHIVE_WORKER', true)
   const cleanupIntervalMs = integer(read('DSH_SPACE_CLEANUP_INTERVAL_SECONDS', ''), 'DSH_SPACE_CLEANUP_INTERVAL_SECONDS', DEFAULT_SPACE_CLEANUP_INTERVAL_MS / 1000) * 1000
+  const orphanGraceMs = integer(read('DSH_SPACE_ORPHAN_GRACE_MINUTES', ''), 'DSH_SPACE_ORPHAN_GRACE_MINUTES', DEFAULT_SPACE_ORPHAN_GRACE_MS / 60_000) * 60_000
   const listDefaultLimit = integer(read('DSH_SPACE_LIST_DEFAULT_LIMIT', ''), 'DSH_SPACE_LIST_DEFAULT_LIMIT', DEFAULT_SPACE_LIST_LIMIT)
   const listMaxLimit = integer(read('DSH_SPACE_LIST_MAX_LIMIT', ''), 'DSH_SPACE_LIST_MAX_LIMIT', MAX_SPACE_LIST_LIMIT)
   const config: SpaceConfig = {
@@ -149,6 +154,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
     inlinePreview,
     archiveWorker,
     cleanupIntervalMs,
+    orphanGraceMs,
     listDefaultLimit,
     listMaxLimit,
   }
@@ -172,6 +178,7 @@ export function validateSpaceConfig(config: SpaceConfig, context: SpaceConfigCon
   if (config.trashRetentionDays < 1 || config.trashRetentionDays > 3650) problems.push('DSH_SPACE_TRASH_DAYS must be between 1 and 3650')
   if (config.uploadTtlMs < 60_000) problems.push('DSH_SPACE_UPLOAD_TTL_MINUTES must be at least one minute')
   if (config.cleanupIntervalMs < 60_000) problems.push('DSH_SPACE_CLEANUP_INTERVAL_SECONDS must be at least sixty seconds')
+  if (config.orphanGraceMs < 60_000) problems.push('DSH_SPACE_ORPHAN_GRACE_MINUTES must be at least one minute')
   if (config.listDefaultLimit < 1 || config.listDefaultLimit > MAX_SPACE_LIST_LIMIT) problems.push('DSH_SPACE_LIST_DEFAULT_LIMIT must be between 1 and 100')
   if (config.listMaxLimit < config.listDefaultLimit || config.listMaxLimit > MAX_SPACE_LIST_LIMIT) problems.push('DSH_SPACE_LIST_MAX_LIMIT must be between DSH_SPACE_LIST_DEFAULT_LIMIT and 100')
   if (isStrictlyInside(context.runtimeRoot, config.root) || isStrictlyInside(config.root, context.runtimeRoot) || resolve(context.runtimeRoot) === resolve(config.root)) {

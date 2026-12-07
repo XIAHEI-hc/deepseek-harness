@@ -479,6 +479,78 @@ export class SpaceStore {
   }
 
   /**
+   * List trashed assets whose retention expired and that no active binding references.
+   * @param cutoff - ISO timestamp before which a trashed asset may be purged.
+   * @param limit - largest batch the sweep processes at once.
+   * @returns owner and asset ids.
+   */
+  purgeableAssets(cutoff: string, limit: number): { readonly ownerId: string; readonly id: string }[] {
+    return this.database
+      .prepare(
+        `SELECT a.owner_id, a.id FROM space_assets a
+          WHERE a.status = 'trashed' AND a.deleted_at IS NOT NULL AND a.deleted_at <= ?
+            AND NOT EXISTS (SELECT 1 FROM space_bindings b WHERE b.owner_id = a.owner_id AND b.asset_id = a.id AND b.revoked_at IS NULL)
+          ORDER BY a.deleted_at LIMIT ?`,
+      )
+      .all(cutoff, limit)
+      .map(row => ({ ownerId: text(row, 'owner_id'), id: text(row, 'id') }))
+  }
+
+  /**
+   * List the versions of one asset with the object each one holds.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns version id, blob id, and size.
+   */
+  versionsOfAsset(ownerId: string, assetId: string): { readonly id: string; readonly blobId: string; readonly size: number }[] {
+    return this.database
+      .prepare('SELECT id, blob_id, size FROM space_versions WHERE owner_id = ? AND asset_id = ? ORDER BY ordinal')
+      .all(ownerId, assetId)
+      .map(row => ({ id: text(row, 'id'), blobId: text(row, 'blob_id'), size: integer(row, 'size') }))
+  }
+
+  /**
+   * Delete one trashed asset and its metadata after its objects were removed.
+   * @param ownerId - owning user.
+   * @param assetId - asset id.
+   * @returns the bytes released from the quota.
+   */
+  purgeAsset(ownerId: string, assetId: string): number {
+    return this.transaction(() => {
+      const versions = this.versionsOfAsset(ownerId, assetId)
+      const bytes = versions.reduce((total, version) => total + version.size, 0)
+      this.database.prepare('DELETE FROM space_origins WHERE owner_id = ? AND version_id IN (SELECT id FROM space_versions WHERE owner_id = ? AND asset_id = ?)').run(ownerId, ownerId, assetId)
+      this.database.prepare('DELETE FROM space_versions WHERE owner_id = ? AND asset_id = ?').run(ownerId, assetId)
+      this.database.prepare('DELETE FROM space_bindings WHERE owner_id = ? AND asset_id = ?').run(ownerId, assetId)
+      this.database.prepare('DELETE FROM space_blobs WHERE owner_id = ? AND id IN (SELECT blob_id FROM space_versions WHERE owner_id = ? AND asset_id = ?)').run(ownerId, ownerId, assetId)
+      this.database.prepare('DELETE FROM space_assets WHERE owner_id = ? AND id = ?').run(ownerId, assetId)
+      return bytes
+    })
+  }
+
+  /**
+   * List every blob a committed object may belong to.
+   * @returns owner and blob id pairs.
+   */
+  knownBlobs(): { readonly ownerId: string; readonly blobId: string }[] {
+    return this.database
+      .prepare('SELECT owner_id, id FROM space_blobs')
+      .all()
+      .map(row => ({ ownerId: text(row, 'owner_id'), blobId: text(row, 'id') }))
+  }
+
+  /**
+   * List the ids of uploads that have not reached a terminal state.
+   * @returns open upload ids.
+   */
+  liveUploadIds(): string[] {
+    return this.database
+      .prepare("SELECT id FROM space_uploads WHERE state = 'open'")
+      .all()
+      .map(row => text(row, 'id'))
+  }
+
+  /**
    * Resolve the version and blob of one asset-conversation read.
    * @param ownerId - owning user.
    * @param versionId - version id.

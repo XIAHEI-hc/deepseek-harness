@@ -27,8 +27,8 @@ export interface TestSpace {
   close(): Promise<void>
 }
 
-/** Default fixed time of every test space. */
-const START = Date.parse('2026-12-07T00:00:00.000Z')
+/** Default start time of every test space; anchored to the wall clock so filesystem mtimes compare correctly. */
+const START = Date.now()
 
 /**
  * Open one isolated asset space backed by SQLite.

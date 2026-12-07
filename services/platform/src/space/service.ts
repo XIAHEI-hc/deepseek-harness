@@ -18,6 +18,7 @@ import { SpaceError } from './errors.ts'
 import { migrateSpaceDatabase } from './migrations.ts'
 import { attachmentDisposition, detectType, mayRenderInline, versionEtag } from './mime.ts'
 import { SpaceQuotaStore } from './quota.ts'
+import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow } from './store.ts'
 import type {
   SpaceAssetView,
@@ -91,6 +92,7 @@ export class SpaceService {
   readonly store: SpaceStore
   readonly blobs: SpaceBlobStore
   readonly quota: SpaceQuotaStore
+  readonly lifecycle: SpaceLifecycle
   private readonly clock: () => Date
 
   /**
@@ -107,6 +109,7 @@ export class SpaceService {
     this.store = store
     this.quota = quota
     this.clock = clock
+    this.lifecycle = new SpaceLifecycle(config, resolveSpacePaths(config), store, blobs, quota, clock)
     void database
   }
 
@@ -615,20 +618,12 @@ export class SpaceService {
   }
 
   /**
-   * Expire stale uploads and release their reservations.
-   * @returns the number of expired uploads.
+   * Run one retention and orphan cleanup sweep.
+   * @returns counts of everything the sweep changed.
    */
-  sweepUploads(): number {
-    if (!this.config.enabled) return 0
-    const now = this.now()
-    let expired = 0
-    for (const row of this.store.expiredUploads(now)) {
-      const released = this.store.closeUpload(row.ownerId, row.id, 'expired', now)
-      this.quota.release(row.ownerId, released, now)
-      void this.blobs.discardStaging(row.id).catch(() => undefined)
-      expired += 1
-    }
-    return expired
+  async sweep(): Promise<SweepReport> {
+    this.assertEnabled()
+    return await this.lifecycle.sweep()
   }
 
   /** Ensure the feature is enabled. */

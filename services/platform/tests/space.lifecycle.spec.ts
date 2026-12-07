@@ -4,6 +4,8 @@
  * @module @deepseek-ai/dsh-platform-services/tests/space.lifecycle
  */
 
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SpaceError } from '../src/space/errors.ts'
 import { actor, openTestSpace, readAll, upload, type TestSpace } from './space.support.ts'
@@ -188,6 +190,70 @@ describe('audit coverage', () => {
     const rows = test.database.prepare("SELECT action, request_id FROM space_events WHERE action IN ('asset.trash','asset.restore')").all()
     expect(rows.map(row => row['action']).sort()).toEqual(['asset.restore', 'asset.trash'])
     expect(rows.map(row => row['request_id'])).toContain('req-trash')
+  })
+})
+
+describe('cleanup sweep', () => {
+  it('purges a trashed asset only after retention and releases its bytes', async () => {
+    const test = await space()
+    const bytes = Buffer.from('retained-then-purged')
+    const item = await upload(test.service, 'user-a', 'trash.txt', bytes)
+    test.service.trashAsset(actor('user-a'), item.assetId, { detach: true })
+    const version = test.service.store.versionsOfAsset('user-a', item.assetId)[0]
+    expect(version).toBeDefined()
+    const objectPath = test.service.blobs.objectPath('user-a', version?.blobId ?? '')
+    const before = await test.service.sweep()
+    expect(before.purgedAssets).toBe(0)
+    expect(stat(objectPath)).toBeTruthy()
+    test.advance(31 * 24 * 60 * 60 * 1000)
+    const swept = await test.service.sweep()
+    expect(swept.purgedAssets).toBe(1)
+    expect(swept.releasedBytes).toBe(bytes.length)
+    expect(test.service.capabilities('user-a').quota.usedBytes).toBe(0)
+    await expect(stat(objectPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    const again = await test.service.sweep()
+    expect(again.purgedAssets).toBe(0)
+  })
+
+  it('keeps a trashed asset that still has an active reference', async () => {
+    const test = await space()
+    const item = await upload(test.service, 'user-a', 'referenced.txt', Buffer.from('referenced'))
+    test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
+    test.database.prepare("UPDATE space_assets SET status = 'trashed', deleted_at = ? WHERE owner_id = ? AND id = ?").run('2026-01-01T00:00:00.000Z', 'user-a', item.assetId)
+    const swept = await test.service.sweep()
+    expect(swept.purgedAssets).toBe(0)
+    expect(() => test.service.asset('user-a', item.assetId)).not.toThrow()
+  })
+
+  it('deletes an unreferenced object but keeps one belonging to a committed version', async () => {
+    const test = await space()
+    const kept = await upload(test.service, 'user-a', 'kept.txt', Buffer.from('kept'))
+    const reservation = test.service.createUpload(actor('user-a'), { name: 'orphan.txt', size: 6, sha256: '', folderId: '' }, undefined)
+    await test.service.receiveUpload(actor('user-a'), reservation.id, (async function* stream(): AsyncGenerator<Uint8Array> {
+      yield Buffer.from('orphan')
+    })())
+    const orphanRow = test.service.store.requireUpload('user-a', reservation.id)
+    const orphanBlob = orphanRow.blobIdForCommit()
+    await test.service.blobs.commit('user-a', reservation.id, orphanBlob)
+    const orphanPath = test.service.blobs.objectPath('user-a', orphanBlob)
+    test.advance(61 * 60 * 1000)
+    const swept = await test.service.sweep()
+    expect(swept.orphanObjects).toBeGreaterThanOrEqual(1)
+    await expect(stat(orphanPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await stat(test.service.blobs.objectPath('user-a', test.service.store.content('user-a', kept.versionId).blobId))).isFile()).toBe(true)
+  })
+
+  it('expires an abandoned upload and removes its staging directory', async () => {
+    const test = await space()
+    const reservation = test.service.createUpload(actor('user-a'), { name: 'stale.txt', size: 5, sha256: '', folderId: '' }, undefined)
+    await test.service.receiveUpload(actor('user-a'), reservation.id, (async function* stream(): AsyncGenerator<Uint8Array> {
+      yield Buffer.from('stale')
+    })())
+    test.advance(test.config.uploadTtlMs + 61 * 60 * 1000)
+    const swept = await test.service.sweep()
+    expect(swept.expiredUploads).toBe(1)
+    expect(test.service.capabilities('user-a').quota.reservedBytes).toBe(0)
+    await expect(stat(join(test.directory, 'space', 'staging', reservation.id))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })
 

@@ -139,10 +139,17 @@ export async function createPlatformApp(
     ...(integration === undefined ? {} : { integration }),
     space: new SpaceHttp(space),
   })
+  const cleanupTimer = space === undefined
+    ? undefined
+    : setInterval(() => {
+        void space.sweep().catch(() => undefined)
+      }, config.space.cleanupIntervalMs)
+  cleanupTimer?.unref()
   let closed = false
   const close = async (): Promise<void> => {
     if (closed) return
     closed = true
+    if (cleanupTimer !== undefined) clearInterval(cleanupTimer)
     await gateway.close().catch(() => undefined)
     await integration?.close().catch(() => undefined)
     await runtime.close().catch(() => undefined)
