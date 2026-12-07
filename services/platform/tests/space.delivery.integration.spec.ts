@@ -55,6 +55,8 @@ async function start(): Promise<Harness> {
   })
   const signer = createTestSigner(config)
   const identity = new FakeIdentityService()
+  identity.issueSession(testUser('user-a'))
+  identity.issueSession(testUser('user-b'))
   const runtime = new FakeRuntimeManager()
   const database: SyncDatabase = openSpaceDatabase(config.identity.storage, directory)
   const space = await openSpaceService({

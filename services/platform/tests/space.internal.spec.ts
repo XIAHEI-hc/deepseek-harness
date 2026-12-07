@@ -50,6 +50,8 @@ async function start(): Promise<Harness> {
   })
   const signer = createTestSigner(config)
   const identity = new FakeIdentityService()
+  identity.issueSession(testUser('user-a'))
+  identity.issueSession(testUser('user-b'))
   const runtime = new FakeRuntimeManager()
   const database: SyncDatabase = openSpaceDatabase(config.identity.storage, directory)
   const resolver = new FakeScopeResolver()
@@ -73,6 +75,7 @@ async function start(): Promise<Harness> {
     url: `http://${bound.host}:${String(bound.port)}`,
     space,
     config,
+    identity,
     directory,
     token(userId: string): string {
       return capability.mint(testUser(userId), 1)
@@ -115,6 +118,16 @@ describe('internal capability authentication', () => {
     expect((await internal(harness, '/deliveries?sessionId=ses-1&seq=1&index=0', {}, 'forged-token')).status).toBe(401)
     const other = new SpaceRuntimeCapability('another-secret-0123456789abcdefghijklmnop')
     expect((await internal(harness, '/deliveries?sessionId=ses-1&seq=1&index=0', {}, other.mint(testUser('user-a'), 1))).status).toBe(401)
+  })
+
+  it('rejects a capability token after its browser sessions are revoked', async () => {
+    const harness = await start()
+    const token = harness.token('user-a')
+    expect((await internal(harness, '/deliveries/stage?sessionId=ses-1&seq=1&index=0&name=a.zip&mime=application/zip', { method: 'POST', body: new Uint8Array([1, 2, 3]).buffer }, token)).status).toBe(201)
+    for (const stored of harness.identity.sessions.values()) {
+      if (stored.session.user.id === 'user-a') harness.identity.revoke(stored.token)
+    }
+    expect((await internal(harness, '/deliveries/stage?sessionId=ses-1&seq=2&index=0&name=b.zip&mime=application/zip', { method: 'POST', body: new Uint8Array([1, 2, 3]).buffer }, token)).status).toBe(401)
   })
 
   it('derives the owner from the token, not the request body', async () => {

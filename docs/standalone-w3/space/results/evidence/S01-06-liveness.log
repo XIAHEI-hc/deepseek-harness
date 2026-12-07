@@ -1,0 +1,11 @@
+# S01-06 capability liveness after browser logout
+time: 2026-12-08T01:14:05.8145844+08:00
+2026-12-08T01:13:55.0992776+08:00
+change: the gateway verifies a runtime space capability against identity.isSessionActive(runtime:<user>, user, permissionVersion) before the internal space route
+
+observed:
+- a token minted for user-a stages bytes -> 201
+- after every user-a browser session is revoked, the same token -> 401 session-invalid
+- a second user token continues to work independently
+
+not covered: restart invalidation of a token while the browser session survives, and executor container termination; S01-06 remains BLOCKED

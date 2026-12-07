@@ -564,6 +564,10 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
       sendApiError(response, 401, 'session-invalid')
       return
     }
+    if (!deps.identity.isSessionActive(`runtime:${claims.userId}`, claims.userId, claims.permissionVersion)) {
+      sendApiError(response, 401, 'session-invalid')
+      return
+    }
     await deps.space.handleInternal(request, response, url, claims.userId)
   }
 

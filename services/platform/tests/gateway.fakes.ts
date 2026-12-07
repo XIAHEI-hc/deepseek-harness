@@ -279,12 +279,14 @@ export class FakeIdentityService implements IdentityService {
   }
 
   isSessionActive(sessionId: string, userId: string, permissionVersion: number): boolean {
+    const runtimeActor = sessionId === `runtime:${userId}`
     for (const stored of this.sessions.values()) {
-      if (stored.session.sessionId !== sessionId) continue
-      return !stored.revoked
-        && stored.session.user.id === userId
+      if (!runtimeActor && stored.session.sessionId !== sessionId) continue
+      if (stored.session.user.id !== userId) continue
+      const active = !stored.revoked
         && stored.session.permissionVersion === permissionVersion
         && stored.session.expiresAt > Date.now()
+      if (active) return true
     }
     return false
   }
