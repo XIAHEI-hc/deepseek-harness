@@ -1,0 +1,16 @@
+# S03-03 nested folders, move, rename, favorite, cycle rejection
+time: 2026-12-07T23:04:21.2672309+08:00
+2026-12-07T23:03:40.9581611+08:00
+platform: mock, process runtime; browser: Chromium 1440x900
+
+API (same browser session):
+- parent 测试文件夹2 -> child 子目录 created
+- PATCH parent.parentId=child -> HTTP 409 (cycle rejected)
+- asset 已重命名.txt moved into child: id before == id after, folderId=child
+
+UI:
+- selecting 测试文件夹2 then 子目录 lists 已重命名.txt
+- 收藏 toggled; 收藏 tab lists the asset
+- reload, reopen parent then child: asset still listed
+
+evidence: S03-03-favorite.png, S03-03-child.png

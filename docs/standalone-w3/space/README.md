@@ -40,7 +40,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 | S00 | 基线核对完成；双身份与真实 W3 启动 BLOCKED | 未开始 | [S00.md](reports/S00.md) |
 | S01 | 策略与隔离参数完成；真实容器检查 BLOCKED | 未开始 | [S01.md](reports/S01.md) |
 | S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
-| S03 | 真实 Mock 平台浏览器验证入口/刷新/安全预览；切号、筛选分页、移动重命名待补 | 面板/API/组件测试完成 | [S03.md](reports/S03.md) |
+| S03 | 真实 Mock 浏览器完成入口/切号/筛选分页/两级目录/收藏/预览/失败态/axe | 面板/API/组件测试完成 | [S03.md](reports/S03.md) |
 | S04 | 草稿选择、失效拒绝、聊天附件复用、运行输入物化完成；模型读取受容器阻塞 | 选择器已注册 | — |
 | S05 | 归档器、内部能力与 Runtime 桥、卡片状态/重试完成；来源跳转待接入 | 未开始 | [S05.md](reports/S05.md) |
 | S06 | 项目绑定、固定版本、回答快照完成；不一致检查未实现 | 项目页未接入 | [S06.md](reports/S06.md) |

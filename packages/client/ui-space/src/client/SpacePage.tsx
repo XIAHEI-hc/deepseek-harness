@@ -37,7 +37,7 @@ export interface SpaceFace {
   downloadUrl(versionId: string): string
   upload(file: File, folderId: string): Promise<void>
   createFolder(name: string, parentId: string): Promise<void>
-  update(assetId: string, patch: { name?: string; folderId?: string }, revision: number): Promise<void>
+  update(assetId: string, patch: { name?: string; folderId?: string; favorite?: boolean }, revision: number): Promise<void>
   trash(assetId: string, detach: boolean, impactRevision?: number): Promise<void>
   restore(assetId: string): Promise<void>
 }
@@ -354,6 +354,20 @@ export function SpacePage(props: SpacePageProps): ReactNode {
               <p className={css.hint}>{t('previewUnavailable')}</p>
             )}
             <div className={css.actions}>
+              <button
+                type="button"
+                className={css.button}
+                aria-pressed={selected.favorite}
+                onClick={() => {
+                  void props.update(selected.id, { favorite: !selected.favorite }, selected.revision).then(async () => {
+                    const refreshed = await props.asset(selected.id)
+                    setSelected(refreshed)
+                    await reload()
+                  })
+                }}
+              >
+                {selected.favorite ? t('unfavorite') : t('favorite')}
+              </button>
               <a className={css.button} href={props.downloadUrl(selected.version.id)} download={selected.name}>{t('download')}</a>
               {selected.status === 'trashed' ? (
                 <button type="button" className={css.button} onClick={() => { void props.restore(selected.id).then(reload) }}>{t('restore')}</button>
