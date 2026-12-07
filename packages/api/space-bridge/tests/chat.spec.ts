@@ -1,11 +1,13 @@
 /** Chat attachment staging by durable reference. */
 import { describe, expect, it } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { archiveChatFiles, type ChatFileRef } from '../src/chat.ts'
 
 const target = { apiUrl: 'http://platform:8080', capability: 'runtime-token', maxFileBytes: 1024, timeoutMs: 2_000 }
 const files: ChatFileRef[] = [
-  { attachmentId: 'att-1', name: 'notes.txt', bytes: 5 },
-  { attachmentId: 'att-2', name: 'image.png', bytes: 6 },
+  { attachmentId: brandString<AttachmentId>('att-1'), name: 'notes.txt', bytes: 5 },
+  { attachmentId: brandString<AttachmentId>('att-2'), name: 'image.png', bytes: 6 },
 ]
 
 describe('chat attachment staging', () => {

@@ -1,5 +1,7 @@
 /** Workspace archive events update the archived-file origin state. */
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { installSourceArchiveSync } from '../src/source-sync.ts'
 
@@ -14,8 +16,8 @@ describe('source archive sync', () => {
     }) as typeof fetch
     const ctx = new Context()
     installSourceArchiveSync(ctx, target, fetchImpl)
-    await ctx.parallel('workspace/session-archived', { sessionId: 'ses-1' })
-    await ctx.parallel('workspace/session-unarchiving', { sessionId: 'ses-1' })
+    await ctx.parallel('workspace/session-archived', { sessionId: brandString<SessionId>('ses-1') })
+    await ctx.parallel('workspace/session-unarchiving', { sessionId: brandString<SessionId>('ses-1') })
     await vi.waitFor(() => { expect(calls).toHaveLength(2) })
     expect(calls[0]?.url).toBe('http://platform:8080/api/space/internal/sessions/ses-1/deleted')
     expect(calls[1]?.url).toBe('http://platform:8080/api/space/internal/sessions/ses-1/restored')
@@ -25,6 +27,6 @@ describe('source archive sync', () => {
   it('does not reject archiving when the platform call fails', async () => {
     const ctx = new Context()
     installSourceArchiveSync(ctx, target, (async () => Promise.reject(new Error('offline'))) as typeof fetch)
-    await expect(ctx.parallel('workspace/session-archived', { sessionId: 'ses-2' })).resolves.toBeUndefined()
+    await expect(ctx.parallel('workspace/session-archived', { sessionId: brandString<SessionId>('ses-2') })).resolves.toBeUndefined()
   })
 })

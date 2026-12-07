@@ -19,3 +19,4 @@ benchmarks/results
 deploy/.env
 deploy/release
 docs/standalone-w3/evidence
+.platform-dev

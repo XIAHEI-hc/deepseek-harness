@@ -9,7 +9,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import type { Session } from '@deepseek-ai/dsh-session'
+import { SessionSeq, type Session } from '@deepseek-ai/dsh-session'
+import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply, type Config } from '../src/index.ts'
 
@@ -53,11 +56,12 @@ describe('space-bridge plugin', () => {
     }) as typeof fetch
     const ctx = new Context()
     apply(ctx, config())
-    const session = { id: 'ses-1', header: { cwd: root } } as Session
+    const session = { id: brandString<SessionId>('ses-1'), header: { cwd: root } } as Session
     ctx.emit('session/event', session, {
       type: 'deliverables/presented',
-      seq: 7,
-      data: { turn: 1, callId: 'call-1', files: [{ path: 'report.zip' }] },
+      seq: SessionSeq(7),
+      time: 0,
+      data: { turn: 1, callId: brandString<ToolCallId>('call-1'), files: [{ path: 'report.zip' }] },
     })
     await vi.waitFor(() => { expect(calls).toHaveLength(1) })
     expect(calls[0]).toContain('/api/space/internal/deliveries/stage')
@@ -72,8 +76,8 @@ describe('space-bridge plugin', () => {
     }) as typeof fetch
     const ctx = new Context()
     apply(ctx, config())
-    const session = { id: 'ses-1', header: {} } as Session
-    ctx.emit('session/event', session, { type: 'assistant/message', seq: 2, data: {} })
+    const session = { id: brandString<SessionId>('ses-1'), header: {} } as Session
+    ctx.emit('session/event', session, { type: 'user/message', seq: SessionSeq(2), time: 0, surfaceOp: 'append' as const, data: createUserMessage({ content: [{ type: 'text', text: 'unrelated' }], source: { kind: 'user' } }) })
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(calls).toHaveLength(0)
   })

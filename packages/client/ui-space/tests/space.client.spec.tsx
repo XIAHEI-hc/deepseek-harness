@@ -54,6 +54,7 @@ function makeFace(
     downloadUrl: () => '/download',
     upload,
     createFolder: async () => undefined,
+    update: async () => undefined,
     trash,
     restore: async () => undefined,
   }
