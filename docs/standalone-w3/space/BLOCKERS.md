@@ -11,10 +11,10 @@
 
 ## 容器执行器与真实模型
 
-- 缺少：`DSH_RUNTIME_IMAGE`（已构建的运行时镜像）、可用的 Docker daemon 与 `DSH_RUNTIME_NETWORK`。
+- 已具备：`dsh-runtime:2026.11.23.7` 镜像、Docker daemon 与 Windows→WSL 路径转换脚本；真实容器用例已通过。
 - 缺少：真实模型端点与 `DEEPSEEK_API_KEY`。
-- 影响：S01-03、S01-04、S01-06 容器挂载/撤权检查；S09-01 的真实 Docker 跳过项；S09-02 的模型读取随机标记；S05-05 的真实交付卡录像。
-- 已验证镜像可加载（`dsh-runtime:2026.11.23.7`），但 Docker 在 WSL2、测试在 Windows 侧生成临时目录，`docker run` 以 125 拒绝 Windows 路径挂载；需要在 Linux CI 或 Linux 主机执行该用例。
+- 影响：S01-03、S01-04、S01-06 的容器模式端到端检查；S09-02 的模型读取随机标记；S05-05 的真实交付卡录像。
+- 本机 Windows 主机通过路径转换脚本运行了真实容器用例；Linux 生产主机不需要转换。
 - 解除方式：用 `deploy/scripts/build-runtime-image.sh` 构建镜像，在隔离主机启动 `DSH_RUNTIME_KIND=container`，模型凭据只注入测试实例。
 
 ## 告警与灰度控制

@@ -18,3 +18,11 @@ missing: DSH_RUNTIME_IMAGE + DSH_PLATFORM_DOCKER_TEST=1 for the container case; 
 - 12 tests passed, real container case failed: docker run exit 125
 - cause: Docker daemon runs in WSL2 while the test passes Windows temporary directories as bind mounts; the Windows->WSL path translation is not available to the container backend
 - the Docker skip therefore remains environment-bound, not a product failure
+
+2026-12-07 real container and PostgreSQL gate:
+- loaded dsh-runtime:2026.11.23.7; added a development-only Windows-to-WSL path wrapper for the Docker CLI
+- DSH_PLATFORM_DOCKER_TEST=1 DSH_RUNTIME_IMAGE=dsh-runtime:2026.11.23.7 DSH_RUNTIME_DOCKER_COMMAND=<wrapper>
+- DSH_TEST_POSTGRES_URL=postgres://dsh:dsh@127.0.0.1:55432/dsh, --no-file-parallelism
+- platform suite: 41 files, 401 passed, 0 skipped; real container case ran, observed and removed a container
+- platform typecheck exit 0; build:artifacts 8 passed
+- GUI: 865/871 files; remaining failures are the two untouched Windows-only cases (symlink refusal, license bundle pack)
