@@ -14,6 +14,7 @@ import type {
   SpaceCapabilities,
   SpaceFolderView,
   SpacePage as SpaceAssetPage,
+  SpaceImpact,
   SpacePreview,
   SpaceSource,
 } from './api.ts'
@@ -30,6 +31,7 @@ export interface SpaceOverview {
 export interface SpaceFace {
   load(filter: SpaceAssetFilter, cursor?: string): Promise<SpaceOverview>
   asset(assetId: string): Promise<SpaceAssetView>
+  impact(assetId: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   contentUrl(versionId: string): string
   downloadUrl(versionId: string): string
@@ -62,6 +64,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [preview, setPreview] = useState<SpacePreview | undefined>(undefined)
   const [uploading, setUploading] = useState(false)
   const [folderDraft, setFolderDraft] = useState<string | undefined>(undefined)
+  const [impact, setImpact] = useState<{ readonly asset: SpaceAssetView; readonly value: SpaceImpact } | undefined>(undefined)
   const sequence = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -273,17 +276,36 @@ export function SpacePage(props: SpacePageProps): ReactNode {
                   type="button"
                   className={css.button}
                   onClick={() => {
-                    if (!globalThis.confirm(t('deleteConfirm'))) return
-                    void props.trash(selected.id, true, selected.revision).then(async () => {
-                      setSelected(undefined)
-                      await reload()
-                    })
+                    void props.impact(selected.id).then((value) => { setImpact({ asset: selected, value }) })
                   }}
                 >
                   {t('delete')}
                 </button>
               )}
             </div>
+            {impact === undefined ? null : (
+              <section className={css.impact} role="alertdialog" aria-label={t('deleteConfirm')}>
+                <p>{t('deleteConfirm')}</p>
+                <p className={css.hint}>{t('impactCounts', { projects: impact.value.projectBindings.length, sessions: impact.value.sessionBindings.length })}</p>
+                <div className={css.actions}>
+                  <button type="button" className={css.button} onClick={() => { setImpact(undefined) }}>{t('cancel')}</button>
+                  <button
+                    type="button"
+                    className={css.button}
+                    onClick={() => {
+                      const target = impact
+                      setImpact(undefined)
+                      void props.trash(target.asset.id, true, target.value.revision).then(async () => {
+                        setSelected(undefined)
+                        await reload()
+                      })
+                    }}
+                  >
+                    {t('delete')}
+                  </button>
+                </div>
+              </section>
+            )}
           </aside>
         </div>
       )}

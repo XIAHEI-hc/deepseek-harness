@@ -96,6 +96,15 @@ export interface SpaceCommitResult {
   readonly created: boolean
 }
 
+/** Impact of trashing one asset. */
+export interface SpaceImpact {
+  readonly assetId: string
+  readonly name: string
+  readonly projectBindings: readonly { readonly id: string; readonly scopeId: string }[]
+  readonly sessionBindings: readonly { readonly id: string; readonly scopeId: string }[]
+  readonly revision: number
+}
+
 /** Asset listing filters. */
 export interface SpaceAssetFilter {
   readonly q?: string | undefined
@@ -134,6 +143,7 @@ export interface SpaceApi {
   createFolder(name: string, parentId: string): Promise<SpaceFolderView>
   assets(filter: SpaceAssetFilter, cursor?: string): Promise<SpacePage<SpaceAssetView>>
   asset(id: string): Promise<SpaceAssetView>
+  impact(id: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
   downloadUrl(versionId: string): string
   upload(file: File, folderId: string): Promise<SpaceCommitResult>
@@ -172,6 +182,7 @@ export function browserSpaceApi(): SpaceApi {
     }, true),
     assets: (filter, cursor) => request<SpacePage<SpaceAssetView>>(`/assets${query(filter, cursor)}`),
     asset: id => request<SpaceAssetView>(`/assets/${encodeURIComponent(id)}`),
+    impact: id => request<SpaceImpact>(`/assets/${encodeURIComponent(id)}/impact`),
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
     downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,
     upload: async (file, folderId) => {

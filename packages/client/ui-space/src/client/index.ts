@@ -44,6 +44,7 @@ export function apply(ctx: ClientContext): void {
       return { capabilities, folders, page }
     },
     asset: assetId => api.asset(assetId),
+    impact: assetId => api.impact(assetId),
     preview: versionId => api.preview(versionId),
     contentUrl: versionId => api.downloadUrl(versionId),
     downloadUrl: versionId => api.downloadUrl(versionId),

@@ -39,22 +39,24 @@ const asset: SpaceAssetView = {
  */
 function makeFace(
   page: SpaceAssetPage<SpaceAssetView> = { items: [asset], nextCursor: null },
-): { face: SpaceFace; load: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> } {
+): { face: SpaceFace; load: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn>; trash: ReturnType<typeof vi.fn> } {
   const load = vi.fn(async () => ({ capabilities, folders: [], page }))
   const upload = vi.fn(async () => undefined)
+  const trash = vi.fn(async () => undefined)
   const preview: SpacePreview = { kind: 'text', mime: 'text/plain', name: asset.name, sha256: 'a'.repeat(64), size: 2048, text: '预览内容' }
   const face: SpaceFace = {
     load,
     asset: async () => asset,
+    impact: async () => ({ assetId: asset.id, name: asset.name, projectBindings: [{ id: 'bnd-1', scopeId: 'proj-1' }], sessionBindings: [{ id: 'bnd-2', scopeId: 'ses-1' }], revision: 3 }),
     preview: async () => preview,
     contentUrl: () => '/content',
     downloadUrl: () => '/download',
     upload,
     createFolder: async () => undefined,
-    trash: async () => undefined,
+    trash,
     restore: async () => undefined,
   }
-  return { face, load, upload }
+  return { face, load, upload, trash }
 }
 
 describe('space page', () => {
@@ -101,6 +103,18 @@ describe('space page', () => {
     const file = new File(['body'], 'new.txt', { type: 'text/plain' })
     fireEvent.change(input as HTMLInputElement, { target: { files: [file] } })
     await waitFor(() => { expect(upload).toHaveBeenCalledWith(file, '') })
+  })
+
+  it('shows the reference impact before confirming a delete', async () => {
+    const { face, trash } = makeFace()
+    render(<SpacePage t={t} {...face} />)
+    fireEvent.click(await screen.findByRole('button', { name: /需求\.xlsx/ }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: '移入回收站' }))
+    expect(await screen.findByText('关联 1 个项目、1 条对话')).toBeTruthy()
+    const confirm = screen.getAllByRole('button', { name: '移入回收站' })
+    fireEvent.click(confirm[confirm.length - 1] as HTMLElement)
+    await waitFor(() => { expect(trash).toHaveBeenCalledWith(asset.id, true, 3) })
   })
 
   it('filters by the AI-generated tab', async () => {
