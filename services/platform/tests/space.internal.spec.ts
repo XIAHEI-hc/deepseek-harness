@@ -16,7 +16,7 @@ import { openSpaceService, type SpaceService } from '../src/space/service.ts'
 import { SpaceRuntimeCapability } from '../src/space/capability.ts'
 import { SpaceHttp } from '../src/space/http.ts'
 import { createGateway, type GatewayHandle } from '../src/gateway/index.ts'
-import { FakeScopeResolver } from './space.support.ts'
+import { FakeScopeResolver, upload } from './space.support.ts'
 import {
   FakeIdentityService,
   FakeRuntimeManager,
@@ -145,6 +145,19 @@ describe('delivery archival over the internal surface', () => {
     expect(body.state).toBe('ready')
     expect(harness.space.asset('user-a', body.assetId).source).toBe('delivery')
     const other = await internal(harness, '/deliveries?sessionId=ses-1&seq=4&index=0', {}, harness.token('user-b'))
+    expect(other.status).toBe(404)
+  })
+})
+
+describe('version content over the internal surface', () => {
+  it('serves bytes only to the token owner', async () => {
+    const harness = await start()
+    const item = await upload(harness.space, 'user-a', 'bytes.txt', Buffer.from('internal-bytes'))
+    const own = await internal(harness, `/versions/${item.versionId}/content`, {}, harness.token('user-a'))
+    expect(own.status).toBe(200)
+    expect(own.headers.get('x-content-sha256')).toBe(item.sha256)
+    expect(await own.text()).toBe('internal-bytes')
+    const other = await internal(harness, `/versions/${item.versionId}/content`, {}, harness.token('user-b'))
     expect(other.status).toBe(404)
   })
 })

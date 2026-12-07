@@ -95,6 +95,19 @@ export class SpaceHttp {
     try {
       if (this.service === undefined) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
       const [head, id, tail] = segments
+      if (head === 'versions' && id !== undefined && tail === 'content' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        const version = await this.service.readVersionBytes(ownerId, id)
+        response.writeHead(200, {
+          'content-type': version.mime,
+          'content-length': String(version.size),
+          'x-content-sha256': version.sha256,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+        })
+        response.end(Buffer.from(version.bytes))
+        return
+      }
       if (head === 'deliveries') {
         if (id === 'stage' && tail === undefined) {
           expectMethod(method, ['POST'])

@@ -55,6 +55,8 @@ export interface AssetListFilter {
 export interface RunInputRow {
   readonly alias: string
   readonly versionId: string
+  readonly name: string
+  readonly mime: string
   readonly sha256: string
   readonly size: number
   readonly grantReasons: readonly GrantReason[]
@@ -1032,8 +1034,8 @@ export class SpaceStore {
         .run(ownerId, input.runId, input.sessionId, input.workspaceId, input.generation, input.expiresAt, now)
       for (const row of input.inputs) {
         this.database
-          .prepare('INSERT INTO space_run_inputs (owner_id, run_id, alias, version_id, sha256, size, grant_reasons, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(ownerId, input.runId, row.alias, row.versionId, row.sha256, row.size, row.grantReasons.join(','), now)
+          .prepare('INSERT INTO space_run_inputs (owner_id, run_id, alias, version_id, name, mime, sha256, size, grant_reasons, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(ownerId, input.runId, row.alias, row.versionId, row.name, row.mime, row.sha256, row.size, row.grantReasons.join(','), now)
       }
     })
   }
@@ -1046,11 +1048,13 @@ export class SpaceStore {
    */
   runInputs(ownerId: string, runId: string): RunInputRow[] {
     return this.database
-      .prepare('SELECT alias, version_id, sha256, size, grant_reasons FROM space_run_inputs WHERE owner_id = ? AND run_id = ? ORDER BY alias')
+      .prepare('SELECT alias, version_id, name, mime, sha256, size, grant_reasons FROM space_run_inputs WHERE owner_id = ? AND run_id = ? ORDER BY alias')
       .all(ownerId, runId)
       .map(row => ({
         alias: text(row, 'alias'),
         versionId: text(row, 'version_id'),
+        name: text(row, 'name'),
+        mime: text(row, 'mime'),
         sha256: text(row, 'sha256'),
         size: integer(row, 'size'),
         grantReasons: text(row, 'grant_reasons').split(',').filter(reason => reason !== '') as GrantReason[],

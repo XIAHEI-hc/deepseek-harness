@@ -21,7 +21,7 @@ export interface SpaceMigration {
 }
 
 /** Bumped whenever a new statement is appended to {@link SPACE_MIGRATIONS}. */
-export const SPACE_SCHEMA_VERSION = 4
+export const SPACE_SCHEMA_VERSION = 5
 
 /**
  * Space schema migrations.
@@ -291,6 +291,13 @@ export const SPACE_MIGRATIONS: readonly SpaceMigration[] = [
       CREATE UNIQUE INDEX space_selections_active ON space_selections (owner_id, session_id, version_id)
         WHERE consumed_at IS NULL;
       CREATE INDEX space_selections_session ON space_selections (owner_id, session_id, consumed_at, expires_at);
+    `,
+  },
+  {
+    version: 5,
+    statements: `
+      ALTER TABLE space_run_inputs ADD COLUMN name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE space_run_inputs ADD COLUMN mime TEXT NOT NULL DEFAULT 'application/octet-stream';
     `,
   },
 ]

@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-attachment'
 import { archivePresented, type ArchiveTarget } from './archive.ts'
 import { archiveChatFiles } from './chat.ts'
 import { installSpaceScopeGuard } from './scope-guard.ts'
+import { installSpaceRunInputs } from './run-inputs.ts'
 
 export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } from './archive.ts'
 
@@ -27,7 +28,7 @@ export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } 
 export const name = 'space-bridge'
 
 /** No Cordis service is required; the bridge listens on the session event bus. */
-export const inject = ['workspaceRegistry', 'attachments'] as const
+export const inject = ['workspaceRegistry'] as const
 
 /** Platform connection and delivery limits. */
 export interface Config {
@@ -39,6 +40,8 @@ export interface Config {
   maxFileBytes: number
   /** Longest one staging request may take, in milliseconds. */
   timeoutMs: number
+  /** Runtime generation stamped on this process. */
+  generation: number
 }
 
 /** Schemastery validation for {@link Config}. */
@@ -47,6 +50,7 @@ export const Config: z<Config> = z.object({
   capability: z.string(),
   maxFileBytes: z.number().default(100 * 1024 * 1024),
   timeoutMs: z.number().default(15_000),
+  generation: z.number().default(0),
 })
 
 /**
@@ -62,12 +66,15 @@ export function apply(ctx: Context, config: Config): void {
     maxFileBytes: config.maxFileBytes,
     timeoutMs: config.timeoutMs,
   }
+  const attachments = ctx.get('attachments')
   installSpaceScopeGuard(ctx)
+  installSpaceRunInputs(ctx, target, config.generation)
   ctx.on('session/event', (session: Session, event) => {
     if (event.type === 'user/message') {
+      if (attachments === undefined) return
       const files = event.data.content.filter(part => part.type === 'file').map(part => part.type === 'file' ? part.attachment : undefined).filter((ref): ref is NonNullable<typeof ref> => ref !== undefined)
       if (files.length === 0) return
-      void archiveChatFiles(target, session.id, event.seq, files, ref => ctx.attachments.readFileStream(ref)).then((outcomes) => {
+      void archiveChatFiles(target, session.id, event.seq, files, ref => attachments.readFileStream(ref)).then((outcomes) => {
         for (const outcome of outcomes) {
           if (!outcome.ok) ctx.logger.warn(`space-bridge: chat file ${String(outcome.index)} not staged (${outcome.code ?? 'unknown'})`)
         }
@@ -109,5 +116,8 @@ function validate(config: Config): void {
   }
   if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 100) {
     throw new Error('space-bridge: timeoutMs must be a positive integer of at least 100')
+  }
+  if (!Number.isSafeInteger(config.generation) || config.generation < 0) {
+    throw new Error('space-bridge: generation must be a non-negative integer')
   }
 }

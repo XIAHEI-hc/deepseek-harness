@@ -34,7 +34,7 @@ async function workspace(): Promise<string> {
  * @returns the configuration.
  */
 function config(apiUrl = 'http://platform:8080'): Config {
-  return { apiUrl, capability: 'runtime-token', maxFileBytes: 1024 * 1024, timeoutMs: 2_000 }
+  return { apiUrl, capability: 'runtime-token', maxFileBytes: 1024 * 1024, timeoutMs: 2_000, generation: 1 }
 }
 
 describe('space-bridge plugin', () => {

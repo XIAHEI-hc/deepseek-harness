@@ -38,7 +38,7 @@ describe('space migrations', () => {
     const database = new SqliteDatabase(join(directory, 'identity.sqlite'))
     try {
       expect(migrateIdentityDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2])
-      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3, 4])
+      expect(migrateSpaceDatabase(database, '2026-12-07T00:00:00.000Z')).toEqual([1, 2, 3, 4, 5])
       expect(migrateSpaceDatabase(database, '2026-12-07T00:00:01.000Z')).toEqual([])
       expect(spaceSchemaVersion(database)).toBe(SPACE_SCHEMA_VERSION)
       const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map(row => String(row['name']))

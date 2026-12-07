@@ -625,6 +625,10 @@ export class SpaceService {
    * @returns the manifest rows.
    */
   private createRunManifest(ownerId: string, runId: string, sessionId: string, workspaceId: string, generation: number, projectId: string | undefined): RunInputRow[] {
+    const existing = this.store.getRun(ownerId, runId)
+    if (existing !== undefined && (existing.state === 'prepared' || existing.state === 'started')) {
+      return this.store.runInputs(ownerId, runId)
+    }
     const reasons = new Map<string, Set<string>>()
     const rows = new Map<string, RunInputRow>()
     const collect = (bindings: readonly SpaceBinding[], reason: string): void => {
@@ -632,7 +636,7 @@ export class SpaceService {
         const existing = rows.get(binding.versionId)
         if (existing === undefined) {
           const content = this.store.content(ownerId, binding.versionId)
-          rows.set(binding.versionId, { alias: '', versionId: binding.versionId, sha256: content.sha256, size: content.size, grantReasons: [] })
+          rows.set(binding.versionId, { alias: '', versionId: binding.versionId, name: content.name, mime: content.mime, sha256: content.sha256, size: content.size, grantReasons: [] })
         }
         const set = reasons.get(binding.versionId) ?? new Set<string>()
         set.add(reason)
@@ -646,7 +650,7 @@ export class SpaceService {
       const existing = rows.get(selection.versionId)
       if (existing === undefined) {
         const content = this.store.content(ownerId, selection.versionId)
-        rows.set(selection.versionId, { alias: '', versionId: selection.versionId, sha256: content.sha256, size: content.size, grantReasons: [] })
+        rows.set(selection.versionId, { alias: '', versionId: selection.versionId, name: content.name, mime: content.mime, sha256: content.sha256, size: content.size, grantReasons: [] })
       }
       const set = reasons.get(selection.versionId) ?? new Set<string>()
       set.add('session-selection')
@@ -686,6 +690,23 @@ export class SpaceService {
     if (run.generation !== generation) throw new SpaceError('stale-generation', 409, 'The run generation changed.')
     await this.policy.session(actor.ownerId, run.sessionId, { workspaceId: run.workspaceId, generation: run.generation })
     return this.store.runInputs(actor.ownerId, runId)
+  }
+
+  /**
+   * Read one version's bytes for a capability-authenticated runtime.
+   * @param ownerId - user id from the verified capability.
+   * @param versionId - version id.
+   * @returns the bytes and their recorded facts.
+   */
+  async readVersionBytes(ownerId: string, versionId: string): Promise<{ readonly bytes: Uint8Array; readonly name: string; readonly mime: string; readonly sha256: string; readonly size: number }> {
+    this.assertEnabled()
+    const content = this.store.content(ownerId, versionId)
+    const opened = await this.blobs.open(ownerId, content.blobId)
+    const chunks: Buffer[] = []
+    for await (const chunk of opened.stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
+    const bytes = Buffer.concat(chunks)
+    if (bytes.length !== content.size) throw new SpaceError('storage-unavailable', 503, 'The stored version size does not match its record.')
+    return { bytes, name: content.name, mime: content.mime, sha256: content.sha256, size: content.size }
   }
 
   /**
