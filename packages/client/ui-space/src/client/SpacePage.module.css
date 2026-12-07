@@ -50,8 +50,8 @@
 .search {
   min-width: 180px;
   padding: 6px 10px;
-  border: 1px solid var(--dsw-alias-border-weak);
-  border-radius: var(--dsw-radius-s);
+  border: 0.5px solid var(--dsw-alias-border-weak);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-s-14);
@@ -62,8 +62,8 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid var(--dsw-alias-border-weak);
-  border-radius: var(--dsw-radius-s);
+  border: 0.5px solid var(--dsw-alias-border-weak);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-s-14);
@@ -71,15 +71,17 @@
   text-decoration: none;
 }
 
-.button:hover {
-  background: var(--dsw-alias-bg-layer-2);
+@media (hover: hover) {
+  .button:hover {
+    background: var(--dsw-alias-bg-layer-2);
+  }
 }
 
 .button:focus-visible,
 .tab:focus-visible,
 .folder:focus-visible,
 .row:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 
@@ -105,6 +107,7 @@
   padding: 4px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
+  corner-shape: round;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-s-14);
@@ -125,7 +128,7 @@
   gap: 8px;
   padding: 20px;
   border: 1px dashed var(--dsw-alias-border-weak);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -145,15 +148,17 @@
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-radius: var(--dsw-radius-s);
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   text-align: start;
   cursor: pointer;
 }
 
-.row:hover {
-  background: var(--dsw-alias-bg-layer-2);
+@media (hover: hover) {
+  .row:hover {
+    background: var(--dsw-alias-bg-layer-2);
+  }
 }
 
 .name {
@@ -222,7 +227,7 @@
   margin: 0;
   padding: 12px;
   overflow: auto;
-  border-radius: var(--dsw-radius-s);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
   font: var(--dsw-font-code-12);
   white-space: pre-wrap;
@@ -233,7 +238,7 @@
   max-width: 100%;
   max-height: 320px;
   object-fit: contain;
-  border-radius: var(--dsw-radius-s);
+  border-radius: var(--dsw-radius-sm);
 }
 
 @media (max-width: 720px) {
