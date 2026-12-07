@@ -1,0 +1,36 @@
+# W3 资料空间
+
+本目录是开发包 `DSH_W3_Space_DevPack_v1.0` 在 `feat/w3-space` 分支的实施记录：代码入口、逐阶段证据、验收结果与交接说明。开发包原始文件不进入仓库，验收表以 `results/RESULTS.csv` 为准。
+
+## 范围
+
+个人资料空间覆盖 S00–S09：上传与入库、跨对话选择、正式交付归档、项目固定版本、版本与回收站、审计、旧数据迁移。共享空间（S10）只在独立开关与额外授权下启用，当前不加载。
+
+## 状态口径
+
+`results/RESULTS.csv` 的 `PASS` 只表示该编号的通过标准已由仓库内真实执行的命令或流程满足，证据文件保存命令输出、请求响应或截图的脱敏副本。真实 W3 身份、真实容器或真实模型不可用时，对应编号记 `BLOCKED` 并写明缺失条件；本地模拟只作为开发证据，不写成生产通过。
+
+## 代码布局
+
+| 路径 | 职责 |
+|---|---|
+| `services/platform/src/space/` | 资料服务：策略、存储、对象、配额、HTTP、归档、生命周期、审计、迁移 |
+| `packages/client/ui-space/` | 资料空间面板、详情抽屉与对话选择器 |
+| `packages/api/space-bridge/` | 受信 Host 桥：会话/项目归属解析、运行输入清单、归档事件 |
+| `deploy/` | 配置示例、隔离器校验与浏览器流程 |
+| `docs/standalone-w3/space/` | 本目录：阶段报告、迁移对账、升级回退与证据 |
+
+## 本地命令
+
+```sh
+python docs/standalone-w3/space/tools/source-baseline.py .w3devpack/W3_Space .
+python .w3devpack/W3_Space/tools/check.py source .
+pnpm exec vitest run --config services/platform/vitest.config.ts
+pnpm exec tsc -p services/platform/tsconfig.json --noEmit
+```
+
+`source-baseline.py` 比较 51 个基线文件的 git blob 与开发包记录；工作树只有换行差异时输出 `OK-WITH-EOL`，提交内容不变。
+
+## 阶段记录
+
+逐阶段报告在 `reports/`，每份包含提交 SHA、变更文件、实际命令与结果、证据路径和回退点。设计说明见 [DESIGN.md](DESIGN.md)，验收结果见 [results/RESULTS.csv](results/RESULTS.csv)。

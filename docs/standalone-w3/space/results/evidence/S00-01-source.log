@@ -1,0 +1,38 @@
+﻿# S00-01 baseline source check
+time: 2026-12-07T19:58:07.2445613+08:00
+repo: D:\Vibe_coding\deepseek-harness
+branch: feat/w3-space
+HEAD: 808a85b5a281a3ccf8f71fd859febdfbf65a99ea
+remote origin/master: 808a85b5a281a3ccf8f71fd859febdfbf65a99ea
+remote upstream/master: 841f76d3c51966375ebed9b25512ebce4ac02079
+worktree status:
+?? .w3devpack/
+?? docs/standalone-w3/space/
+
+## check.py source (dev pack read-only checker)
+HEAD 808a85b5a281a3ccf8f71fd859febdfbf65a99ea
+paths 51
+S00 missing or changed docs/standalone-w3/W3_ACCEPTANCE.csv
+check.py exit=1
+
+## committed blob comparison (docs/standalone-w3/space/tools/source-baseline.py)
+repo D:\Vibe_coding\deepseek-harness
+HEAD 808a85b5a281a3ccf8f71fd859febdfbf65a99ea
+origin/master 808a85b5a281a3ccf8f71fd859febdfbf65a99ea
+upstream/master 841f76d3c51966375ebed9b25512ebce4ac02079
+status:
+?? .w3devpack/
+?? docs/standalone-w3/space/
+paths 51
+blob_mismatch 0
+missing 0
+worktree_only_drift 1
+EOL S00 docs/standalone-w3/W3_ACCEPTANCE.csv worktree=ad6f1952e85d41428560be3699e75f180684d8e3948887724b9abcd46d652886 (blob matches; line-ending drift)
+RESULT OK-WITH-EOL: committed blobs match; working tree differs only by line endings
+source-baseline exit=0
+
+## drift analysis
+1. Committed blobs: 51/51 match the SOURCE_MAP SHA-256. No symbol remapping is required.
+2. Working tree: only docs/standalone-w3/W3_ACCEPTANCE.csv has CRLF (38 pairs) from Windows checkout normalization; its blob hash matches, so it is not a source change.
+3. origin/master equals HEAD (808a85b5a281a3ccf8f71fd859febdfbf65a99ea); upstream/master is the deepseek-ai repository and is not the W3 baseline.
+4. Replacement symbols: none. No file is missing.
