@@ -1,0 +1,13 @@
+# S09-03 10k asset pagination and search performance
+time: 2026-12-07T23:08:49.6344046+08:00
+2026-12-07T23:08:43.7009489+08:00
+platform: mock, SQLite, process runtime manager, loopback 127.0.0.1:18083
+hardware: AMD Ryzen 7 5800H with Radeon Graphics         ; cores=8, logical=16; RAM=31.9GB; Microsoft Windows 11 专业版
+dataset: 10,068 space_assets and 10,068 versions (10,000 synthetic perf-00001..10000.txt plus existing 68)
+client: Playwright APIRequestContext, sequential, 5 warmups, 100 requests per workload, limit=50
+workloads: paginated list with nextCursor; search q=perf-0NNNN
+results:
+  list:   p50 4.90ms, p95 5.73ms, max 6.50ms, min 3.77ms
+  search: p50 14.69ms, p95 16.93ms, max 17.91ms, min 8.73ms
+thresholds: list p95 < 800ms, search p95 < 1500ms -> PASS
+limits: single-user, no concurrent writers or network latency; this is a local sizing baseline, not a production load test
