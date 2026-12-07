@@ -33,6 +33,8 @@ export interface SpaceConfig {
   readonly inlinePreview: boolean
   /** Whether the delivery archival worker runs in this process. */
   readonly archiveWorker: boolean
+  /** How often the archival worker scans for due deliveries, in milliseconds. */
+  readonly archiveIntervalMs: number
   /** Interval of the trash and orphan cleanup sweep, in milliseconds. */
   readonly cleanupIntervalMs: number
   /** Age an unreferenced object or staging directory must reach before cleanup deletes it. */
@@ -74,6 +76,8 @@ export const DEFAULT_SPACE_TRASH_DAYS = 30
 export const DEFAULT_SPACE_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000
 /** Default run manifest lifetime: fifteen minutes. */
 export const DEFAULT_SPACE_RUN_TTL_MS = 15 * 60 * 1000
+/** Default archival scan interval: fifteen seconds. */
+export const DEFAULT_SPACE_ARCHIVE_INTERVAL_MS = 15 * 1000
 /** Default cleanup sweep interval: fifteen minutes. */
 export const DEFAULT_SPACE_CLEANUP_INTERVAL_MS = 15 * 60 * 1000
 /** Default grace for an unreferenced object or staging directory: sixty minutes. */
@@ -145,6 +149,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
   const runTtlMs = integer(read('DSH_SPACE_RUN_TTL_MINUTES', ''), 'DSH_SPACE_RUN_TTL_MINUTES', DEFAULT_SPACE_RUN_TTL_MS / 60_000) * 60_000
   const inlinePreview = boolean(read('DSH_SPACE_INLINE_PREVIEW', ''), 'DSH_SPACE_INLINE_PREVIEW', true)
   const archiveWorker = boolean(read('DSH_SPACE_ARCHIVE_WORKER', ''), 'DSH_SPACE_ARCHIVE_WORKER', true)
+  const archiveIntervalMs = integer(read('DSH_SPACE_ARCHIVE_INTERVAL_SECONDS', ''), 'DSH_SPACE_ARCHIVE_INTERVAL_SECONDS', DEFAULT_SPACE_ARCHIVE_INTERVAL_MS / 1000) * 1000
   const cleanupIntervalMs = integer(read('DSH_SPACE_CLEANUP_INTERVAL_SECONDS', ''), 'DSH_SPACE_CLEANUP_INTERVAL_SECONDS', DEFAULT_SPACE_CLEANUP_INTERVAL_MS / 1000) * 1000
   const orphanGraceMs = integer(read('DSH_SPACE_ORPHAN_GRACE_MINUTES', ''), 'DSH_SPACE_ORPHAN_GRACE_MINUTES', DEFAULT_SPACE_ORPHAN_GRACE_MS / 60_000) * 60_000
   const listDefaultLimit = integer(read('DSH_SPACE_LIST_DEFAULT_LIMIT', ''), 'DSH_SPACE_LIST_DEFAULT_LIMIT', DEFAULT_SPACE_LIST_LIMIT)
@@ -159,6 +164,7 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
     runTtlMs,
     inlinePreview,
     archiveWorker,
+    archiveIntervalMs,
     cleanupIntervalMs,
     orphanGraceMs,
     listDefaultLimit,
@@ -184,6 +190,7 @@ export function validateSpaceConfig(config: SpaceConfig, context: SpaceConfigCon
   if (config.trashRetentionDays < 1 || config.trashRetentionDays > 3650) problems.push('DSH_SPACE_TRASH_DAYS must be between 1 and 3650')
   if (config.uploadTtlMs < 60_000) problems.push('DSH_SPACE_UPLOAD_TTL_MINUTES must be at least one minute')
   if (config.runTtlMs < 60_000 || config.runTtlMs > 60 * 60 * 1000) problems.push('DSH_SPACE_RUN_TTL_MINUTES must be between one and sixty minutes')
+  if (config.archiveIntervalMs < 15_000 || config.archiveIntervalMs > 300_000) problems.push('DSH_SPACE_ARCHIVE_INTERVAL_SECONDS must be between fifteen and three hundred seconds')
   if (config.cleanupIntervalMs < 60_000) problems.push('DSH_SPACE_CLEANUP_INTERVAL_SECONDS must be at least sixty seconds')
   if (config.orphanGraceMs < 60_000) problems.push('DSH_SPACE_ORPHAN_GRACE_MINUTES must be at least one minute')
   if (config.listDefaultLimit < 1 || config.listDefaultLimit > MAX_SPACE_LIST_LIMIT) problems.push('DSH_SPACE_LIST_DEFAULT_LIMIT must be between 1 and 100')

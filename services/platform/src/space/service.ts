@@ -20,6 +20,7 @@ import { attachmentDisposition, detectType, mayRenderInline, versionEtag } from 
 import { SpaceQuotaStore } from './quota.ts'
 import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
+import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow } from './store.ts'
 import type {
   SpaceAssetView,
@@ -95,6 +96,7 @@ export class SpaceService {
   readonly quota: SpaceQuotaStore
   readonly lifecycle: SpaceLifecycle
   readonly policy: SpacePolicy
+  readonly outbox: SpaceOutboxWorker
   private readonly clock: () => Date
 
   /**
@@ -112,6 +114,7 @@ export class SpaceService {
     this.store = store
     this.quota = quota
     this.policy = policy
+    this.outbox = new SpaceOutboxWorker(config, resolveSpacePaths(config), store, blobs, quota, clock)
     this.clock = clock
     this.lifecycle = new SpaceLifecycle(config, resolveSpacePaths(config), store, blobs, quota, clock)
     void database
@@ -661,6 +664,51 @@ export class SpaceService {
     this.assertEnabled()
     this.store.closeRun(actor.ownerId, runId, 'revoked')
     this.audit(actor, 'run.revoke', runId, 'success')
+  }
+
+  /**
+   * Stage one finished delivery snapshot from trusted event coordinates.
+   * @param input - owner, conversation, event sequence, item index, and bytes.
+   * @returns the staged row and whether this call created it.
+   */
+  async stageDelivery(input: StageDeliveryInput): Promise<StageDeliveryResult> {
+    this.assertEnabled()
+    return await this.outbox.stage(input)
+  }
+
+  /**
+   * Run one archival pass over due deliveries.
+   * @returns counts of processed, failed, and recovered rows.
+   */
+  async processDeliveries(): Promise<{ readonly processed: number; readonly failed: number; readonly requeued: number }> {
+    this.assertEnabled()
+    return await this.outbox.process()
+  }
+
+  /**
+   * Requeue one retryable or failed delivery.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param seq - session event sequence.
+   * @param itemIndex - file index inside the event.
+   * @returns true when a row was requeued.
+   */
+  retryDelivery(ownerId: string, sessionId: string, seq: number, itemIndex: number): boolean {
+    this.assertEnabled()
+    return this.outbox.retry(ownerId, deliveryEventKey(ownerId, sessionId, seq, itemIndex))
+  }
+
+  /**
+   * Read one delivery status from trusted event coordinates.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param seq - session event sequence.
+   * @param itemIndex - file index inside the event.
+   * @returns the delivery row, or undefined.
+   */
+  deliveryStatus(ownerId: string, sessionId: string, seq: number, itemIndex: number): ReturnType<SpaceOutboxWorker['status']> {
+    this.assertEnabled()
+    return this.outbox.status(ownerId, deliveryEventKey(ownerId, sessionId, seq, itemIndex))
   }
 
   /**

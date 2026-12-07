@@ -73,6 +73,31 @@ export interface CommitUploadOptions {
   readonly idempotencyKey?: string | undefined
 }
 
+/** One durable delivery-archival row. */
+export interface OutboxRow {
+  readonly ownerId: string
+  readonly eventKey: string
+  readonly sessionId: string
+  readonly seq: number
+  readonly itemIndex: number
+  readonly snapshotId: string
+  readonly blobId: string
+  readonly name: string
+  readonly mime: string
+  readonly size: number
+  readonly sha256: string
+  readonly folderId: string
+  readonly assetId: string | null
+  readonly versionId: string | null
+  readonly state: string
+  readonly attempts: number
+  readonly retryAt: string | null
+  readonly leaseUntil: string | null
+  readonly lastError: string | null
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
 /** One idempotency record. */
 export interface IdempotencyRecord {
   readonly requestHash: string
@@ -1084,6 +1109,139 @@ export class SpaceStore {
   }
 
   /**
+   * Insert one pending delivery row.
+   * @param row - staged delivery facts.
+   * @returns true when this call inserted the row; false when the event key already exists.
+   */
+  insertOutbox(row: OutboxRow): boolean {
+    const result = this.database
+      .prepare(
+        "INSERT INTO space_outbox (owner_id, event_key, session_id, seq, item_index, snapshot_id, blob_id, name, mime, size, sha256, folder_id, asset_id, version_id, state, attempts, retry_at, lease_until, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'pending', 0, NULL, NULL, NULL, ?, ?) ON CONFLICT (owner_id, event_key) DO NOTHING",
+      )
+      .run(row.ownerId, row.eventKey, row.sessionId, row.seq, row.itemIndex, row.snapshotId, row.blobId, row.name, row.mime, row.size, row.sha256, row.folderId, row.createdAt, row.updatedAt)
+    return result.changes === 1
+  }
+
+  /**
+   * Read one delivery row.
+   * @param ownerId - owning user.
+   * @param eventKey - server-derived event key.
+   * @returns the row, or undefined.
+   */
+  outbox(ownerId: string, eventKey: string): OutboxRow | undefined {
+    const row = this.database.prepare('SELECT * FROM space_outbox WHERE owner_id = ? AND event_key = ?').get(ownerId, eventKey)
+    return row === undefined ? undefined : mapOutbox(row)
+  }
+
+  /**
+   * List delivery rows whose retry time is due and whose lease is free.
+   * @param now - ISO timestamp.
+   * @param limit - largest batch.
+   * @returns due rows ordered by creation.
+   */
+  dueOutbox(now: string, limit: number): OutboxRow[] {
+    return this.database
+      .prepare(
+        "SELECT * FROM space_outbox WHERE state IN ('pending','retryable') AND (retry_at IS NULL OR retry_at <= ?) AND (lease_until IS NULL OR lease_until <= ?) ORDER BY created_at LIMIT ?",
+      )
+      .all(now, now, limit)
+      .map(mapOutbox)
+  }
+
+  /**
+   * Claim one due row for one worker.
+   * @param ownerId - owning user.
+   * @param eventKey - event key.
+   * @param leaseUntil - lease deadline.
+   * @returns true when this worker won the claim.
+   */
+  claimOutbox(ownerId: string, eventKey: string, leaseUntil: string): boolean {
+    return this.database
+      .prepare("UPDATE space_outbox SET state = 'copying', lease_until = ? WHERE owner_id = ? AND event_key = ? AND state IN ('pending','retryable') AND (lease_until IS NULL OR lease_until <= ?)")
+      .run(leaseUntil, ownerId, eventKey, leaseUntil).changes === 1
+  }
+
+  /**
+   * List copied rows whose lease expired, so a crashed worker is retried.
+   * @param now - ISO timestamp.
+   * @param limit - largest batch.
+   * @returns stale rows.
+   */
+  expiredOutboxLeases(now: string, limit: number): OutboxRow[] {
+    return this.database
+      .prepare("SELECT * FROM space_outbox WHERE state = 'copying' AND lease_until IS NOT NULL AND lease_until <= ? ORDER BY lease_until LIMIT ?")
+      .all(now, limit)
+      .map(mapOutbox)
+  }
+
+  /**
+   * Convert one copied delivery into an asset version and settle its reservation.
+   * @param row - claimed delivery row.
+   * @param now - ISO timestamp.
+   * @returns the created asset and version.
+   */
+  completeDelivery(row: OutboxRow, now: string): { readonly assetId: string; readonly versionId: string } {
+    return this.transaction(() => {
+      const current = this.outbox(row.ownerId, row.eventKey)
+      if (current === undefined) throw new SpaceError('not-found', 404, 'The delivery row does not exist.')
+      if (current.assetId !== null && current.versionId !== null) {
+        return { assetId: current.assetId, versionId: current.versionId }
+      }
+      const assetId = newResourceId('ast')
+      const versionId = newResourceId('ver')
+      this.insertBlob(row.ownerId, row.blobId, row.sha256, row.size, now)
+      this.database
+        .prepare("INSERT INTO space_assets (owner_id, id, folder_id, name, normalized_name, source, current_version_id, status, favorite, revision, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, 'delivery', ?, 'ready', 0, 1, ?, ?, NULL)")
+        .run(row.ownerId, assetId, row.folderId, row.name, normalizeName(row.name), versionId, now, now)
+      this.database
+        .prepare('INSERT INTO space_versions (owner_id, id, asset_id, ordinal, blob_id, sha256, size, mime, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)')
+        .run(row.ownerId, versionId, assetId, row.blobId, row.sha256, row.size, row.mime, now)
+      this.database
+        .prepare("INSERT INTO space_origins (owner_id, version_id, kind, workspace_id, session_id, turn_id, event_key, source_deleted, created_at) VALUES (?, ?, 'delivery', NULL, ?, ?, ?, 0, ?)")
+        .run(row.ownerId, versionId, row.sessionId, String(row.seq), row.eventKey, now)
+      this.database
+        .prepare("UPDATE space_outbox SET state = 'ready', asset_id = ?, version_id = ?, lease_until = NULL, last_error = NULL, updated_at = ? WHERE owner_id = ? AND event_key = ?")
+        .run(assetId, versionId, now, row.ownerId, row.eventKey)
+      this.database
+        .prepare('UPDATE space_quotas SET reserved_bytes = CASE WHEN reserved_bytes >= ? THEN reserved_bytes - ? ELSE 0 END, used_bytes = used_bytes + ?, updated_at = ? WHERE owner_id = ?')
+        .run(row.size, row.size, row.size, now, row.ownerId)
+      return { assetId, versionId }
+    })
+  }
+
+  /**
+   * Record a failed archival attempt and schedule the next one.
+   * @param row - delivery row.
+   * @param input - attempts, state, retry time, error, and whether the reservation is released.
+   * @returns nothing.
+   */
+  failOutbox(row: OutboxRow, input: { readonly state: 'retryable' | 'failed'; readonly attempts: number; readonly retryAt: string | null; readonly lastError: string; readonly releaseReservation: boolean; readonly now: string }): void {
+    this.transaction(() => {
+      this.database
+        .prepare('UPDATE space_outbox SET state = ?, attempts = ?, retry_at = ?, lease_until = NULL, last_error = ?, updated_at = ? WHERE owner_id = ? AND event_key = ?')
+        .run(input.state, input.attempts, input.retryAt, input.lastError, input.now, row.ownerId, row.eventKey)
+      if (input.releaseReservation) {
+        this.database
+          .prepare('UPDATE space_quotas SET reserved_bytes = CASE WHEN reserved_bytes >= ? THEN reserved_bytes - ? ELSE 0 END, updated_at = ? WHERE owner_id = ?')
+          .run(row.size, row.size, input.now, row.ownerId)
+      }
+    })
+  }
+
+  /**
+   * Requeue one failed or retryable delivery for an immediate attempt.
+   * @param ownerId - owning user.
+   * @param eventKey - event key.
+   * @param now - ISO timestamp.
+   * @returns true when the row exists and is requeued.
+   */
+  requeueOutbox(ownerId: string, eventKey: string, now: string): boolean {
+    return this.database
+      .prepare("UPDATE space_outbox SET state = 'pending', retry_at = NULL, lease_until = NULL, updated_at = ? WHERE owner_id = ? AND event_key = ? AND state IN ('retryable','failed')")
+      .run(now, ownerId, eventKey).changes === 1
+  }
+
+  /**
    * Append one audit event.
    * @param event - redacted event facts.
    */
@@ -1235,6 +1393,33 @@ function mapBinding(row: SqlRow): SpaceBinding {
     revokedAt: optionalText(row, 'revoked_at'),
     revision: integer(row, 'revision'),
     createdAt: text(row, 'created_at'),
+  }
+}
+
+/** Map one delivery row. */
+function mapOutbox(row: SqlRow): OutboxRow {
+  return {
+    ownerId: text(row, 'owner_id'),
+    eventKey: text(row, 'event_key'),
+    sessionId: text(row, 'session_id'),
+    seq: integer(row, 'seq'),
+    itemIndex: integer(row, 'item_index'),
+    snapshotId: text(row, 'snapshot_id'),
+    blobId: text(row, 'blob_id'),
+    name: text(row, 'name'),
+    mime: text(row, 'mime'),
+    size: integer(row, 'size'),
+    sha256: text(row, 'sha256'),
+    folderId: text(row, 'folder_id'),
+    assetId: optionalText(row, 'asset_id'),
+    versionId: optionalText(row, 'version_id'),
+    state: text(row, 'state'),
+    attempts: integer(row, 'attempts'),
+    retryAt: optionalText(row, 'retry_at'),
+    leaseUntil: optionalText(row, 'lease_until'),
+    lastError: optionalText(row, 'last_error'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
   }
 }
 

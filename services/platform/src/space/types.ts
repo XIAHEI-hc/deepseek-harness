@@ -136,8 +136,14 @@ export interface SpaceOutboxEntry {
   readonly seq: number
   readonly itemIndex: number
   readonly snapshotId: string
-  readonly assetId: string
-  readonly versionId: string
+  readonly blobId: string
+  readonly name: string
+  readonly mime: string
+  readonly size: number
+  readonly sha256: string
+  readonly folderId: string
+  readonly assetId: string | null
+  readonly versionId: string | null
   readonly state: OutboxState
   readonly attempts: number
   readonly retryAt: string | null

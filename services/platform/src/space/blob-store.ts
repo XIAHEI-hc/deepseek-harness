@@ -12,7 +12,7 @@
 
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { link, lstat, mkdir, open, rename, rm, stat, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, readFile, rename, rm, stat, unlink } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
@@ -281,6 +281,50 @@ export class SpaceBlobStore {
       await handle.close()
     }
     return path
+  }
+
+  /**
+   * Write one committed object from bytes the platform already owns.
+   * @param ownerId - owning user.
+   * @param blobId - server-generated blob id.
+   * @param body - complete bytes.
+   * @returns the object path.
+   */
+  async writeObject(ownerId: string, blobId: string, body: Uint8Array): Promise<string> {
+    const path = this.objectPath(ownerId, blobId)
+    await mkdir(join(path, '..'), { recursive: true, mode: 0o700 })
+    const existing = await lstat(path).catch(() => undefined)
+    if (existing !== undefined) return path
+    const handle = await open(path, 'wx', 0o600)
+    try {
+      await handle.writeFile(body)
+    } finally {
+      await handle.close()
+    }
+    return path
+  }
+
+  /**
+   * Read one immutable delivery snapshot.
+   * @param eventKey - server-derived event key.
+   * @returns the snapshot bytes.
+   * @throws {SpaceError} `not-found` when the snapshot is absent or not a regular file.
+   */
+  async readSnapshot(eventKey: string): Promise<Uint8Array> {
+    const path = this.snapshotPath(eventKey)
+    const info = await lstat(path).catch(() => undefined)
+    if (info === undefined || !info.isFile() || info.isSymbolicLink()) {
+      throw new SpaceError('not-found', 404, 'The delivery snapshot is not available.')
+    }
+    return await readFile(path)
+  }
+
+  /**
+   * Remove one delivery snapshot after archival or an explicit abort.
+   * @param eventKey - server-derived event key.
+   */
+  async removeSnapshot(eventKey: string): Promise<void> {
+    await rm(join(this.paths.snapshots, eventKey), { recursive: true, force: true })
   }
 
   /**
