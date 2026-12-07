@@ -150,6 +150,26 @@ export class SpaceHttp {
           return
         }
       }
+      if (head === 'projects' && id !== undefined && tail === 'answers' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const saved = await this.service.saveAnswerInternal(ownerId, {
+          projectId: id,
+          sessionId: requiredString(body, 'sessionId'),
+          messageId: requiredString(body, 'messageId'),
+          revision: requiredInteger(body, 'revision'),
+          markdown: requiredString(body, 'markdown'),
+          ...(stringField(body, 'title') === undefined ? {} : { title: stringField(body, 'title') }),
+        })
+        sendJson(response, 201, saved, requestId)
+        return
+      }
+      if (head === 'projects' && id !== undefined && tail === 'assets' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        sendJson(response, 200, { items: this.service.projectBindingsInternal(ownerId, id) }, requestId)
+        return
+      }
       if (head === 'sessions' && id !== undefined && tail === 'assets' && segments.length === 3) {
         if (method === 'GET') {
           sendJson(response, 200, { items: this.service.sessionBindings(ownerId, id) }, requestId)

@@ -1349,6 +1349,34 @@ export class SpaceStore {
   }
 
   /**
+   * Store one saved answer snapshot and bind it to its project.
+   * @param input - owner, project, source message, bytes facts, and name.
+   * @param now - ISO timestamp.
+   * @returns the created asset, version, and binding.
+   */
+  createAnswerVersion(input: { readonly ownerId: string; readonly projectId: string; readonly sessionId: string; readonly messageId: string; readonly revision: number; readonly name: string; readonly mime: string; readonly sha256: string; readonly size: number; readonly blobId: string }, now: string): { readonly assetId: string; readonly versionId: string; readonly bindingId: string } {
+    return this.transaction(() => {
+      const assetId = newResourceId('ast')
+      const versionId = newResourceId('ver')
+      const bindingId = newResourceId('bnd')
+      this.insertBlob(input.ownerId, input.blobId, input.sha256, input.size, now)
+      this.database
+        .prepare("INSERT INTO space_assets (owner_id, id, folder_id, name, normalized_name, source, current_version_id, status, favorite, revision, created_at, updated_at, deleted_at) VALUES (?, ?, '', ?, ?, 'answer', ?, 'ready', 0, 1, ?, ?, NULL)")
+        .run(input.ownerId, assetId, input.name, normalizeName(input.name), versionId, now, now)
+      this.database
+        .prepare('INSERT INTO space_versions (owner_id, id, asset_id, ordinal, blob_id, sha256, size, mime, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)')
+        .run(input.ownerId, versionId, assetId, input.blobId, input.sha256, input.size, input.mime, now)
+      this.database
+        .prepare("INSERT INTO space_origins (owner_id, version_id, kind, workspace_id, session_id, turn_id, event_key, source_deleted, created_at) VALUES (?, ?, 'answer', NULL, ?, ?, ?, 0, ?)")
+        .run(input.ownerId, versionId, input.sessionId, input.messageId, `answer:${input.messageId}:${String(input.revision)}`, now)
+      this.database
+        .prepare("INSERT INTO space_bindings (owner_id, id, scope_kind, scope_id, asset_id, version_id, granted_by, revoked_at, revision, created_at) VALUES (?, ?, 'project', ?, ?, ?, ?, NULL, 1, ?)")
+        .run(input.ownerId, bindingId, input.projectId, assetId, versionId, `answer:${input.sessionId}`, now)
+      return { assetId, versionId, bindingId }
+    })
+  }
+
+  /**
    * List the mappings of one import batch.
    * @param batchId - batch id.
    * @returns mapping rows ordered by source kind and key.

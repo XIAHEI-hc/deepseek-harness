@@ -674,6 +674,59 @@ export class SpaceService {
   }
 
   /**
+   * Save one answer's readable Markdown snapshot and bind it to its project.
+   *
+   * The snapshot is independent of later edits to the source answer or its
+   * conversation; the origin row keeps the source coordinates for display.
+   * @param ownerId - user id from the verified capability.
+   * @param input - project, source message, revision, and Markdown body.
+   * @returns the saved asset and whether this call created it.
+   */
+  async saveAnswerInternal(ownerId: string, input: { readonly projectId: string; readonly sessionId: string; readonly messageId: string; readonly revision: number; readonly markdown: string; readonly title?: string | undefined }): Promise<{ readonly assetId: string; readonly versionId: string; readonly alreadySaved: boolean }> {
+    this.assertEnabled()
+    const bytes = Buffer.from(input.markdown, 'utf8')
+    if (bytes.length === 0) throw new SpaceError('upload-empty', 422, 'An empty answer cannot be saved.')
+    if (bytes.length > this.config.maxAssetBytes) throw new SpaceError('upload-too-large', 413, 'The answer exceeds the maximum asset size.')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const idempotencyKey = `${input.messageId}:${String(input.revision)}`
+    const existing = this.store.idempotency(ownerId, 'answer.save', idempotencyKey)
+    if (existing !== undefined && existing.resultId !== null) {
+      const content = this.store.content(ownerId, this.store.assetView(ownerId, existing.resultId).version.id)
+      void content
+      return { assetId: existing.resultId, versionId: this.store.assetView(ownerId, existing.resultId).version.id, alreadySaved: true }
+    }
+    const blobId = SpaceBlobStore.newBlobId()
+    await this.blobs.writeObject(ownerId, blobId, bytes)
+    const name = input.title !== undefined && input.title.trim() !== '' ? input.title.trim() : `answer-${input.messageId}.md`
+    const created = this.store.createAnswerVersion({
+      ownerId,
+      projectId: input.projectId,
+      sessionId: input.sessionId,
+      messageId: input.messageId,
+      revision: input.revision,
+      name,
+      mime: 'text/markdown',
+      sha256: digest,
+      size: bytes.length,
+      blobId,
+    }, this.now())
+    this.store.recordIdempotency(ownerId, 'answer.save', idempotencyKey, digest, created.assetId, 'saved', this.now())
+    this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'answer.save', targetId: created.assetId, requestId: `answer-${input.messageId}`, result: 'success', createdAt: this.now() })
+    return { assetId: created.assetId, versionId: created.versionId, alreadySaved: false }
+  }
+
+  /**
+   * List the active project bindings for a capability-authenticated runtime.
+   * @param ownerId - user id from the verified capability.
+   * @param projectId - project id.
+   * @returns active bindings.
+   */
+  projectBindingsInternal(ownerId: string, projectId: string): SpaceBinding[] {
+    this.assertEnabled()
+    return this.store.listBindings(ownerId, 'project', projectId)
+  }
+
+  /**
    * Re-authorize one run from a capability-authenticated runtime.
    * @param ownerId - user id from the verified capability.
    * @param runId - run id.
