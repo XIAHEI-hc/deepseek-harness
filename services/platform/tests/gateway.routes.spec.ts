@@ -236,6 +236,7 @@ describe('identity surface', () => {
     expect(response.status).toBe(200)
     expect(identity.handled[0]?.method).toBe('POST')
     expect(identity.handled[0]?.body).toBe('{"reason":"user-click"}')
+    expect(runtime.stopCalls).toContain('user-a')
   })
 
   it('serializes cookie deletion with Max-Age=0', async () => {

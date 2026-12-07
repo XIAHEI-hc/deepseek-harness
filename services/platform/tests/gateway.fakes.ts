@@ -322,6 +322,7 @@ export class FakeRuntimeManager implements RuntimeManager {
   readonly ensureCalls: string[] = []
   readonly retryCalls: string[] = []
   readonly restartCalls: string[] = []
+  readonly stopCalls: string[] = []
   readonly touchCalls: string[] = []
   readonly statusCalls: string[] = []
   leaseCount = 0
@@ -365,6 +366,14 @@ export class FakeRuntimeManager implements RuntimeManager {
       return { state: 'UNALLOCATED', generation: 0, retryable: true, errorCode: null }
     }
     return { ...entry.status, target: entry.target }
+  }
+
+  async stop(userId: string): Promise<void> {
+    this.stopCalls.push(userId)
+    const entry = this.entries.get(userId)
+    if (entry === undefined) return
+    entry.status = { ...entry.status, state: 'STOPPED', retryable: true, errorCode: null }
+    entry.target = undefined
   }
 
   async retry(userId: string): Promise<RuntimeEnsureResult> {

@@ -328,6 +328,16 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
       throw error
     }
     const cookies = requestCookies(request)
+    const logoutPath = url.pathname === '/auth/logout' || url.pathname === '/auth/logout-all'
+    let logoutUserId: string | undefined
+    if (logoutPath) {
+      try {
+        const lookup = await deps.identity.authenticate(cookies[facts.sessionCookieName])
+        if (lookup.ok) logoutUserId = lookup.session.user.id
+      } catch (error) {
+        void error
+      }
+    }
     const identityRequest: PlatformHttpRequest = {
       method: request.method ?? 'GET',
       url,
@@ -348,6 +358,14 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     if (result === undefined) {
       sendApiError(response, 404, 'not-found')
       return
+    }
+    if (logoutPath && logoutUserId !== undefined && result.status === 200) {
+      try {
+        await deps.runtime.stop(logoutUserId)
+      } catch (error) {
+        void error
+        log({ code: 'runtime-stop-failed', userIdHash: hashUserId(logoutUserId) })
+      }
     }
     sendIdentityResult(response, result)
   }

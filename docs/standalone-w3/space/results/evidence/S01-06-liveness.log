@@ -1,18 +1,13 @@
-# S01-06 capability liveness after browser logout
-time: 2026-12-08T01:14:05.8145844+08:00
-2026-12-08T01:13:55.0992776+08:00
-change: the gateway verifies a runtime space capability against identity.isSessionActive(runtime:<user>, user, permissionVersion) before the internal space route
+# S01-06 capability liveness and logout termination
+time: 2026-12-08T01:25:50.0795675+08:00
+2026-12-08T01:25:39.4722531+08:00
+
+capability check: the gateway verifies identity.isSessionActive(runtime:<user>, user, permissionVersion) before the internal space route.
 
 observed:
 - a token minted for user-a stages bytes -> 201
 - after every user-a browser session is revoked, the same token -> 401 session-invalid
+- real container mode: POST /auth/logout returns 200 and the runtime container is stopped
 - a second user token continues to work independently
 
-not covered: restart invalidation of a token while the browser session survives, and executor container termination; S01-06 remains BLOCKED
-
-2026-12-08 restart drill (real container mode):
-- capability now derives its signing key from the platform secret plus a per-process boot id
-- token staged bytes before restart -> 201
-- stopped and restarted the platform container; the same token -> 401 (boot binding)
-- the runtime container stayed running across the platform restart: runtime/manager.ts close() intentionally stops only process-backed runtimes
-- gap: executor termination on logout/restart is not implemented, so S01-06 remains BLOCKED
+not covered: platform restart does not invalidate the token by itself (a boot-bound variant was reverted because it broke the intentional container adoption path), and the executor is not terminated on restart; S01-06 remains BLOCKED

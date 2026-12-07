@@ -58,7 +58,9 @@ export type RuntimeManagerConfig = RuntimeConfig & {
 export interface RuntimeAuditEvent {
   /** Affected internal user id. */
   readonly userId: string
-  /** Stable action name such as untime.start or untime.ready. */
+  /** Stable action name such as
+untime.start or
+untime.ready. */
   readonly action: 'runtime.start' | 'runtime.ready' | 'runtime.failed' | 'runtime.stop'
   /** Stable outcome name. */
   readonly outcome: 'success' | 'failure'
@@ -266,6 +268,16 @@ class PlatformRuntimeManager implements RuntimeManager {
   }
 
   /** @inheritDoc */
+  async stop(userId: string): Promise<void> {
+    this.assertOpen()
+    assertUserId(userId)
+    await this.runSerialized(userId, async () => {
+      const record = this.registry.find(this.config.realm, userId)
+      if (record === undefined) return
+      await this.stopForIdle(record)
+    })
+  }
+
   async restart(userId: string): Promise<RuntimeEnsureResult> {
     this.assertOpen()
     assertUserId(userId)

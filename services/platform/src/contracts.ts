@@ -227,6 +227,12 @@ export interface RuntimeManager {
    */
   retry(userId: string): Promise<RuntimeEnsureResult>
   /**
+   * Stop the user's current runtime instance without starting another.
+   * Used after logout or before a controlled shutdown.
+   * @param userId - stable internal user id.
+   */
+  stop(userId: string): Promise<void>
+  /**
    * Stop the user's current runtime instance (if any) and start a fresh
    * generation. Used by the operator restart command; a missing runtime is
    * started like `ensure`.
