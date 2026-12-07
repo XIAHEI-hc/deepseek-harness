@@ -436,9 +436,8 @@ export class SpaceService {
       this.audit(actor, 'asset.preview', versionId, 'success')
       return { kind: 'text', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size, text: new TextDecoder('utf-8', { fatal: false }).decode(bytes) }
     }
-    const { stream } = await this.blobs.open(actor.ownerId, content.blobId)
     this.audit(actor, 'asset.preview', versionId, 'success')
-    return { kind: 'image', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size, stream }
+    return { kind: 'image', mime: content.mime, name: content.name, sha256: content.sha256, size: content.size }
   }
 
   /**

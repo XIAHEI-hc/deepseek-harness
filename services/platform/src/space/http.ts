@@ -385,15 +385,8 @@ export class SpaceHttp {
           sendJson(response, 200, { kind: 'text', mime: preview.mime, name: preview.name, sha256: preview.sha256, size: preview.size, text: preview.text ?? '' }, actor.requestId)
           return
         }
-        if (preview.kind === 'image' && preview.stream !== undefined) {
-          response.writeHead(200, {
-            'content-type': preview.mime,
-            'content-length': String(preview.size),
-            'cache-control': 'private, max-age=0, must-revalidate',
-            'x-content-type-options': 'nosniff',
-            'content-security-policy': "default-src 'none'; sandbox",
-          })
-          pipeBody(response, preview.stream)
+        if (preview.kind === 'image') {
+          sendJson(response, 200, { kind: 'image', mime: preview.mime, name: preview.name, sha256: preview.sha256, size: preview.size }, actor.requestId)
           return
         }
         if (preview.stream !== undefined) {

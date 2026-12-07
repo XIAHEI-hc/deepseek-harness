@@ -116,7 +116,8 @@ describe('preview policy', () => {
     const image = await upload(test.service, 'user-a', 'image.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     const imagePreview = await test.service.preview(actor('user-a'), image.versionId)
     expect(imagePreview.kind).toBe('image')
-    expect(imagePreview.stream).toBeDefined()
+    expect(imagePreview.mime).toBe('image/png')
+    expect(imagePreview.stream).toBeUndefined()
   })
 
   it('truncates a long text preview to the preview limit', async () => {

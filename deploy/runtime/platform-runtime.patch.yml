@@ -54,7 +54,7 @@
     # disabled so the personal and space-disabled runtimes boot unchanged.
     - id: space-bridge
       name: '@deepseek-ai/dsh-api-space-bridge'
-      disabled: !!js !process.env.DSH_SPACE_API_URL || !process.env.DSH_SPACE_CAPABILITY_TOKEN
+      disabled: !!js "!process.env.DSH_SPACE_API_URL || !process.env.DSH_SPACE_CAPABILITY_TOKEN"
       config:
         apiUrl: !!js process.env.DSH_SPACE_API_URL
         capability: !!js process.env.DSH_SPACE_CAPABILITY_TOKEN
