@@ -183,6 +183,8 @@ describe('run manifest over the internal surface', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ runId: 'run-2', sessionId: 'ses-1', workspaceId: 'ws-2', generation: 1 }),
     }, harness.token('user-a'))
-    // The capability identifies the per-user runtime as the trusted host for its own\n    // workspaces; browser-side workspace forgery is rejected by SpacePolicy instead.\n    expect(forged.status).toBe(201)
+    // The capability identifies the per-user runtime as the trusted host for its own
+    // workspaces; browser-side workspace forgery is rejected by SpacePolicy instead.
+    expect(forged.status).toBe(201)
   })
 })

@@ -12,6 +12,7 @@
     "vitest.e2e.config.ts",
     // Gateway tests sign assertions and verify them with the runtime's own
     // verifier so the two implementations cannot drift.
+    "../../packages/api/space-bridge/src/archive.ts",
     "../../packages/host/authentication-gateway/src/assertion.ts",
     "../../packages/host/authentication-gateway/src/replay.ts"
   ]
