@@ -342,7 +342,6 @@
   gap: 8px;
   width: min(420px, 90vw);
   padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-weak);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: var(--dsw-shadow-lv2);

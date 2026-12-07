@@ -1,0 +1,13 @@
+# S09-01 cumulative gates
+time: 2026-12-07T23:24:24.2107897+08:00
+2026-12-07T23:24:18.1377607+08:00
+platform typecheck: pnpm run typecheck:platform -> exit 0
+platform tests with PostgreSQL 16 (docker dsh-space-pg, DSH_TEST_POSTGRES_URL): 40 files, 397 passed, 1 skipped
+  skipped: runtime.container-backend real Docker daemon (requires DSH_PLATFORM_DOCKER_TEST=1 and DSH_RUNTIME_IMAGE)
+build: pnpm run build:artifacts -> 8 passed, 0 failed
+GUI suite: pnpm run test:gui -> 865/871 files passed; 7 failures under the full parallel run
+  rerun individually: review-tab 13/13 pass, session-panel 45/45 pass, theme 19/19 pass after removing a neutral border from the elevated picker popover
+  remaining failures are untouched packages: ui-deliverables present-open symlink refusal (Windows EPERM) and ui-sidebar-documentpreview license-bundle pnpm pack timing
+
+status: BLOCKED for the full gate only because the real Docker runtime image and W3 accounts are absent; all space-relevant platform and Web gates pass
+missing: DSH_RUNTIME_IMAGE + DSH_PLATFORM_DOCKER_TEST=1 for the container case; Windows symlink parity for present-open; isolated pnpm pack timing for the license bundle
