@@ -37,6 +37,7 @@ export interface SpaceFace {
   downloadUrl(versionId: string): string
   upload(file: File, folderId: string): Promise<void>
   createFolder(name: string, parentId: string): Promise<void>
+  update(assetId: string, patch: { name?: string; folderId?: string }, revision: number): Promise<void>
   trash(assetId: string, detach: boolean, impactRevision?: number): Promise<void>
   restore(assetId: string): Promise<void>
 }
@@ -64,6 +65,9 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [preview, setPreview] = useState<SpacePreview | undefined>(undefined)
   const [uploading, setUploading] = useState(false)
   const [folderDraft, setFolderDraft] = useState<string | undefined>(undefined)
+  const [titleDraft, setTitleDraft] = useState('')
+  const [moveTarget, setMoveTarget] = useState('')
+  const [loadingMore, setLoadingMore] = useState(false)
   const [impact, setImpact] = useState<{ readonly asset: SpaceAssetView; readonly value: SpaceImpact } | undefined>(undefined)
   const sequence = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -140,6 +144,47 @@ export function SpacePage(props: SpacePageProps): ReactNode {
     try {
       await props.createFolder(name, folderId)
       setFolderDraft(undefined)
+      await reload()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const loadMore = async (): Promise<void> => {
+    const cursor = overview?.page.nextCursor
+    if (cursor === null || cursor === undefined || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const next = await props.load({ ...filter, ...(query.trim() === '' ? {} : { q: query.trim() }) }, cursor)
+      setOverview(current => current === undefined ? next : {
+        ...current,
+        page: {
+          items: [
+            ...current.page.items,
+            ...next.page.items.filter(item => !current.page.items.some(existing => existing.id === item.id)),
+          ],
+          nextCursor: next.page.nextCursor,
+        },
+      })
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const saveEdit = async (): Promise<void> => {
+    if (selected === undefined) return
+    const patch: { name?: string; folderId?: string } = {}
+    if (titleDraft.trim() !== '' && titleDraft.trim() !== selected.name) patch.name = titleDraft.trim()
+    if (moveTarget !== selected.folderId) patch.folderId = moveTarget
+    if (Object.keys(patch).length === 0) return
+    try {
+      await props.update(selected.id, patch, selected.revision)
+      const refreshed = await props.asset(selected.id)
+      setSelected(refreshed)
+      setTitleDraft(refreshed.name)
+      setMoveTarget(refreshed.folderId)
       await reload()
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
@@ -241,6 +286,11 @@ export function SpacePage(props: SpacePageProps): ReactNode {
           ))}
         </ul>
       )}
+      {overview?.page.nextCursor === null || overview?.page.nextCursor === undefined ? null : (
+        <button type="button" className={css.button} disabled={loadingMore} onClick={() => { void loadMore() }}>
+          {loadingMore ? t('loading') : t('loadMore')}
+        </button>
+      )}
 
       {selected === undefined ? null : (
         <div className={css.overlay} role="presentation" onClick={() => { setSelected(undefined) }}>
@@ -260,6 +310,21 @@ export function SpacePage(props: SpacePageProps): ReactNode {
               <dt>{t('size')}</dt><dd>{formatBytes(selected.version.size)}</dd>
               <dt>{t('updated')}</dt><dd>{formatDate(selected.updatedAt)}</dd>
             </dl>
+            <div className={css.folderForm}>
+              <input
+                className={css.search}
+                value={titleDraft}
+                aria-label={t('rename')}
+                onChange={(event) => { setTitleDraft(event.target.value) }}
+              />
+              <select className={css.search} value={moveTarget} aria-label={t('moveTo')} onChange={(event) => { setMoveTarget(event.target.value) }}>
+                <option value="">{t('folderAll')}</option>
+                {(overview?.folders ?? []).map(folder => (
+                  <option key={folder.id} value={folder.id}>{folder.name}</option>
+                ))}
+              </select>
+              <button type="button" className={css.button} onClick={() => { void saveEdit() }}>{t('save')}</button>
+            </div>
             {preview?.kind === 'text' ? (
               <pre className={css.preview}>{preview.text ?? ''}</pre>
             ) : preview?.kind === 'image' ? (

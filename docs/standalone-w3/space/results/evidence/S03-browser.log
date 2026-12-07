@@ -15,3 +15,10 @@ observed:
 
 not covered: second-account switch in the same browser (needs two identities), folder move/rename, pagination
 console: one 404 resource per page load (favicon), no application error
+
+follow-up probe (same mock platform, seeded 55 uploads):
+- first page 50 rows; "加载更多" loads the rest to 60 rows
+- name search "seed-0055" returns exactly one row
+- source tabs: 我的上传 50, AI 生成 0
+- created folder 测试文件夹2, renamed seed-0001.txt to 已重命名.txt and moved it into the folder
+- folder view and name search both show 已重命名.txt (one row)

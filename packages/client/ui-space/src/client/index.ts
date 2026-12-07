@@ -55,6 +55,7 @@ export function apply(ctx: ClientContext): void {
     downloadUrl: versionId => api.downloadUrl(versionId),
     upload: async (file, folderId) => { await api.upload(file, folderId) },
     createFolder: async (name, parentId) => { await api.createFolder(name, parentId) },
+    update: async (assetId, patch, revision) => { await api.updateAsset(assetId, patch, revision) },
     trash: async (assetId, detach, impactRevision) => {
       await api.trashAsset(assetId, { detach, ...(impactRevision === undefined ? {} : { impactRevision }) })
     },
