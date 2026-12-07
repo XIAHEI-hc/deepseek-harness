@@ -1,0 +1,30 @@
+# S05-04 delivery card failure state and retry
+time: 2026-12-07T21:43:47.4561723+08:00
+2026-12-07T21:43:25.9554869+08:00
+command: pnpm exec vitest run packages/client/ui-space/tests/delivery-action.client.spec.tsx -t "failed delivery"
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ |thread-safe| packages/client/ui-space/tests/delivery-action.client.spec.tsx (4 tests | 3 skipped) 299ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 3 skipped (4)
+   Start at  21:43:30
+   Duration  12.77s (transform 5.53s, setup 170ms, import 9.12s, tests 299ms, environment 2.75s)
+
+exit=0
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t "reports one owner" services/platform/tests/space.http.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.http.spec.ts (14 tests | 13 skipped) 204ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 13 skipped (14)
+   Start at  21:43:45
+   Duration  1.36s (transform 590ms, setup 0ms, import 808ms, tests 204ms, environment 0ms)
+
+exit=0
