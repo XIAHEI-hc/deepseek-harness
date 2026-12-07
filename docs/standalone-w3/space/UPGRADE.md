@@ -37,6 +37,8 @@
 | `DSH_SPACE_ARCHIVE_INTERVAL_SECONDS` | 15 | 归档扫描间隔 |
 | `DSH_SPACE_OUTBOX_PAUSED` | `false` | 暂停新归档，保留 pending 队列 |
 | `DSH_SPACE_INLINE_PREVIEW` | `true` | 文本与安全图片内联预览 |
+| `DSH_SPACE_ALERT_WEBHOOK_URL` | 空 | 接收脱敏告警 JSON 的外部 webhook |
+| `DSH_SPACE_BACKLOG_ALERT_THRESHOLD` | 0 | pending 达到该值时告警并自动暂停，0 关闭 |
 | `DSH_SPACE_LIST_DEFAULT_LIMIT` | 50 | 列表默认页大小 |
 | `DSH_SPACE_LIST_MAX_LIMIT` | 200 | 列表最大页大小 |
 | `DSH_PLATFORM_SPACE_KEY_SECRET` | 必填 | owner HMAC 密钥，不得与运行时共享 |

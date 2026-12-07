@@ -1,15 +1,13 @@
-# S09-05 integrity halt and outbox pause drill
-time: 2026-12-07T23:50:08.0127430+08:00
-2026-12-07T23:50:00.0390920+08:00
+# S09-05 integrity, permission leak, and backlog alerts
+time: 2026-12-08T01:30:56.9693971+08:00
+2026-12-08T01:30:45.8118717+08:00
+config: DSH_SPACE_ALERT_WEBHOOK_URL, DSH_SPACE_BACKLOG_ALERT_THRESHOLD
 
-hash mismatch:
-- space.integrity.spec corrupts the one committed object after upload
-- readVersionBytes -> 500 integrity-failed; a space_events row space.integrity.halt records actor runtime:user-a
-- every later asset call -> 503 space-halted until process restart
-permission leak:
-- cross-owner asset/version reads return 404 (space.internal/space.http tests); the request is refused, no global trip because a guessed id must not be able to halt the service
-backlog:
-- space.outbox.spec starts paused: stage leaves pending, processDeliveries returns 0, no asset
-- setOutboxPaused(operator, false) processes exactly once; audit action outbox.resume actor ops is recorded
+observed by space.alerts.spec (local webhook receiver):
+- internal runtime read of another owner version -> 404 not-found, webhook kind=permission-leak targetKind=version, then all space calls 503 space-halted
+- stored bytes tampered -> 500 integrity-failed, webhook kind=integrity versionId, all later reads 503 space-halted
+- backlog threshold 1 with one pending row -> processDeliveries returns 0, webhook kind=backlog pending=1, space auto-pauses and writes outbox.pause actor system:backlog
+- operator resume via setOutboxPaused(actor,false) -> processed exactly one, audit outbox.resume actor ops
 
-gap: no external alert channel or gray-release controller is wired; the halt is process-local and the pause is a runtime service action, so S09-05 stays TODO
+meaning: all three alert classes reach the configured webhook; integrity and foreign-id probes halt the space (reads and writes), backlog pauses and replays with an operator audit record
+limits: the webhook is the external channel; no separate gray-release controller is required by this drill

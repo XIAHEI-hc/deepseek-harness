@@ -1326,6 +1326,33 @@ export class SpaceStore {
   }
 
   /**
+   * Report whether an asset id exists for any owner.
+   * @param assetId - opaque asset id.
+   * @returns true when any owner holds it.
+   */
+  assetExists(assetId: string): boolean {
+    return this.database.prepare('SELECT 1 AS present FROM space_assets WHERE id = ?').get(assetId) !== undefined
+  }
+
+  /**
+   * Report whether a version id exists for any owner.
+   * @param versionId - opaque version id.
+   * @returns true when any owner holds it.
+   */
+  versionExists(versionId: string): boolean {
+    return this.database.prepare('SELECT 1 AS present FROM space_versions WHERE id = ?').get(versionId) !== undefined
+  }
+
+  /**
+   * Count outbox rows still waiting for an archival pass.
+   * @returns pending row count.
+   */
+  pendingOutboxCount(): number {
+    const row = this.database.prepare("SELECT COUNT(*) AS n FROM space_outbox WHERE state = 'pending'").get()
+    return row === undefined ? 0 : integer(row, 'n')
+  }
+
+  /**
    * Read one legacy mapping.
    * @param ownerId - owning user.
    * @param sourceKind - `project-file`, `attachment`, or `delivery`.

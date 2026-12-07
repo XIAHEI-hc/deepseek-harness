@@ -33,6 +33,10 @@ export interface SpaceConfig {
   readonly selectionTtlMs: number
   /** Whether the outbox worker pauses new archival passes. */
   readonly outboxPaused: boolean
+  /** Optional webhook receiving sanitized space alerts. */
+  readonly alertWebhookUrl: string
+  /** Pending rows that trigger a backlog alert and automatic pause; 0 disables. */
+  readonly backlogAlertThreshold: number
   /** Whether text and safe images may be rendered inline by the browser. */
   readonly inlinePreview: boolean
   /** Whether the delivery archival worker runs in this process. */
@@ -154,6 +158,8 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
   const uploadTtlMs = integer(read('DSH_SPACE_UPLOAD_TTL_MINUTES', ''), 'DSH_SPACE_UPLOAD_TTL_MINUTES', DEFAULT_SPACE_UPLOAD_TTL_MS / 60_000) * 60_000
   const runTtlMs = integer(read('DSH_SPACE_RUN_TTL_MINUTES', ''), 'DSH_SPACE_RUN_TTL_MINUTES', DEFAULT_SPACE_RUN_TTL_MS / 60_000) * 60_000
   const outboxPaused = boolean(read('DSH_SPACE_OUTBOX_PAUSED', ''), 'DSH_SPACE_OUTBOX_PAUSED', false)
+  const alertWebhookUrl = read('DSH_SPACE_ALERT_WEBHOOK_URL', '')
+  const backlogAlertThreshold = integer(read('DSH_SPACE_BACKLOG_ALERT_THRESHOLD', ''), 'DSH_SPACE_BACKLOG_ALERT_THRESHOLD', 0)
   const selectionTtlMs = integer(read('DSH_SPACE_SELECTION_TTL_MINUTES', ''), 'DSH_SPACE_SELECTION_TTL_MINUTES', DEFAULT_SPACE_SELECTION_TTL_MS / 60_000) * 60_000
   const inlinePreview = boolean(read('DSH_SPACE_INLINE_PREVIEW', ''), 'DSH_SPACE_INLINE_PREVIEW', true)
   const archiveWorker = boolean(read('DSH_SPACE_ARCHIVE_WORKER', ''), 'DSH_SPACE_ARCHIVE_WORKER', true)
@@ -172,6 +178,8 @@ export function loadSpaceConfig(env: NodeJS.ProcessEnv, context: SpaceConfigCont
     runTtlMs,
     selectionTtlMs,
     outboxPaused,
+    alertWebhookUrl,
+    backlogAlertThreshold,
     inlinePreview,
     archiveWorker,
     archiveIntervalMs,

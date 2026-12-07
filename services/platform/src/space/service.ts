@@ -14,7 +14,7 @@ import type { Readable } from 'node:stream'
 import type { SyncDatabase } from '../storage/database.ts'
 import { SpaceBlobStore, prepareSpaceStorage } from './blob-store.ts'
 import { ensureSpaceRoots, resolveSpacePaths, type SpaceConfig } from './config.ts'
-import { SpaceError } from './errors.ts'
+import { SpaceError, isSpaceError } from './errors.ts'
 import { migrateSpaceDatabase } from './migrations.ts'
 import { attachmentDisposition, detectType, mayRenderInline, versionEtag } from './mime.ts'
 import { SpaceQuotaStore } from './quota.ts'
@@ -103,6 +103,8 @@ export class SpaceService {
   private halted: string | undefined
   /** Runtime pause override for the archival worker. */
   private outboxPaused: boolean
+  /** Whether the current backlog already produced one alert. */
+  private backlogAlerted = false
 
   /**
    * @param config - resolved space configuration.
@@ -744,7 +746,7 @@ export class SpaceService {
    */
   async readVersionBytes(ownerId: string, versionId: string): Promise<{ readonly bytes: Uint8Array; readonly name: string; readonly mime: string; readonly sha256: string; readonly size: number }> {
     this.assertEnabled()
-    const content = this.store.content(ownerId, versionId)
+    const content = this.readContent(ownerId, versionId)
     const opened = await this.blobs.open(ownerId, content.blobId)
     const chunks: Buffer[] = []
     for await (const chunk of opened.stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
@@ -753,6 +755,7 @@ export class SpaceService {
     const digest = createHash('sha256').update(bytes).digest('hex')
     if (digest !== content.sha256) {
       this.halted = `${content.name} (${content.versionId})`
+      void this.sendAlert('integrity', { versionId: content.versionId })
       this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'space.integrity.halt', targetId: content.versionId, requestId: `integrity-${content.versionId}`, result: 'failure', createdAt: this.now() })
       throw new SpaceError('integrity-failed', 500, 'The stored version bytes do not match the recorded digest.')
     }
@@ -947,8 +950,17 @@ export class SpaceService {
    */
   async processDeliveries(): Promise<{ readonly processed: number; readonly failed: number; readonly requeued: number }> {
     this.assertEnabled()
-    if (this.outboxPaused) return { processed: 0, failed: 0, requeued: 0 }
-    return await this.outbox.process()
+    const result = this.outboxPaused
+      ? { processed: 0, failed: 0, requeued: 0 }
+      : await this.outbox.process()
+    const pending = this.store.pendingOutboxCount()
+    if (this.config.backlogAlertThreshold > 0 && pending >= this.config.backlogAlertThreshold && !this.backlogAlerted) {
+      this.backlogAlerted = true
+      this.outboxPaused = true
+      this.store.appendEvent({ ownerId: 'system', actor: 'system:backlog', action: 'outbox.pause', targetId: 'outbox', requestId: 'backlog-alert', result: 'success', createdAt: this.now() })
+      void this.sendAlert('backlog', { pending })
+    }
+    return result
   }
 
   /**
@@ -985,7 +997,57 @@ export class SpaceService {
   setOutboxPaused(actor: SpaceActor, paused: boolean): void {
     this.assertEnabled()
     this.outboxPaused = paused
+    if (!paused) this.backlogAlerted = false
     this.audit(actor, paused ? 'outbox.pause' : 'outbox.resume', 'outbox', 'success')
+  }
+
+  /**
+   * Read one version's content, tripping the space when a foreign owner's id exists.
+   * @param ownerId - owning user.
+   * @param versionId - version id.
+   * @returns the content facts.
+   */
+  private readContent(ownerId: string, versionId: string): ReturnType<SpaceStore['content']> {
+    try {
+      return this.store.content(ownerId, versionId)
+    } catch (error) {
+      this.tripForeignAccess(error, versionId, this.store.versionExists(versionId), 'version')
+      throw error
+    }
+  }
+
+  /**
+   * Halt the space after a cross-owner identifier probe.
+   * @param error - the original lookup failure.
+   * @param targetId - probed id.
+   * @param exists - whether any owner holds the id.
+   * @param kind - probed object kind.
+   */
+  private tripForeignAccess(error: unknown, targetId: string, exists: boolean, kind: 'asset' | 'version'): void {
+    if (!exists || !isSpaceError(error) || error.code !== 'not-found' || this.halted !== undefined) return
+    this.halted = `foreign-${kind} (${targetId})`
+    this.store.appendEvent({ ownerId: 'system', actor: 'system:permission', action: 'space.integrity.halt', targetId, requestId: `permission-${targetId}`, result: 'failure', createdAt: this.now() })
+    void this.sendAlert('permission-leak', { targetId, targetKind: kind })
+  }
+
+  /**
+   * Send one sanitized alert to the configured webhook; failures never change the operation.
+   * @param kind - alert class.
+   * @param facts - JSON-safe facts without paths, tokens, or names.
+   */
+  private async sendAlert(kind: 'integrity' | 'backlog' | 'permission-leak', facts: Readonly<Record<string, string | number>>): Promise<void> {
+    if (this.config.alertWebhookUrl === '') return
+    try {
+      await fetch(this.config.alertWebhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, at: this.now(), ...facts }),
+        signal: AbortSignal.timeout(2_000),
+      })
+    } catch (error) {
+      void error
+      this.store.appendEvent({ ownerId: 'system', actor: 'system:alert', action: 'space.alert.failed', targetId: kind, requestId: `alert-${kind}`, result: 'failure', createdAt: this.now() })
+    }
   }
 
   /**
