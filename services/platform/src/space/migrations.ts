@@ -246,6 +246,8 @@ export const SPACE_MIGRATIONS: readonly SpaceMigration[] = [
         source_scope TEXT NOT NULL,
         legacy_key TEXT NOT NULL,
         version_id TEXT NOT NULL,
+        asset_id TEXT NOT NULL,
+        binding_id TEXT,
         batch_id TEXT NOT NULL,
         sha256 TEXT NOT NULL,
         state TEXT NOT NULL,

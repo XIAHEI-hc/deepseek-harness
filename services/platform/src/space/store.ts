@@ -1242,6 +1242,146 @@ export class SpaceStore {
   }
 
   /**
+   * Read one legacy mapping.
+   * @param ownerId - owning user.
+   * @param sourceKind - `project-file`, `attachment`, or `delivery`.
+   * @param sourceScope - workspace or conversation id.
+   * @param legacyKey - stable legacy identifier.
+   * @returns the mapping row, or undefined.
+   */
+  legacyMapping(ownerId: string, sourceKind: string, sourceScope: string, legacyKey: string): LegacyMapRow | undefined {
+    const row = this.database
+      .prepare('SELECT * FROM space_legacy_map WHERE owner_id = ? AND source_kind = ? AND source_scope = ? AND legacy_key = ?')
+      .get(ownerId, sourceKind, sourceScope, legacyKey)
+    return row === undefined ? undefined : mapLegacy(row)
+  }
+
+  /**
+   * Record one import batch before its rows are applied.
+   * @param input - batch identity and scan counts.
+   * @param now - ISO timestamp.
+   */
+  createImportBatch(input: { readonly id: string; readonly ownerId: string; readonly sourceKind: string; readonly scanned: number; readonly eligible: number; readonly missing: number; readonly conflict: number; readonly unknown: number; readonly excluded: number }, now: string): void {
+    this.database
+      .prepare("INSERT INTO space_import_batches (id, owner_id, source_kind, state, scanned, imported, missing, conflict, unknown, excluded, created_at, updated_at) VALUES (?, ?, ?, 'open', ?, 0, ?, ?, ?, ?, ?, ?)")
+      .run(input.id, input.ownerId, input.sourceKind, input.scanned, input.missing, input.conflict, input.unknown, input.excluded, now, now)
+  }
+
+  /**
+   * Read one import batch.
+   * @param id - batch id.
+   * @returns the batch row.
+   */
+  importBatch(id: string): ImportBatchRow | undefined {
+    const row = this.database.prepare('SELECT * FROM space_import_batches WHERE id = ?').get(id)
+    if (row === undefined) return undefined
+    return {
+      id: text(row, 'id'),
+      ownerId: text(row, 'owner_id'),
+      sourceKind: text(row, 'source_kind'),
+      state: text(row, 'state'),
+      scanned: integer(row, 'scanned'),
+      imported: integer(row, 'imported'),
+      missing: integer(row, 'missing'),
+      conflict: integer(row, 'conflict'),
+      unknown: integer(row, 'unknown'),
+      excluded: integer(row, 'excluded'),
+      createdAt: text(row, 'created_at'),
+      updatedAt: text(row, 'updated_at'),
+    }
+  }
+
+  /**
+   * Update the state and imported count of one batch.
+   * @param id - batch id.
+   * @param state - new state.
+   * @param imported - imported row count.
+   * @param now - ISO timestamp.
+   */
+  updateImportBatch(id: string, state: string, imported: number, now: string): void {
+    this.database.prepare('UPDATE space_import_batches SET state = ?, imported = ?, updated_at = ? WHERE id = ?').run(state, imported, now, id)
+  }
+
+  /**
+   * Import one legacy version and its optional scope binding.
+   *
+   * The stable key `(owner, source kind, source scope, legacy id)` makes a
+   * replay return the existing mapping without creating a second asset.
+   * @param input - owner, source key, bytes facts, and optional binding.
+   * @param now - ISO timestamp.
+   * @returns the imported coordinates and whether they already existed.
+   */
+  importLegacyVersion(input: LegacyImportInput, now: string): LegacyImportResult {
+    return this.transaction(() => {
+      const existing = this.legacyMapping(input.ownerId, input.sourceKind, input.sourceScope, input.legacyKey)
+      if (existing !== undefined && existing.assetId !== '') {
+        if (existing.state !== 'active') {
+          this.database.prepare("UPDATE space_legacy_map SET state = 'active' WHERE owner_id = ? AND source_kind = ? AND source_scope = ? AND legacy_key = ?").run(input.ownerId, input.sourceKind, input.sourceScope, input.legacyKey)
+        }
+        return { assetId: existing.assetId, versionId: existing.versionId, bindingId: existing.bindingId, previouslyMapped: true }
+      }
+      const assetId = newResourceId('ast')
+      const versionId = newResourceId('ver')
+      this.insertBlob(input.ownerId, input.blobId, input.sha256, input.size, now)
+      this.database
+        .prepare("INSERT INTO space_assets (owner_id, id, folder_id, name, normalized_name, source, current_version_id, status, favorite, revision, created_at, updated_at, deleted_at) VALUES (?, ?, '', ?, ?, 'legacy', ?, 'ready', 0, 1, ?, ?, NULL)")
+        .run(input.ownerId, assetId, input.name, normalizeName(input.name), versionId, now, now)
+      this.database
+        .prepare('INSERT INTO space_versions (owner_id, id, asset_id, ordinal, blob_id, sha256, size, mime, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)')
+        .run(input.ownerId, versionId, assetId, input.blobId, input.sha256, input.size, input.mime, now)
+      const workspaceId = input.binding?.kind === 'project' ? input.binding.id : null
+      const sessionId = input.binding?.kind === 'session' ? input.binding.id : null
+      this.database
+        .prepare("INSERT INTO space_origins (owner_id, version_id, kind, workspace_id, session_id, turn_id, event_key, source_deleted, created_at) VALUES (?, ?, 'legacy', ?, ?, NULL, ?, 0, ?)")
+        .run(input.ownerId, versionId, workspaceId, sessionId, `${input.sourceKind}:${input.legacyKey}`, now)
+      let bindingId: string | null = null
+      if (input.binding !== undefined) {
+        bindingId = newResourceId('bnd')
+        this.database
+          .prepare('INSERT INTO space_bindings (owner_id, id, scope_kind, scope_id, asset_id, version_id, granted_by, revoked_at, revision, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, ?)')
+          .run(input.ownerId, bindingId, input.binding.kind, input.binding.id, assetId, versionId, `import:${input.batchId}`, now)
+      }
+      this.database
+        .prepare('INSERT INTO space_legacy_map (owner_id, source_kind, source_scope, legacy_key, version_id, asset_id, binding_id, batch_id, sha256, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(input.ownerId, input.sourceKind, input.sourceScope, input.legacyKey, versionId, assetId, bindingId, input.batchId, input.sha256, 'active', now)
+      return { assetId, versionId, bindingId, previouslyMapped: false }
+    })
+  }
+
+  /**
+   * List the mappings of one import batch.
+   * @param batchId - batch id.
+   * @returns mapping rows ordered by source kind and key.
+   */
+  mappingsForBatch(batchId: string): LegacyMapRow[] {
+    return this.database
+      .prepare('SELECT * FROM space_legacy_map WHERE batch_id = ? ORDER BY source_kind, source_scope, legacy_key')
+      .all(batchId)
+      .map(mapLegacy)
+  }
+
+  /**
+   * Roll back one batch by deactivating its mappings and revoking its bindings.
+   * Assets, versions, and objects are retained; old files are untouched.
+   * @param batchId - batch id.
+   * @param now - ISO timestamp.
+   * @returns the number of mappings deactivated.
+   */
+  rollbackImportBatch(batchId: string, now: string): number {
+    return this.transaction(() => {
+      const mappings = this.mappingsForBatch(batchId)
+      for (const mapping of mappings) {
+        if (mapping.bindingId !== null) {
+          this.database.prepare('UPDATE space_bindings SET revoked_at = ?, revision = revision + 1 WHERE owner_id = ? AND id = ? AND revoked_at IS NULL').run(now, mapping.ownerId, mapping.bindingId)
+        }
+      }
+      const changed = this.database.prepare("UPDATE space_legacy_map SET state = 'rolled_back' WHERE batch_id = ? AND state = 'active'").run(batchId).changes
+      this.database.prepare("UPDATE space_import_batches SET state = 'rolled_back', updated_at = ? WHERE id = ?").run(now, batchId)
+      return changed
+    })
+  }
+
+  /**
    * Append one audit event.
    * @param event - redacted event facts.
    */
@@ -1393,6 +1533,75 @@ function mapBinding(row: SqlRow): SpaceBinding {
     revokedAt: optionalText(row, 'revoked_at'),
     revision: integer(row, 'revision'),
     createdAt: text(row, 'created_at'),
+  }
+}
+
+/** One legacy mapping row. */
+export interface LegacyMapRow {
+  readonly ownerId: string
+  readonly sourceKind: string
+  readonly sourceScope: string
+  readonly legacyKey: string
+  readonly versionId: string
+  readonly assetId: string
+  readonly bindingId: string | null
+  readonly batchId: string
+  readonly sha256: string
+  readonly state: string
+}
+
+/** One import batch row. */
+export interface ImportBatchRow {
+  readonly id: string
+  readonly ownerId: string
+  readonly sourceKind: string
+  readonly state: string
+  readonly scanned: number
+  readonly imported: number
+  readonly missing: number
+  readonly conflict: number
+  readonly unknown: number
+  readonly excluded: number
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+/** Input of one legacy version import. */
+export interface LegacyImportInput {
+  readonly ownerId: string
+  readonly sourceKind: string
+  readonly sourceScope: string
+  readonly legacyKey: string
+  readonly batchId: string
+  readonly name: string
+  readonly mime: string
+  readonly sha256: string
+  readonly size: number
+  readonly blobId: string
+  readonly binding?: { readonly kind: 'project' | 'session'; readonly id: string } | undefined
+}
+
+/** Result of one legacy version import. */
+export interface LegacyImportResult {
+  readonly assetId: string
+  readonly versionId: string
+  readonly bindingId: string | null
+  readonly previouslyMapped: boolean
+}
+
+/** Map one legacy mapping row. */
+function mapLegacy(row: SqlRow): LegacyMapRow {
+  return {
+    ownerId: text(row, 'owner_id'),
+    sourceKind: text(row, 'source_kind'),
+    sourceScope: text(row, 'source_scope'),
+    legacyKey: text(row, 'legacy_key'),
+    versionId: text(row, 'version_id'),
+    assetId: text(row, 'asset_id'),
+    bindingId: optionalText(row, 'binding_id'),
+    batchId: text(row, 'batch_id'),
+    sha256: text(row, 'sha256'),
+    state: text(row, 'state'),
   }
 }
 
