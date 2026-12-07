@@ -1,0 +1,17 @@
+# S03 browser probe of the library panel (mock platform, process runtime)
+time: 2026-12-07T22:34:48.3966913+08:00
+2026-12-07T22:33:43.9281000+08:00
+platform: http://127.0.0.1:18080 (APP_ENV=testing, AUTH_MODE=mock, DSH_RUNTIME_KIND=process, DSH_SPACE_ENABLED=true)
+login: mock W3 sign-in, one local user
+
+observed:
+- sidebar entry "资料空间" visible after login; clicking opens the panel
+- empty state "资料空间还是空的" shown before any upload
+- upload of 需求.txt through the panel input lists the file and shows quota 23 B / 5.0 GiB
+- row opens the detail drawer; text preview shows the uploaded body
+- after page reload and reopening the panel the file is still listed
+- pixel.png preview renders an <img>; evil.html and evil.svg show download only and set no window flag
+- bundle.zip shows download only; narrow viewport 390x844 renders the panel without horizontal clipping
+
+not covered: second-account switch in the same browser (needs two identities), folder move/rename, pagination
+console: one 404 resource per page load (favicon), no application error
