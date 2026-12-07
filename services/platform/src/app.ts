@@ -20,6 +20,7 @@ import type { SyncDatabase } from './storage/database.ts'
 import { openSpaceDatabase } from './space/database.ts'
 import { SpaceHttp } from './space/http.ts'
 import { openSpaceService, type SpaceService } from './space/service.ts'
+import { SpaceRuntimeCapability } from './space/capability.ts'
 import type { IdentityService, IntegrationService, RuntimeManager } from './contracts.ts'
 
 /** Everything a running platform process owns. */
@@ -81,15 +82,23 @@ export async function createPlatformApp(
     : config.runtime.kind === 'container'
       ? 'http://platform:8080'
       : `http://127.0.0.1:${String(config.gateway.listenPort)}`
-  const envForUser = integration === undefined || integration.status().state !== 'ready'
+  const integrationReady = integration !== undefined && integration.status().state === 'ready'
+  const spaceCapability = config.space.enabled ? new SpaceRuntimeCapability(config.runtime.spaceKeySecret) : undefined
+  const envForUser = !integrationReady && spaceCapability === undefined
     ? undefined
     : (userId: string): Readonly<Record<string, string>> => {
         const state = findPlatformUserStateById(config.identity, userId)
         if (state === undefined) return {}
-        return {
-          DSH_INTEGRATION_API_URL: runtimeApiUrl,
-          DSH_INTEGRATION_CAPABILITY_TOKEN: integration.mintRuntimeToken(state.user, state.permissionVersion),
+        const environment: Record<string, string> = {}
+        if (integrationReady && integration !== undefined) {
+          environment.DSH_INTEGRATION_API_URL = runtimeApiUrl
+          environment.DSH_INTEGRATION_CAPABILITY_TOKEN = integration.mintRuntimeToken(state.user, state.permissionVersion)
         }
+        if (spaceCapability !== undefined) {
+          environment.DSH_SPACE_API_URL = runtimeApiUrl
+          environment.DSH_SPACE_CAPABILITY_TOKEN = spaceCapability.mint(state.user, state.permissionVersion)
+        }
+        return environment
       }
   const runtime = await createRuntimeManager(
     { ...config.runtime, dataDir: config.dataDir, realm: config.realm },
@@ -138,6 +147,7 @@ export async function createPlatformApp(
     runtime,
     ...(integration === undefined ? {} : { integration }),
     space: new SpaceHttp(space),
+    ...(spaceCapability === undefined ? {} : { spaceCapability }),
   })
   const cleanupTimer = space === undefined
     ? undefined

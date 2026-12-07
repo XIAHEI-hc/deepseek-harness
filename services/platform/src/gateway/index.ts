@@ -29,7 +29,8 @@ import type {
   ValidatedSession,
 } from '../contracts.ts'
 import { INTEGRATION_API_PREFIX } from '../integration/service.ts'
-import { SPACE_API_PREFIX, SpaceHttp } from '../space/http.ts'
+import { SPACE_API_PREFIX, SPACE_INTERNAL_PREFIX, SpaceHttp } from '../space/http.ts'
+import type { SpaceRuntimeCapability } from '../space/capability.ts'
 import { parseCookieHeader } from './cookies.ts'
 import { hashUserId, noopGatewayLogger, type GatewayLogger } from './log.ts'
 import {
@@ -81,6 +82,8 @@ export interface GatewayDeps {
   readonly integration?: IntegrationService | undefined
   /** Asset-space router; always present so the prefix never reaches a user runtime. */
   readonly space?: SpaceHttp | undefined
+  /** Verifier for runtime capability tokens on the internal space surface. */
+  readonly spaceCapability?: SpaceRuntimeCapability | undefined
   /**
    * Injected signer; tests and embedded deployments may supply one instead of
    * the key pair named by the gateway configuration.
@@ -540,6 +543,31 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
   }
 
   /**
+   * Answer one `/api/space/internal/*` request from a per-user runtime.
+   *
+   * No browser cookie or CSRF token participates; the runtime presents a
+   * short-lived capability token, and the owner id comes from its verified
+   * claims rather than the request body.
+   * @param request - incoming request.
+   * @param response - browser response.
+   * @param url - parsed request URL.
+   */
+  const handleSpaceInternal = async (request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
+    if (deps.space === undefined || deps.spaceCapability === undefined) {
+      sendApiError(response, 503, 'space-disabled')
+      return
+    }
+    const authorization = headerValue(request.headers, 'authorization')
+    const token = authorization !== undefined && authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : ''
+    const claims = deps.spaceCapability.verify(token)
+    if (claims === undefined) {
+      sendApiError(response, 401, 'session-invalid')
+      return
+    }
+    await deps.space.handleInternal(request, response, url, claims.userId)
+  }
+
+  /**
    * Route one unauthenticated or authenticated non-platform request.
    * @param request - incoming request.
    * @param response - browser response.
@@ -668,6 +696,10 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     }
     if (pathname === INTEGRATION_API_PREFIX || pathname.startsWith(`${INTEGRATION_API_PREFIX}/`)) {
       await handleIntegration(request, response, url)
+      return
+    }
+    if (pathname === SPACE_INTERNAL_PREFIX || pathname.startsWith(`${SPACE_INTERNAL_PREFIX}/`)) {
+      await handleSpaceInternal(request, response, url)
       return
     }
     if (pathname === SPACE_API_PREFIX || pathname.startsWith(`${SPACE_API_PREFIX}/`)) {

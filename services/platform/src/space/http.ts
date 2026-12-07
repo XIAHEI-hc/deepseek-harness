@@ -21,12 +21,16 @@ import type { AssetStatus, BindingScope, SpaceSource } from './types.ts'
 /** URL prefix owned by the asset space. */
 export const SPACE_API_PREFIX = '/api/space/v1'
 
+/** Internal prefix used by the per-user runtime capability. */
+export const SPACE_INTERNAL_PREFIX = '/api/space/internal'
+
 /** Largest buffered JSON body the space router accepts. */
 const MAX_JSON_BYTES = 1024 * 1024
 
 /** Report whether a path belongs to the asset-space surface. */
 export function isSpacePath(pathname: string): boolean {
   return pathname === SPACE_API_PREFIX || pathname.startsWith(`${SPACE_API_PREFIX}/`)
+    || pathname === SPACE_INTERNAL_PREFIX || pathname.startsWith(`${SPACE_INTERNAL_PREFIX}/`)
 }
 
 /** Browser router of the asset space. */
@@ -67,6 +71,104 @@ export class SpaceHttp {
         throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
       }
       await this.route(method, segments, request, response, url, actor)
+    } catch (error) {
+      this.fail(response, error, requestId)
+    }
+  }
+
+  /**
+   * Handle one `/api/space/internal/*` request from a per-user runtime.
+   *
+   * The gateway has already verified the runtime capability; the owner comes
+   * from its claims, so no body field may select another user's resources.
+   * @param request - runtime request.
+   * @param response - runtime response.
+   * @param url - parsed request URL.
+   * @param ownerId - user id from the verified capability.
+   * @returns a promise settling after the response is written.
+   */
+  async handleInternal(request: IncomingMessage, response: ServerResponse, url: URL, ownerId: string): Promise<void> {
+    const requestId = requestIdOf(request)
+    const method = (request.method ?? 'GET').toUpperCase()
+    const segments = url.pathname.slice(SPACE_INTERNAL_PREFIX.length).split('/').filter(segment => segment !== '')
+    const actor: SpaceActor = { ownerId, sessionId: `runtime:${ownerId}`, requestId }
+    try {
+      if (this.service === undefined) throw new SpaceError('space-disabled', 503, 'The asset space is not enabled on this deployment.')
+      const [head, id, tail] = segments
+      if (head === 'deliveries') {
+        if (id === 'stage' && tail === undefined) {
+          expectMethod(method, ['POST'])
+          const sessionId = requiredQuery(url, 'sessionId')
+          const seq = queryInteger(url, 'seq')
+          const itemIndex = queryInteger(url, 'index')
+          const name = requiredQuery(url, 'name')
+          const mime = url.searchParams.get('mime') ?? 'application/octet-stream'
+          const bytes = await readBodyBytes(request, this.service.config.maxAssetBytes)
+          const staged = await this.service.stageDelivery({ ownerId, sessionId, seq, itemIndex, name, mime, bytes })
+          sendJson(response, 201, staged, requestId)
+          return
+        }
+        if (id === 'retry' && tail === undefined) {
+          expectMethod(method, ['POST'])
+          const sessionId = requiredQuery(url, 'sessionId')
+          const seq = queryInteger(url, 'seq')
+          const itemIndex = queryInteger(url, 'index')
+          sendJson(response, 202, { requeued: this.service.retryDelivery(ownerId, sessionId, seq, itemIndex) }, requestId)
+          return
+        }
+        if (id === undefined && tail === undefined) {
+          expectMethod(method, ['GET'])
+          const sessionId = requiredQuery(url, 'sessionId')
+          const seq = queryInteger(url, 'seq')
+          const itemIndex = queryInteger(url, 'index')
+          const status = this.service.deliveryStatus(ownerId, sessionId, seq, itemIndex)
+          if (status === undefined) throw new SpaceError('not-found', 404, 'The delivery does not exist.')
+          sendJson(response, 200, status, requestId)
+          return
+        }
+      }
+      if (head === 'runs' && tail === undefined) {
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        if (id === 'prepare') {
+          expectMethod(method, ['POST'])
+          const projectId = stringField(body, 'projectId')
+          const inputs = await this.service.prepareRun(actor, {
+            runId: requiredString(body, 'runId'),
+            sessionId: requiredString(body, 'sessionId'),
+            workspaceId: requiredString(body, 'workspaceId'),
+            generation: requiredInteger(body, 'generation'),
+            ...(projectId === undefined ? {} : { projectId }),
+          })
+          sendJson(response, 201, { items: inputs }, requestId)
+          return
+        }
+        if (id === 'authorize') {
+          expectMethod(method, ['POST'])
+          const inputs = await this.service.authorizeRun(actor, requiredString(body, 'runId'), requiredInteger(body, 'generation'))
+          sendJson(response, 200, { items: inputs }, requestId)
+          return
+        }
+      }
+      if (head === 'sessions' && id !== undefined && tail === 'assets' && segments.length === 3) {
+        if (method === 'GET') {
+          sendJson(response, 200, { items: this.service.sessionBindings(ownerId, id) }, requestId)
+          return
+        }
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const binding = await this.service.bindSession(actor, id, requiredString(body, 'assetId'), requiredString(body, 'versionId'))
+        sendJson(response, 201, binding, requestId)
+        return
+      }
+      if (head === 'sessions' && id !== undefined && tail === 'revoke' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        const revoked = await this.service.revokeSessionAccess(actor, id)
+        sendJson(response, 200, { revoked }, requestId)
+        return
+      }
+      throw new SpaceError('not-found', 404, 'The internal route does not exist.')
     } catch (error) {
       this.fail(response, error, requestId)
     }
@@ -422,6 +524,48 @@ function parseLimit(url: URL): number | undefined {
   if (raw === null) return undefined
   if (!/^\d+$/.test(raw)) throw new SpaceError('invalid-request', 400, 'limit must be a positive integer.')
   return Number(raw)
+}
+
+
+/** Read one required query parameter. */
+function requiredQuery(url: URL, name: string): string {
+  const value = url.searchParams.get(name)
+  if (value === null || value === '') throw new SpaceError('invalid-request', 400, `${name} is required.`)
+  return value
+}
+
+/** Read one required non-negative integer query parameter. */
+function queryInteger(url: URL, name: string): number {
+  const value = requiredQuery(url, name)
+  if (!/^\d+$/.test(value)) throw new SpaceError('invalid-request', 400, `${name} must be a non-negative integer.`)
+  return Number(value)
+}
+
+/** Read one required string body field. */
+function requiredString(body: Readonly<Record<string, unknown>>, field: string): string {
+  const value = body[field]
+  if (typeof value !== 'string' || value === '') throw new SpaceError('invalid-request', 400, `${field} is required.`)
+  return value
+}
+
+/** Read one required non-negative integer body field. */
+function requiredInteger(body: Readonly<Record<string, unknown>>, field: string): number {
+  const value = body[field]
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new SpaceError('invalid-request', 400, `${field} must be a non-negative integer.`)
+  return value
+}
+
+/** Read one raw request body with a hard size limit. */
+async function readBodyBytes(request: IncomingMessage, maxBytes: number): Promise<Uint8Array> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
+    size += buffer.length
+    if (size > maxBytes) throw new SpaceError('upload-too-large', 413, 'The delivery body exceeds the maximum asset size.')
+    chunks.push(buffer)
+  }
+  return Buffer.concat(chunks)
 }
 
 /** Write one JSON response. */
