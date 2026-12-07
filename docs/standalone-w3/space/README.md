@@ -37,7 +37,7 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 
 | 阶段 | 服务端 | 网页端 | 报告 |
 |---|---|---|---|
-| S00 | 基线核对完成 | 未开始 | 见 `results/evidence/S00-01-source.log` |
+| S00 | 基线核对完成；双身份与真实 W3 启动 BLOCKED | 未开始 | [S00.md](reports/S00.md) |
 | S01 | 未开始 | 未开始 | — |
 | S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
 | S03–S06 | 部分接口已就绪 | 未开始 | — |

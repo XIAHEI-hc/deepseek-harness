@@ -1,0 +1,9 @@
+# S00-02 双身份同名项目与同名文件
+time: 2026-12-07T20:12:59.6194300+08:00
+2026-12-07T20:12:37.2706343+08:00
+
+状态: BLOCKED
+缺少: W3_CLIENT_ID, W3_CLIENT_SECRET, W3_AUTHORIZE_URL, W3_TOKEN_URL, W3_USERINFO_URL, W3_REDIRECT_URI
+缺少: 两个可用的 W3 测试账号与已登记回调域名
+本机仅 AUTH_MODE=mock，无法产生真实 W3 证据；模拟结果不得写成生产通过
+复现: AUTH_MODE=w3 设置上述变量后运行双身份浏览器流程并保存脱敏截图与哈希
