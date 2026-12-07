@@ -58,6 +58,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [tab, setTab] = useState<SpaceTab>('all')
   const [query, setQuery] = useState('')
   const [folderId, setFolderId] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
   const [overview, setOverview] = useState<SpaceOverview | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState<string | undefined>(undefined)
@@ -71,15 +72,19 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [impact, setImpact] = useState<{ readonly asset: SpaceAssetView; readonly value: SpaceImpact } | undefined>(undefined)
   const sequence = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
+  const triggerRef = useRef<HTMLElement | null>(null)
 
   const filter = useMemo<SpaceAssetFilter>(() => {
-    const base: SpaceAssetFilter = folderId === '' ? {} : { folderId }
+    const base: SpaceAssetFilter = {
+      ...(folderId === '' ? {} : { folderId }),
+      ...(typeFilter === '' ? {} : { type: typeFilter }),
+    }
     if (tab === 'mine') return { ...base, source: 'upload' }
     if (tab === 'ai') return { ...base, source: 'delivery' }
     if (tab === 'favorites') return { ...base, favorite: true }
     if (tab === 'trash') return { ...base, status: 'trashed' }
     return base
-  }, [folderId, tab])
+  }, [folderId, tab, typeFilter])
 
   const reload = useCallback(async (): Promise<void> => {
     const current = sequence.current + 1
@@ -116,7 +121,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   useEffect(() => {
     if (selected === undefined) return
     const onKey = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') setSelected(undefined)
+      if (event.key === 'Escape') closeDetail()
     }
     globalThis.addEventListener('keydown', onKey)
     return () => { globalThis.removeEventListener('keydown', onKey) }
@@ -148,6 +153,14 @@ export function SpacePage(props: SpacePageProps): ReactNode {
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
     }
+  }
+
+  const closeDetail = (): void => {
+    setSelected(undefined)
+    setImpact(undefined)
+    const trigger = triggerRef.current
+    triggerRef.current = null
+    if (trigger !== null) queueMicrotask(() => { trigger.focus() })
   }
 
   const loadMore = async (): Promise<void> => {
@@ -210,6 +223,14 @@ export function SpacePage(props: SpacePageProps): ReactNode {
             aria-label={t('searchPlaceholder')}
             onChange={(event) => { setQuery(event.target.value) }}
           />
+          <select className={css.search} value={typeFilter} aria-label={t('typeFilter')} onChange={(event) => { setTypeFilter(event.target.value) }}>
+            <option value="">{t('typeAll')}</option>
+            <option value="image">{t('typeImage')}</option>
+            <option value="text">{t('typeText')}</option>
+            <option value="pdf">{t('typePdf')}</option>
+            <option value="archive">{t('typeArchive')}</option>
+            <option value="other">{t('typeOther')}</option>
+          </select>
           <button type="button" className={css.button} disabled={uploading} onClick={() => { fileInput.current?.click() }}>
             {uploading ? t('uploading') : t('upload')}
           </button>
@@ -293,7 +314,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
       )}
 
       {selected === undefined ? null : (
-        <div className={css.overlay} role="presentation" onClick={() => { setSelected(undefined) }}>
+        <div className={css.overlay} role="presentation" onClick={closeDetail}>
           <aside
             className={css.drawer}
             role="dialog"
@@ -303,7 +324,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
           >
             <header className={css.detailHead}>
               <h2 className={css.detailTitle}>{selected.name}</h2>
-              <button type="button" className={css.button} onClick={() => { setSelected(undefined) }}>{t('close')}</button>
+              <button type="button" className={css.button} onClick={closeDetail}>{t('close')}</button>
             </header>
             <dl className={css.detailList}>
               <dt>{t('version')}</dt><dd>{t('versionLine', { n: selected.version.ordinal })}</dd>
@@ -361,7 +382,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
                       const target = impact
                       setImpact(undefined)
                       void props.trash(target.asset.id, true, target.value.revision).then(async () => {
-                        setSelected(undefined)
+                        closeDetail()
                         await reload()
                       })
                     }}

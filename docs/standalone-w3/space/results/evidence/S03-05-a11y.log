@@ -1,0 +1,13 @@
+# S03-05 empty, no-result, network failure, upload failure, narrow keyboard, axe
+time: 2026-12-07T23:02:32.4285983+08:00
+2026-12-07T23:02:21.1540588+08:00
+platform: mock, process runtime; browser: Chromium 1440x900 then 390x844
+
+observed:
+- assets request aborted: role=alert shows 资料加载失败 / Failed to fetch / 重试; retry after unroute loads 50 rows
+- search no-such-file-xyz: 没有匹配的资料 (screenshot)
+- upload POST aborted: alert shows 上传失败：Failed to fetch and 重试; upload button is disabled while uploading
+- narrow 390x844: keyboard focus on a row, Enter opens the dialog, Escape closes it and focus returns to the same row button
+- axe-core 4.10.2 on the panel section with wcag2a/wcag2aa: 0 violations
+
+not covered: duplicate-submit timing under a slow upload, and axe on the drawer open state
