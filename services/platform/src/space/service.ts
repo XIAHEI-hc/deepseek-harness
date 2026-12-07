@@ -548,6 +548,25 @@ export class SpaceService {
   }
 
   /**
+   * Bind one conversation version from a capability-authenticated runtime.
+   *
+   * The per-user runtime is the trusted host for its own conversations, so this
+   * entry skips the browser policy bridge while keeping the same ownership and
+   * asset-state checks.
+   * @param ownerId - user id from the verified capability.
+   * @param sessionId - conversation id the runtime owns.
+   * @param assetId - asset id.
+   * @param versionId - version id.
+   * @returns the active binding.
+   */
+  bindSessionInternal(ownerId: string, sessionId: string, assetId: string, versionId: string): SpaceBinding {
+    this.assertEnabled()
+    const binding = this.store.bindSession(ownerId, { sessionId, assetId, versionId, grantedBy: `runtime:${ownerId}` }, this.now())
+    this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'binding.session.add', targetId: binding.id, requestId: `runtime-${ownerId}`, result: 'success', createdAt: this.now() })
+    return binding
+  }
+
+  /**
    * Revoke one conversation binding.
    * @param actor - authenticated actor.
    * @param bindingId - binding id.
@@ -581,14 +600,38 @@ export class SpaceService {
     if (scope.workspaceId !== input.workspaceId) {
       throw new SpaceError('scope-mismatch', 409, 'The run workspace does not match the conversation project.')
     }
-    const projectId = input.projectId ?? scope.projectId ?? undefined
+    return this.createRunManifest(actor.ownerId, input.runId, scope.sessionId, scope.workspaceId, input.generation, input.projectId ?? scope.projectId ?? undefined)
+  }
+
+  /**
+   * Prepare one run from a capability-authenticated runtime.
+   * @param ownerId - user id from the verified capability.
+   * @param input - run identity and the runtime's resolved scope.
+   * @returns the manifest rows.
+   */
+  prepareRunInternal(ownerId: string, input: { readonly runId: string; readonly sessionId: string; readonly workspaceId: string; readonly generation: number; readonly projectId?: string | undefined }): RunInputRow[] {
+    this.assertEnabled()
+    return this.createRunManifest(ownerId, input.runId, input.sessionId, input.workspaceId, input.generation, input.projectId)
+  }
+
+  /**
+   * Create the run manifest and its durable row.
+   * @param ownerId - owning user.
+   * @param runId - run id.
+   * @param sessionId - conversation id.
+   * @param workspaceId - resolved workspace id.
+   * @param generation - runtime generation.
+   * @param projectId - resolved project, or undefined.
+   * @returns the manifest rows.
+   */
+  private createRunManifest(ownerId: string, runId: string, sessionId: string, workspaceId: string, generation: number, projectId: string | undefined): RunInputRow[] {
     const reasons = new Map<string, Set<string>>()
     const rows = new Map<string, RunInputRow>()
     const collect = (bindings: readonly SpaceBinding[], reason: string): void => {
       for (const binding of bindings) {
         const existing = rows.get(binding.versionId)
         if (existing === undefined) {
-          const content = this.store.content(actor.ownerId, binding.versionId)
+          const content = this.store.content(ownerId, binding.versionId)
           rows.set(binding.versionId, { alias: '', versionId: binding.versionId, sha256: content.sha256, size: content.size, grantReasons: [] })
         }
         const set = reasons.get(binding.versionId) ?? new Set<string>()
@@ -596,8 +639,8 @@ export class SpaceService {
         reasons.set(binding.versionId, set)
       }
     }
-    if (projectId !== undefined) collect(this.store.listBindings(actor.ownerId, 'project', projectId), 'project')
-    collect(this.store.listBindings(actor.ownerId, 'session', scope.sessionId), 'session-selection')
+    if (projectId !== undefined) collect(this.store.listBindings(ownerId, 'project', projectId), 'project')
+    collect(this.store.listBindings(ownerId, 'session', sessionId), 'session-selection')
     const ordered = [...rows.values()].sort((left, right) => left.versionId.localeCompare(right.versionId))
     const inputs = ordered.map((row, index) => ({
       ...row,
@@ -605,8 +648,8 @@ export class SpaceService {
       grantReasons: [...(reasons.get(row.versionId) ?? new Set<string>())].sort() as RunInputRow['grantReasons'],
     }))
     const expiresAt = new Date(this.clock().getTime() + this.config.runTtlMs).toISOString()
-    this.store.createRun(actor.ownerId, { runId: input.runId, sessionId: scope.sessionId, workspaceId: scope.workspaceId, generation: input.generation, expiresAt, inputs }, this.now())
-    this.audit(actor, 'run.prepare', input.runId, 'success')
+    this.store.createRun(ownerId, { runId, sessionId, workspaceId, generation, expiresAt, inputs }, this.now())
+    this.store.appendEvent({ ownerId, actor: `runtime:${ownerId}`, action: 'run.prepare', targetId: runId, requestId: `runtime-${runId}`, result: 'success', createdAt: this.now() })
     return inputs
   }
 
@@ -628,6 +671,23 @@ export class SpaceService {
     if (run.generation !== generation) throw new SpaceError('stale-generation', 409, 'The run generation changed.')
     await this.policy.session(actor.ownerId, run.sessionId, { workspaceId: run.workspaceId, generation: run.generation })
     return this.store.runInputs(actor.ownerId, runId)
+  }
+
+  /**
+   * Re-authorize one run from a capability-authenticated runtime.
+   * @param ownerId - user id from the verified capability.
+   * @param runId - run id.
+   * @param generation - runtime generation.
+   * @returns the manifest rows.
+   */
+  authorizeRunInternal(ownerId: string, runId: string, generation: number): RunInputRow[] {
+    this.assertEnabled()
+    const run = this.store.getRun(ownerId, runId)
+    if (run === undefined) throw new SpaceError('not-found', 404, 'The run does not exist.')
+    if (run.state !== 'prepared' && run.state !== 'started') throw new SpaceError('stale-generation', 409, 'The run is no longer active.')
+    if (Date.parse(run.expiresAt) <= this.clock().getTime()) throw new SpaceError('stale-generation', 409, 'The run manifest expired.')
+    if (run.generation !== generation) throw new SpaceError('stale-generation', 409, 'The run generation changed.')
+    return this.store.runInputs(ownerId, runId)
   }
 
   /**

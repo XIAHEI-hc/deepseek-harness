@@ -133,7 +133,7 @@ export class SpaceHttp {
         if (id === 'prepare') {
           expectMethod(method, ['POST'])
           const projectId = stringField(body, 'projectId')
-          const inputs = await this.service.prepareRun(actor, {
+          const inputs = this.service.prepareRunInternal(ownerId, {
             runId: requiredString(body, 'runId'),
             sessionId: requiredString(body, 'sessionId'),
             workspaceId: requiredString(body, 'workspaceId'),
@@ -145,7 +145,7 @@ export class SpaceHttp {
         }
         if (id === 'authorize') {
           expectMethod(method, ['POST'])
-          const inputs = await this.service.authorizeRun(actor, requiredString(body, 'runId'), requiredInteger(body, 'generation'))
+          const inputs = this.service.authorizeRunInternal(ownerId, requiredString(body, 'runId'), requiredInteger(body, 'generation'))
           sendJson(response, 200, { items: inputs }, requestId)
           return
         }
@@ -158,7 +158,7 @@ export class SpaceHttp {
         expectMethod(method, ['POST'])
         const body = await readJson(request)
         rejectIdentityFields(body)
-        const binding = await this.service.bindSession(actor, id, requiredString(body, 'assetId'), requiredString(body, 'versionId'))
+        const binding = this.service.bindSessionInternal(ownerId, id, requiredString(body, 'assetId'), requiredString(body, 'versionId'))
         sendJson(response, 201, binding, requestId)
         return
       }

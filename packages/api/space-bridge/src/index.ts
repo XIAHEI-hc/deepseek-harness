@@ -1,0 +1,97 @@
+/**
+ * Runtime-side bridge that archives finished AI deliveries into the W3 asset
+ * space.
+ *
+ * The platform mounts this plugin only in a W3 runtime with
+ * `DSH_SPACE_API_URL` and `DSH_SPACE_CAPABILITY_TOKEN` set. On each
+ * `deliverables/presented` event it snapshots exactly the declared files and
+ * posts their bytes to the internal platform surface. It never scans a
+ * directory, never archives intermediate files, and never sends a host path to
+ * the platform.
+ *
+ * @module @deepseek-ai/dsh-api-space-bridge
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-tool-present/types'
+import { archivePresented, type ArchiveTarget } from './archive.ts'
+
+export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } from './archive.ts'
+
+/** Stable Loader identity. */
+export const name = 'space-bridge'
+
+/** No Cordis service is required; the bridge listens on the session event bus. */
+export const inject = [] as const
+
+/** Platform connection and delivery limits. */
+export interface Config {
+  /** Platform gateway origin, for example `http://platform:8080`. */
+  apiUrl: string
+  /** Short-lived runtime capability token. */
+  capability: string
+  /** Largest delivery the bridge will snapshot, in bytes. */
+  maxFileBytes: number
+  /** Longest one staging request may take, in milliseconds. */
+  timeoutMs: number
+}
+
+/** Schemastery validation for {@link Config}. */
+export const Config: z<Config> = z.object({
+  apiUrl: z.string(),
+  capability: z.string(),
+  maxFileBytes: z.number().default(100 * 1024 * 1024),
+  timeoutMs: z.number().default(15_000),
+})
+
+/**
+ * Register the delivery listener.
+ * @param ctx - runtime context.
+ * @param config - platform URL, capability, and limits.
+ */
+export function apply(ctx: Context, config: Config): void {
+  validate(config)
+  const target: ArchiveTarget = {
+    apiUrl: config.apiUrl,
+    capability: config.capability,
+    maxFileBytes: config.maxFileBytes,
+    timeoutMs: config.timeoutMs,
+  }
+  ctx.on('session/event', (session: Session, event) => {
+    if (event.type !== 'deliverables/presented') return
+    void archivePresented(target, session.id, event.seq, session.header.cwd, event.data).then((outcomes) => {
+      for (const outcome of outcomes) {
+        if (outcome.ok) continue
+        ctx.logger.warn(`space-bridge: delivery ${String(outcome.index)} not staged (${outcome.code ?? 'unknown'})`)
+      }
+    }, (error: unknown) => {
+      ctx.logger.warn(`space-bridge: delivery staging failed (${error instanceof Error ? error.message : 'unknown'})`)
+    })
+  })
+}
+
+/**
+ * Refuse an unusable configuration at load time.
+ * @param config - candidate configuration.
+ * @throws {Error} when the URL, capability, or limits are invalid.
+ */
+function validate(config: Config): void {
+  let url: URL
+  try {
+    url = new URL(config.apiUrl)
+  } catch {
+    throw new Error('space-bridge: apiUrl must be an absolute HTTP(S) URL')
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('space-bridge: apiUrl must use http or https')
+  }
+  if (config.capability.trim() === '') throw new Error('space-bridge: capability is required')
+  if (!Number.isSafeInteger(config.maxFileBytes) || config.maxFileBytes < 1) {
+    throw new Error('space-bridge: maxFileBytes must be a positive integer')
+  }
+  if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 100) {
+    throw new Error('space-bridge: timeoutMs must be a positive integer of at least 100')
+  }
+}
