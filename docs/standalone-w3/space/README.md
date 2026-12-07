@@ -37,15 +37,22 @@ pnpm exec tsc -p services/platform/tsconfig.json --noEmit
 
 | 阶段 | 服务端 | 网页端 | 报告 |
 |---|---|---|---|
-| S00 | 基线核对完成；双身份与真实 W3 启动 BLOCKED | 未开始 | [S00.md](reports/S00.md) |
-| S01 | 策略与隔离参数完成；真实容器检查 BLOCKED | 未开始 | [S01.md](reports/S01.md) |
-| S02 | 已完成并通过本地证据 | 不需要 | [S02.md](reports/S02.md) |
-| S03 | 真实 Mock 浏览器完成入口/切号/筛选分页/两级目录/收藏/预览/失败态/axe | 面板/API/组件测试完成 | [S03.md](reports/S03.md) |
-| S04 | 草稿选择、失效拒绝、聊天附件复用、运行输入物化完成；模型读取受容器阻塞 | 选择器已注册 | — |
-| S05 | 归档器、内部能力、Runtime 桥、卡片状态/重试、返回来源与新对话动作完成；真实模型录像待补 | 未开始 | [S05.md](reports/S05.md) |
-| S06 | 项目绑定、固定版本、回答快照、目录一致性守卫完成 | 项目页未接入 | [S06.md](reports/S06.md) |
-| S07 | 服务端与影响提示完成；缺浏览器录像 | 未开始 | [S07.md](reports/S07.md) |
-| S08 | 服务层完成；管理命令未接入 | — | [S08.md](reports/S08.md) |
-| S09 | 真实 W3/容器/模型/性能检查 BLOCKED | — | — |
+| S00 | 基线与恢复演练完成；真实 W3 双身份 BLOCKED | 切号隔离以 Mock 身份验证 | [S00.md](reports/S00.md) |
+| S01 | 策略与隔离参数完成；真实容器检查 BLOCKED | 不涉及 | [S01.md](reports/S01.md) |
+| S02 | SQLite/PostgreSQL 存储、配额、版本完成 | 不涉及 | [S02.md](reports/S02.md) |
+| S03 | 真实 Mock 浏览器完成入口/切号/筛选分页/两级目录/收藏/预览/失败态/axe | 面板、详情、选择器完成 | [S03.md](reports/S03.md) |
+| S04 | 草稿选择、失效拒绝、聊天附件复用、运行输入物化、来源归档同步完成 | 选择器与输入框动作完成 | [S04.md](reports/S04.md) |
+| S05 | 归档器、内部能力、Runtime 桥、卡片状态/重试、返回来源与新对话完成 | 交付卡动作完成；真实模型录像待补 | [S05.md](reports/S05.md) |
+| S06 | 项目绑定、固定版本、回答快照、目录一致性守卫完成 | 面板删除影响已接入；项目页未接入 | [S06.md](reports/S06.md) |
+| S07 | 影响预检/回收站/审计完成 | 真实浏览器删除流程录像完成 | [S07.md](reports/S07.md) |
+| S08 | 旧数据扫描/映射/校验/回退服务完成 | 管理子命令未接入 `main.ts` | [S08.md](reports/S08.md) |
+| S09 | 性能与发布演练完成；真实 W3/容器/告警 BLOCKED | 不涉及 | [S09.md](reports/S09.md) |
 
-真实 W3 身份、真实容器与真实模型未接入时，相关编号只记录本地或模拟证据，状态保持 TODO 或 BLOCKED。
+当前 `results/RESULTS.csv`：**42 PASS、8 BLOCKED、4 TODO**。逐条状态以该表为准。
+
+## 交接文档
+
+- [UPGRADE.md](UPGRADE.md)：数据布局、配置、升级、关闭开关、回退、队列与完整性处置。
+- [RISKS.md](RISKS.md)：代码完成/模拟/真实环境/上线口径与遗留风险。
+- [DESIGN.md](DESIGN.md)：模块边界与数据流。
+- [BLOCKERS.md](BLOCKERS.md)：外部依赖缺失清单。
