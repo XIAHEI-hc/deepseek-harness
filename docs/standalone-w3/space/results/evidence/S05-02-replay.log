@@ -1,0 +1,15 @@
+# S05-02 a replayed delivery event creates one version and one charge
+time: 2026-12-07T21:06:03.0445347+08:00
+2026-12-07T21:05:38.6880337+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'replayed event' services/platform/tests/space.outbox.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.outbox.spec.ts (9 tests | 8 skipped) 65ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 8 skipped (9)
+   Start at  21:05:40
+   Duration  674ms (transform 196ms, setup 0ms, import 267ms, tests 65ms, environment 0ms)
+
+exit=0

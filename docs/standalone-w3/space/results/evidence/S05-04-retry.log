@@ -1,0 +1,15 @@
+# S05-04 failure, lease recovery, and operator retry
+time: 2026-12-07T21:06:03.0465361+08:00
+2026-12-07T21:05:44.4776750+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'retries a failed snapshot|worker crashed|marks a delivery failed' services/platform/tests/space.outbox.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.outbox.spec.ts (9 tests | 6 skipped) 271ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed | 6 skipped (9)
+   Start at  21:05:46
+   Duration  892ms (transform 213ms, setup 0ms, import 295ms, tests 271ms, environment 0ms)
+
+exit=0

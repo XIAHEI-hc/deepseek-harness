@@ -1,0 +1,15 @@
+# S05-03 archival uses the delivery-time snapshot
+time: 2026-12-07T21:06:03.0455366+08:00
+2026-12-07T21:05:41.6186453+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'staged bytes|snapshot is missing' services/platform/tests/space.outbox.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.outbox.spec.ts (9 tests | 7 skipped) 134ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 7 skipped (9)
+   Start at  21:05:43
+   Duration  804ms (transform 204ms, setup 0ms, import 283ms, tests 134ms, environment 0ms)
+
+exit=0

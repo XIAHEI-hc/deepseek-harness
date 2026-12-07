@@ -1,0 +1,15 @@
+# S05-01 only the explicit delivered file is archived
+time: 2026-12-07T21:06:03.0357752+08:00
+2026-12-07T21:05:35.8738795+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'archives only the delivered file' services/platform/tests/space.outbox.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.outbox.spec.ts (9 tests | 8 skipped) 67ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 8 skipped (9)
+   Start at  21:05:37
+   Duration  613ms (transform 177ms, setup 0ms, import 241ms, tests 67ms, environment 0ms)
+
+exit=0
