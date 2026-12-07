@@ -123,7 +123,7 @@ export function ComposerSpacePicker(props: ComposerSpacePickerProps): ReactNode 
                     />
                     <span>{asset.name}</span>
                   </label>
-                  <span className={css.meta}>V{asset.version.ordinal} · {formatBytes(asset.version.size)}</span>
+                  <span className={css.meta}>{t('versionLine', { n: asset.version.ordinal })} · {formatBytes(asset.version.size)}</span>
                 </li>
               ))}
             </ul>
