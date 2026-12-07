@@ -15,6 +15,7 @@
 - 缺少：真实模型端点与 `DEEPSEEK_API_KEY`。
 - 影响：S01-03、S01-04、S01-06 的容器模式端到端检查；S09-02 的模型读取随机标记；S05-05 的真实交付卡录像。
 - S01-04 另有一个代码缺口：`buildTaskContainerArgs` 没有调用点，真实任务执行器尚未接入。
+- 容器模式的真实运行时容器可以在 WSL 内启动，但 Windows 平台进程无法路由到 WSL 用户定义网桥，探针超时后容器被回收；需要在 Linux 主机执行该端到端检查。
 - 本机 Windows 主机通过路径转换脚本运行了真实容器用例；Linux 生产主机不需要转换。
 - 解除方式：用 `deploy/scripts/build-runtime-image.sh` 构建镜像，在隔离主机启动 `DSH_RUNTIME_KIND=container`，模型凭据只注入测试实例。
 

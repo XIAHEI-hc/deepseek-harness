@@ -15,3 +15,9 @@ inspect (docker inspect):
   Env: PATH/NODE_VERSION/YARN_VERSION/DSH_HOME/HOME/DSH_AGENTS_HOME/TMPDIR/TSX_TSCONFIG_PATH/NO_COLOR; no platform secret or capability token
 
 limit: this inspects the task-container argv; the runtime-profile container mode on this Windows host cannot route to the container bridge, so S01-03 entry probes and S01-06 real revocation remain BLOCKED
+
+2026-12-08 actual runtime container attempt:
+- started the platform with DSH_RUNTIME_KIND=container, dsh-runtime:2026.11.23.7, dsh-private network and the Windows->WSL wrapper
+- the runtime container started (dsh-rt-... running) but the platform readiness probe could not route from Windows to the WSL user-defined bridge
+- supervisor reported RUNTIME_START_TIMEOUT and removed the container, so it could not be inspected after the failure
+- this confirms the remaining S01-04 blocker is host routing plus the missing task-executor call site, not the container argv
