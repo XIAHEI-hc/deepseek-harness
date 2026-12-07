@@ -22,3 +22,8 @@ follow-up probe (same mock platform, seeded 55 uploads):
 - source tabs: 我的上传 50, AI 生成 0
 - created folder 测试文件夹2, renamed seed-0001.txt to 已重命名.txt and moved it into the folder
 - folder view and name search both show 已重命名.txt (one row)
+
+type and duplicate-name probe:
+- uploaded 同名资料.txt four times; search shows four rows with distinct sizes/timestamps
+- type filter 文本 -> 4 rows; 图片 -> 0 rows; source 我的上传 -> 4; AI 生成 -> 0
+- pagination earlier: first page 50, 加载更多 -> 60
