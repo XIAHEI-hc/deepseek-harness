@@ -1,0 +1,15 @@
+# S06-01 imported legacy and new personal material listed once
+time: 2026-12-07T21:37:00.5403914+08:00
+2026-12-07T21:36:28.7778234+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'lists an imported legacy' services/platform/tests/space.project.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.project.spec.ts (7 tests | 6 skipped) 153ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 6 skipped (7)
+   Start at  21:36:31
+   Duration  966ms (transform 286ms, setup 0ms, import 386ms, tests 153ms, environment 0ms)
+
+exit=0

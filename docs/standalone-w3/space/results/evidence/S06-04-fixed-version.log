@@ -1,0 +1,15 @@
+# S06-04 project stays on V1 while personal asset moves to V2
+time: 2026-12-07T21:37:00.5587889+08:00
+2026-12-07T21:36:40.2757441+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'keeps a project on its fixed version' services/platform/tests/space.project.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.project.spec.ts (7 tests | 6 skipped) 184ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 6 skipped (7)
+   Start at  21:36:43
+   Duration  897ms (transform 267ms, setup 0ms, import 357ms, tests 184ms, environment 0ms)
+
+exit=0

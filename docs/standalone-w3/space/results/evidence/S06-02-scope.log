@@ -1,0 +1,15 @@
+# S06-02 two sessions share project material, third project excluded
+time: 2026-12-07T21:37:00.5547476+08:00
+2026-12-07T21:36:32.6937698+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'two sessions of one project|chat-private selection' services/platform/tests/space.project.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.project.spec.ts (7 tests | 5 skipped) 256ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 5 skipped (7)
+   Start at  21:36:35
+   Duration  991ms (transform 273ms, setup 0ms, import 371ms, tests 256ms, environment 0ms)
+
+exit=0

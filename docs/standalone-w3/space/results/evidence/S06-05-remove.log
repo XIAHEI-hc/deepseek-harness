@@ -1,0 +1,15 @@
+# S06-05 removing one project reference leaves others intact
+time: 2026-12-07T21:37:00.5593141+08:00
+2026-12-07T21:36:44.0866976+08:00
+command: pnpm exec vitest run --config services/platform/vitest.config.ts -t 'removes one project reference' services/platform/tests/space.project.spec.ts
+
+ RUN  v4.1.11 D:/Vibe_coding/deepseek-harness
+
+ ✓ services/platform/tests/space.project.spec.ts (7 tests | 6 skipped) 150ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 6 skipped (7)
+   Start at  21:36:46
+   Duration  913ms (transform 251ms, setup 0ms, import 348ms, tests 150ms, environment 0ms)
+
+exit=0
