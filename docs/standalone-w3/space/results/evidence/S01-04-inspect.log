@@ -1,0 +1,17 @@
+# S01-04 real task container inspection
+time: 2026-12-08T00:05:09.7036416+08:00
+2026-12-08T00:05:04.1552456+08:00
+launch: buildTaskMounts + buildTaskContainerArgs from services/platform/src/runtime/task-container.ts, image dsh-runtime:2026.11.23.7
+docker run args: --read-only --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m --cpus 0.5 --user 1000:1000
+
+inspect (docker inspect):
+  ReadonlyRootfs: true
+  NetworkMode: none
+  CapDrop: ["ALL"]
+  SecurityOpt: ["no-new-privileges"]
+  PidsLimit: 64, Memory: 268435456, NanoCpus: 500000000, User: 1000:1000
+  Binds: input:/input:ro, work:/work, output:/output, tmp:/tmp
+  Mounts: exactly /input (ro), /work, /output, /tmp; no docker.sock, no /srv/dsh, no /data, no user volume
+  Env: PATH/NODE_VERSION/YARN_VERSION/DSH_HOME/HOME/DSH_AGENTS_HOME/TMPDIR/TSX_TSCONFIG_PATH/NO_COLOR; no platform secret or capability token
+
+limit: this inspects the task-container argv; the runtime-profile container mode on this Windows host cannot route to the container bridge, so S01-03 entry probes and S01-06 real revocation remain BLOCKED
