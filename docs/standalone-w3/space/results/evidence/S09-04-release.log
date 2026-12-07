@@ -1,0 +1,17 @@
+# S09-04 release drill: switch, queue recovery, restart, rollback
+time: 2026-12-07T23:11:43.1220788+08:00
+2026-12-07T23:11:38.2034607+08:00
+isolated copy: .platform-dev/release; baseline snapshot: .platform-dev/release-baseline
+platform: mock identity, process runtime manager, SQLite, port 18084
+
+1. enabled baseline: 68 assets
+2. staged one delivery with a minted runtime capability (ses-release seq 1, sha256 1fce450e...), then stopped the platform before the archive timer
+3. disabled switch (DSH_SPACE_ENABLED=false): /auth/me 200, /api/space/v1/assets 503, assets still 68, outbox pending=1
+4. re-enabled: archive timer processed the pending delivery; assets 69, recovered sha256 matches the staged bytes; outbox ready=1
+5. second enabled restart: assets still 69 (no duplicate version)
+6. rollback to the baseline snapshot: assets 68, A-only hash af8f2dd3... unchanged, outbox empty
+7. export check: download of A-only returned sha256 af8f2dd3..., equal to the recorded version hash
+
+no asset was lost during the switch; the switch disabled the space API while authentication and the rest of the site stayed available; a queued delivery survived disable/restart and applied exactly once
+
+limits: restart of the current schema on a copied data set, not an N to N+1 migration; mock identity and process runtime only, no real W3 or container
