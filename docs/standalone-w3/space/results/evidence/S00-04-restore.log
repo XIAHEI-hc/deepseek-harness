@@ -1,0 +1,17 @@
+# S00-04 backup and restore into an isolated directory
+time: 2026-12-07T22:49:32.1066755+08:00
+2026-12-07T22:49:26.8726784+08:00
+source: .platform-dev/data + .platform-dev/space (durable identity, runtime registry, space metadata, blobs)
+backup: .platform-dev/s00-backup; restored copy: .platform-dev/s00-restored (isolated)
+procedure: stop platform -> copy while stopped -> sha256 manifest -> copy backup to restored -> manifest compare -> start restored platform on 127.0.0.1:18082 -> mock login -> compare API with the pre-backup database
+
+manifest: 70 files; backup and restored manifests byte-identical (sha256 of the JSON manifests equal)
+before: assets=61 versions=61 folders=2
+after restore: assets=61 versions=61 folders=2
+asset name+current-version sha256: 61 compared, 0 differences
+sessions=0 projects=0 before and after (the mock data had no conversations or projects)
+restarted platform answered login and space API on port 18082 from the restored directory
+
+difference table: empty
+
+limits: rehearsal compares durable files, space metadata and blobs; it does not exercise a W3 production backup service or cross-host restore
