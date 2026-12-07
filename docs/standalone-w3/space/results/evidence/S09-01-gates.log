@@ -11,3 +11,10 @@ GUI suite: pnpm run test:gui -> 865/871 files passed; 7 failures under the full 
 
 status: BLOCKED for the full gate only because the real Docker runtime image and W3 accounts are absent; all space-relevant platform and Web gates pass
 missing: DSH_RUNTIME_IMAGE + DSH_PLATFORM_DOCKER_TEST=1 for the container case; Windows symlink parity for present-open; isolated pnpm pack timing for the license bundle
+
+2026-12-07 Docker image attempt:
+- loaded deploy/release/dsh-runtime-2026.11.23.7.tar as dsh-runtime:2026.11.23.7
+- ran runtime.container-backend.spec with DSH_PLATFORM_DOCKER_TEST=1 and DSH_RUNTIME_IMAGE set
+- 12 tests passed, real container case failed: docker run exit 125
+- cause: Docker daemon runs in WSL2 while the test passes Windows temporary directories as bind mounts; the Windows->WSL path translation is not available to the container backend
+- the Docker skip therefore remains environment-bound, not a product failure
