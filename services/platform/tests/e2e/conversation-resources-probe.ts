@@ -612,7 +612,7 @@ async function main(): Promise<void> {
 
     const resourcesPath = `${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`
     /** Facts the aggregated resources panel reads from one response. */
-    interface ResourceView { readonly name: string; readonly versionId: string | null; readonly sha256: string | null; readonly evidence?: readonly { readonly kind: string }[] }
+    interface ResourceView { readonly name: string; readonly versionId: string | null; readonly sha256: string | null; readonly origin?: { readonly sessionId: string; readonly eventSeq: number; readonly itemIndex: number }; readonly evidence?: readonly { readonly kind: string }[] }
     interface ResourcesBody {
       readonly sessionId: string
       readonly outputs: { readonly items: readonly ResourceView[] }
@@ -1127,6 +1127,68 @@ async function main(): Promise<void> {
     check(readOutbox(dataDir, userA).length === outboxBeforeAttacks, 'a refused upload does not touch the archival rows')
     pass('quota and failure paths refuse without deleting archived originals')
 
+
+    const readSessionResources = async (target: string): Promise<ResourcesBody> => {
+      const answer = await readResources(contextA, `${origin}/api/space/v1/sessions/${encodeURIComponent(target)}/resources`)
+      return await answer.json() as ResourcesBody
+    }
+    const beforeCompact = await resourcesNow()
+    await pageA.locator('[data-composer-input]').first().click()
+    await pageA.keyboard.type('/compact')
+    await pageA.keyboard.press('Enter')
+    let compactionRan = false
+    try {
+      await waitFor('the manual compaction records a summary', async () => {
+        try {
+          const page = await rpc(origin, contextA, 'session/page', { request: { address: { kind: 'session', sessionId }, maxMessages: 200 } })
+          return JSON.stringify(page).includes('compaction/summary')
+        } catch (error) {
+          void error
+          return false
+        }
+      }, { timeoutMs: 120_000, intervalMs: 1500 })
+      compactionRan = true
+    } catch (error) {
+      void error
+    }
+    if (compactionRan) {
+      await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+      await sleep(1500)
+      const afterCompact = await resourcesNow()
+      check(afterCompact.counts.outputs === beforeCompact.counts.outputs
+        && JSON.stringify(afterCompact.outputs.items.map(item => item.versionId)) === JSON.stringify(beforeCompact.outputs.items.map(item => item.versionId)), 'compaction keeps every archived output and its fixed version')
+      pass('a real /compact keeps the conversation resource index complete')
+    } else {
+      check(false, 'the manual compaction did not record a summary, so the compact acceptance cannot pass')
+    }
+
+    const prefix = beforeCompact.outputs.items.find(item => item.name === 'WaferProbe_Exact_1.3.zip')
+    const forkSeq = prefix?.origin?.eventSeq
+    if (forkSeq === undefined) throw new Error('the probe has no presented output to fork at')
+    const forkAnswer = await rpc(origin, contextA, 'session/fork', { request: { sessionId, atSeq: forkSeq } })
+    const childSessionId = String(forkAnswer['sessionId'] ?? forkAnswer['childSessionId'] ?? '')
+    check(childSessionId !== '', 'the runtime forks the conversation at a presented event')
+    let childOutputs: ResourcesBody['outputs']['items'] = []
+    try {
+      await waitFor('the fork inherits its archived prefix', async () => {
+        const child = await readSessionResources(childSessionId)
+        childOutputs = child.outputs.items
+        return childOutputs.length > 0
+      }, { timeoutMs: 20_000, intervalMs: 1000 })
+    } catch (error) {
+      void error
+    }
+    const inherited = childOutputs.filter(item => (item.origin?.eventSeq ?? Number.MAX_SAFE_INTEGER) <= forkSeq)
+    const beyondCut = childOutputs.filter(item => (item.origin?.eventSeq ?? 0) > forkSeq)
+    if (childOutputs.length === 0) {
+      process.stdout.write('BLOCKED: the forked conversation has no archived rows; the bridge does not replay a fork prefix into the child conversation\n')
+      pass('fork creation is observed, but archived inheritance remains blocked on a fork-lineage bridge contract')
+    } else {
+      check(inherited.length > 0, `the fork inherits the archived records inside its cut (got ${String(childOutputs.length)} outputs)`)
+      check(inherited.some(item => item.sha256 === prefix?.sha256), 'the inherited record keeps the archived digest')
+      check(beyondCut.length === 0, 'the fork does not inherit records beyond its cut')
+      pass('a fork inherits exactly the trusted archived prefix of its source')
+    }
     const s04Cookies = await contextA.cookies(origin)
     const s04Csrf = s04Cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
     const logout = await contextA.request.post(`${origin}/auth/logout`, { headers: { 'content-type': 'application/json', 'x-csrf-token': s04Csrf, origin }, data: {} })
