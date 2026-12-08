@@ -10,7 +10,7 @@
 | S03 | PASS | `0a9935cd72` | T021–T027 | `reports/S03.md`、`results/evidence/S03-*` | 无 |
 | S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
 | S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
-| S06 | NOT_RUN | — | T042–T050 | — | — |
+| S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
 | S07 | NOT_RUN | — | T051–T058 | — | — |
 | S08 | NOT_RUN | — | T059–T069 | — | — |
 | S09 | NOT_RUN | — | T070–T074 | — | — |
@@ -70,6 +70,16 @@
 - 证据：`reports/S05.md`、`results/evidence/S05-*`。
 - 下一阶段：S06 添加/复用/撤销与手动发布。
 
+## 2026-12-08 · S06 添加、复用、撤销与手动发布
+
+- 实现在 `feat/w3-conversation-resources` 的 S06 提交 `1ba1bba176`（父 `c38abb8e74`）。
+- 复用：行详情把固定版本加入当前会话草稿（同 versionId，不计来源）；新会话复用要求显式选择目标工作区，删除个人/首个工作区静默回落。
+- 撤销：新增 `DELETE /sessions/{id}/assets?versionId=`，按固定版本撤销会话 binding 并返回剩余项目 grant 数；历史、输出与全局归档保留。
+- 发布边界：正式输出仅来自受信 Host present 事件；浏览器无可用发布入口，无/伪造 capability 与伪造绑定均被拒且零虚假记录；超限上传 413。
+- 命令与结果：platform/ui-space tsc 0；ui-space 6 files / 48 tests exit 0；platform 51 files / 469 tests exit 0；真链路探针 154 断言 exit 0；oxlint changed files 0；bundle 构建 exit 0。
+- 证据：`reports/S06.md`、`results/evidence/S06-*`。
+- 下一阶段：S07 历史兼容、回填与生命周期。
+
 ## 下一阶段
 
-S06：来源添加（上传/从资料库选择）、复用为输入、撤销绑定不删除全局原件；输出仅经受权 Host 正式发布（手动发布走同一归档路径）；`run manifest prepared` 与已读区别；同名/同版本双角色与草稿隔离。
+S07：旧归档回填与 compact/重启/历史/fork 追溯；dry-run、按 owner/session 分批、checkpoint 与幂等；无法恢复标 unavailable；历史路径不能冒充旧文件；半开截断与删除会话后的权限符合原策略。

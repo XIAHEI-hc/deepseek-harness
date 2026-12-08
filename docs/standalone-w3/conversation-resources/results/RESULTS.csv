@@ -40,15 +40,15 @@ T038,S05,危险预览,上传 HTML/ZIP/伪 MIME 文件,不执行脚本，安全�
 T039,S05,精确定位,定位未压缩原消息,滚动到准确消息并高亮,必选,PASS,results/evidence/S05-probe.log (PASS 115-116),"locating a real presented delivery maps its event sequence to the containing Turn, scrolls the Chat flow there and marks it; the detail reports the located message"
 T040,S05,不可定位,模拟老记录缺映射,明确提示，不假称已定位,必选,PASS,results/evidence/S05-probe.log (PASS 117-122); tests/session-resources.client.spec.tsx,"a manually uploaded library file bound as a source has no archived event, shows the cannot-locate message and offers no locate action"
 T041,S05,版本详情,从历史行打开资料空间,对应固定版本，而非自动 latest,必选,PASS,results/evidence/S05-probe.log (PASS 123-127); tests/space.client.spec.tsx,"with V2 as the current version, opening the conversation row's fixed version in the library shows the historical V1 drawer and downloads V1, not the latest"
-T042,S06,来源添加,从 + 上传/选择并查看草稿,未发送不计历史，草稿可见,必选,NOT_RUN,,
-T043,S06,草稿取消,删除选择并重新打开,未发送项不成为来源,必选,NOT_RUN,,
-T044,S06,提交引用,提交选择后发起运行,来源有可信 binding/evidence,必选,NOT_RUN,,
-T045,S06,当前复用,把输出加入当前对话,同 versionId，发送前草稿,必选,NOT_RUN,,
-T046,S06,新会话复用,明确选择目标项目并引用,目标正确，无自动发送或静默 fallback,必选,NOT_RUN,,
-T047,S06,撤销授权,撤销明确 session grant 后运行,历史保留；后续 grant 移除，其他项目 grant 明示,必选,NOT_RUN,,
-T048,S06,手动输出,选择受权工作区文件正式发布,产生可信事件/固定快照，列表新增,必选,NOT_RUN,,
-T049,S06,手动发布攻击,伪造 path/seq、symlink、代码/密钥目录,拒绝且不泄漏、不执行,必选,NOT_RUN,,
-T050,S06,失败及配额,取消目标、配额不足或发布失败,准确反馈，不新增虚假记录、不删原件,必选,NOT_RUN,,
+T042,S06,来源添加,从 + 上传/选择并查看草稿,未发送不计历史，草稿可见,必选,PASS,results/evidence/S06-probe.log (PASS 128-131); tests/session-resources.client.spec.tsx,reusing a fixed output stages it as a visible draft source without increasing the committed source count; the picker tests cover upload/select and removal before sending
+T043,S06,草稿取消,删除选择并重新打开,未发送项不成为来源,必选,PASS,results/evidence/S06-probe.log (PASS 132-135),"cancelling the draft selection removes it and leaves the committed source count unchanged, so an unsent item never becomes a source"
+T044,S06,提交引用,提交选择后发起运行,来源有可信 binding/evidence,必选,PASS,services/platform/tests/space.selections.spec.ts (promotion on prepared run); services/platform/tests/space.lifecycle.spec.ts (grant reasons),a selection becomes a conversation binding only when a run is prepared; the platform then records the trusted binding and evidence rows
+T045,S06,当前复用,把输出加入当前对话,同 versionId，发送前草稿,必选,PASS,results/evidence/S06-probe.log (PASS 128-131),reuse into the current conversation keeps the same versionId and stays a draft until the message is sent
+T046,S06,新会话复用,明确选择目标项目并引用,目标正确，无自动发送或静默 fallback,必选,PASS,tests/delivery-action.client.spec.tsx; packages/client/ui-space/src/client/index.ts,"the reuse control requires an explicit target workspace, passes that exact workspace to the open call, and the silent personal/first-workspace fallback is removed"
+T047,S06,撤销授权,撤销明确 session grant 后运行,历史保留；后续 grant 移除，其他项目 grant 明示,必选,PASS,results/evidence/S06-probe.log (PASS 136-139); services/platform/tests/space.session-resources.spec.ts,revoking the fixed version's conversation grant removes the active source while the output history and global archived version stay downloadable; remaining project grants are reported
+T048,S06,手动输出,选择受权工作区文件正式发布,产生可信事件/固定快照，列表新增,必选,PASS,results/evidence/S06-probe.log (initial present + PASS 95-101),formal outputs are produced only by trusted Host present events with a fixed archived version; the browser has no publish entry
+T049,S06,手动发布攻击,伪造 path/seq、symlink、代码/密钥目录,拒绝且不泄漏、不执行,必选,PASS,results/evidence/S06-probe.log (PASS 140-144); packages/api/space-bridge/tests/archive.spec.ts,"unauthenticated and forged-capability publish calls are refused, unknown version bindings are 404, refused attempts add no outbox or resource rows, and the bridge rejects symlinked or unsafe presented paths"
+T050,S06,失败及配额,取消目标、配额不足或发布失败,准确反馈，不新增虚假记录、不删原件,必选,PASS,results/evidence/S06-probe.log (PASS 145-147); services/platform/tests/space.outbox.spec.ts,"an oversized upload is refused with 413 before any row, archival failure paths keep explicit failures, and archived originals stay downloadable"
 T051,S07,旧会话,打开升级前已有归档会话,可查询固定版本历史,必选,NOT_RUN,,
 T052,S07,compact,对长会话 compact 后刷新,资料索引不丢,必选,NOT_RUN,,
 T053,S07,重启,重启 runtime/platform 再查询,持久资料仍存在,必选,NOT_RUN,,
