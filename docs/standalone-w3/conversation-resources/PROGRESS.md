@@ -11,7 +11,7 @@
 | S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
 | S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
 | S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
-| S07 | NOT_RUN | — | T051–T058 | — | — |
+| S07 | BLOCKED | `be94885e72` | T051–T058（6 PASS，T052/T056 BLOCKED） | `reports/S07.md`、`results/evidence/S07-*` | 真链路 compact/fork 验证 |
 | S08 | NOT_RUN | — | T059–T069 | — | — |
 | S09 | NOT_RUN | — | T070–T074 | — | — |
 
@@ -80,6 +80,16 @@
 - 证据：`reports/S06.md`、`results/evidence/S06-*`。
 - 下一阶段：S07 历史兼容、回填与生命周期。
 
+## 2026-12-08 · S07 历史兼容、回填与生命周期（BLOCKED）
+
+- 实现在 `feat/w3-conversation-resources` 的 S07 提交 `be94885e72`（父 `416710dddd`）。
+- T051–T058 中 6 项 PASS：legacy 固定版本来源、重启持久、不可恢复标记、回填幂等、生命周期 trash/restore/purge、迁移与备份兼容。
+- T052 BLOCKED：平台索引不依赖会话窗口的测试通过，但真实 runtime `/compact` 后浏览器刷新未执行。
+- T056 BLOCKED：会话边界隔离通过，但 runtime fork 复制前缀后的 bridge 归档重放/截断继承未验证。
+- 命令与结果：platform tsc 0；platform 52 files / 475 tests exit 0；oxlint changed files 0。
+- 证据：`reports/S07.md`、`results/evidence/S07-*`。
+- 下一轮：先补 T052/T056 真链路验证，再进入 S08。
+
 ## 下一阶段
 
-S07：旧归档回填与 compact/重启/历史/fork 追溯；dry-run、按 owner/session 分批、checkpoint 与幂等；无法恢复标 unavailable；历史路径不能冒充旧文件；半开截断与删除会话后的权限符合原策略。
+S07 剩余：真链路 `/compact`（命令面板执行后刷新资料分区）与 runtime fork（复制前缀的归档继承/截断）。通过后进入 S08 安全、性能与完整回归。
