@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|
 | S00 | PASS | `efd890cbf4` + 本阶段提交 | T001–T004 | `reports/S00.md`、`results/evidence/S00-*` | 无（进程运行时 `RUNTIME_EXITED` 已由探针重试覆盖） |
 | S01 | PASS | `6d1103f3a2` | T005–T010 | `reports/S01.md`、`results/evidence/S01-*` | 无 |
-| S02 | NOT_RUN | — | T011–T020 | — | — |
+| S02 | PASS | `2edd348fb0` | T011–T020 | `reports/S02.md`、`results/evidence/S02-*` | 无 |
 | S03 | NOT_RUN | — | T021–T027 | — | — |
 | S04 | NOT_RUN | — | T028–T034 | — | — |
 | S05 | NOT_RUN | — | T035–T041 | — | — |
@@ -35,6 +35,15 @@
 - 证据：`reports/S01.md`、`results/evidence/S01-*`。
 - 下一阶段：S02 只读聚合。
 
+## 2026-12-08 · S02 只读聚合
+
+- 代码提交 `2edd348fb0`（父 `2c3660ba36`）。
+- 聚合：输出 = 正式 delivery 归档事件；来源 = chat 归档 + 显式 session binding + run manifest 输入，按固定 versionId 聚合 uploaded/submitted/prepared 证据；草稿 = 未消费 selection，单列且不计来源。
+- 查询：三组各自 keyset 分页（owner/session/role 绑定的 base64url 游标）；计数与列表分离；每页多取一行生成游标；无 N+1（证据由 `json_group_array` 一次返回）。
+- 命令与结果：`tsc --noEmit` exit 0；新增 `space.session-resources.spec.ts` 11 tests exit 0；完整平台套件 51 files / 468 tests passed，exit 0；真链路探针 64 断言 exit 0（含中间文件排除、draft 撤销、同版本双角色）；真实 SQLite 查询计划全部以索引/PK SEARCH 开始（`S02-query-plan.log`）；oxlint exit 0。
+- 证据：`reports/S02.md`、`results/evidence/S02-*`、`S02-query-plan.log`。
+- 下一阶段：S03 两个分区 UI。
+
 ## 下一阶段
 
-S02：按 owner/session 查询 origins/outbox/bindings/run inputs，join 固定 version，区分 chat/delivery，事件去重、来源按版本聚合证据、游标分页。
+S03：在 `conversation.session.panel.section` 注册「输出」「来源」两个分区，复用 dock/overlay、折叠、主题与 i18n；共享 store、空态/加载/错误/重试/查看更多；读取真实 resources API，不用模拟数据。

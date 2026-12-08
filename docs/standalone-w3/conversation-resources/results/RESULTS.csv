@@ -9,16 +9,16 @@ T007,S01,无效会话,访问不存在和有权空会话,不存在拒绝，合法
 T008,S01,scope 验证,伪造 project/session 关系及 bindingId,拒绝不匹配 scope，原绑定不变,必选,PASS,tests/space.resources.spec.ts; tests/space.runtime-scope.spec.ts,another conversation's binding revoke -> 404 and original binding kept; forged workspace run manifest -> 409 scope-mismatch with no run row; forged owner field -> 400
 T009,S01,禁用功能,关闭 feature/space 调用,明确禁用且原功能继续,必选,PASS,tests/space.resources.spec.ts,space disabled -> resources 503 space-disabled; capabilities 200 enabled:false; other platform tests unaffected
 T010,S01,契约安全,检查 DTO、CSRF、未知 owner/path 字段,无宿主路径/token；mutation 拒绝伪造字段,必选,PASS,results/evidence/S01-probe.log (PASS 33-40); tests/space.resources.spec.ts,DTO excludes objectPath/ownerId/path/token/secret; mutation bodies naming ownerId are rejected with 400
-T011,S02,聊天上传来源,上传固定版本 A.zip,sources 一条且非 outputs,必选,NOT_RUN,,
-T012,S02,正式交付,present B.zip,outputs 一条且非 sources,必选,NOT_RUN,,
-T013,S02,中间文件,执行写临时文件但不 present,不进入正式输出,必选,NOT_RUN,,
-T014,S02,同名发布,两轮 present 同名不同字节,两条独立事件，版本/哈希可区分,必选,NOT_RUN,,
-T015,S02,事件重放,重放相同 seq/index 事件,不新增重复行或 blob,必选,NOT_RUN,,
-T016,S02,固定版本,更新资产 latest 后查询历史,旧 versionId 和 SHA 不变,必选,NOT_RUN,,
-T017,S02,草稿,选择资料未提交,仅 draftSources，不计来源,必选,NOT_RUN,,
-T018,S02,项目证据,绑定项目资料后运行前/后分别查询,运行前不列；运行准备后标 prepared 不标 read,必选,NOT_RUN,,
-T019,S02,双角色,将已有输出重新引用,输出保留，来源出现同 versionId,必选,NOT_RUN,,
-T020,S02,分页和查询,混合 120 条资源分页并查看 query plan,无重漏；稳定排序；不 N+1；无全盘扫描,必选,NOT_RUN,,
+T011,S02,聊天上传来源,上传固定版本 A.zip,sources 一条且非 outputs,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 44),"chat upload listed as source kind=chat with evidence uploaded, origin (session, seq, index) and a fixed versionId; not listed as output"
+T012,S02,正式交付,present B.zip,outputs 一条且非 sources,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 45),presented delivery listed as output kind=delivery with event coordinates and fixed versionId; source list stays empty when no reference exists
+T013,S02,中间文件,执行写临时文件但不 present,不进入正式输出,必选,PASS,results/evidence/S02-probe.log (PASS 16-18),a workspace file that was never presented is absent from outputs; only the archived chat source is listed before the present turn
+T014,S02,同名发布,两轮 present 同名不同字节,两条独立事件，版本/哈希可区分,必选,PASS,tests/space.session-resources.spec.ts,two delivery events with the same file name produce two rows with distinct resourceId/versionId/sha256
+T015,S02,事件重放,重放相同 seq/index 事件,不新增重复行或 blob,必选,PASS,tests/space.session-resources.spec.ts,"replaying the same (session, seq, index) returns created:false and the list keeps one row; outbox primary key deduplicates"
+T016,S02,固定版本,更新资产 latest 后查询历史,旧 versionId 和 SHA 不变,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 24-27),"after the asset latest pointer moves, the resource row keeps its archived versionId and sha256; the downloaded bytes reproduce the digest"
+T017,S02,草稿,选择资料未提交,仅 draftSources，不计来源,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 48-54),unconsumed selection appears only in draftSources and does not change counts.sources; a run consumes it into sources; withdrawing the draft leaves no row
+T018,S02,项目证据,绑定项目资料后运行前/后分别查询,运行前不列；运行准备后标 prepared 不标 read,必选,PASS,tests/space.session-resources.spec.ts,a project binding is not listed before this conversation's run manifest; after prepareRunInternal it appears as project-prepared with prepared(runId) and never read
+T019,S02,双角色,将已有输出重新引用,输出保留，来源出现同 versionId,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 55-58),binding an already-presented fixed version adds a source row with the same versionId while the output row remains
+T020,S02,分页和查询,混合 120 条资源分页并查看 query plan,无重漏；稳定排序；不 N+1；无全盘扫描,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-query-plan.log,"120 sources page as 50/50/20 with no duplicates or gaps and counts.sources=120; EXPLAIN QUERY PLAN starts every table access with an index/PK SEARCH (space_outbox_session, space_bindings_scope, run-inputs/run PK, space_selections_active)"
 T021,S03,宽屏,打开有资源会话,复用 dock，两分区清晰,必选,NOT_RUN,,
 T022,S03,窄屏,缩窄窗口打开/关闭,overlay、Escape、焦点返回正常,必选,NOT_RUN,,
 T023,S03,空态/错误,空会话和模拟网络失败,明确空态或错误，可重试,必选,NOT_RUN,,
