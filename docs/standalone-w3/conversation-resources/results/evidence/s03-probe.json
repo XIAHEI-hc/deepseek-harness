@@ -1,0 +1,177 @@
+{
+  "accounts": {
+    "a": "00d71d29-87fc-4707-8d65-ed9d3d776777",
+    "b": "f94066b7-2c90-4298-8f04-a33dc9053811"
+  },
+  "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+  "model": "deepseek-official/deepseek-flash",
+  "chat": {
+    "assetId": "ast_42b7fb23fd369b8add67d025a19ec59b",
+    "versionId": "ver_b70db1a3c347a35faf14a96577cd2022",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "delivery": {
+    "assetId": "ast_6d170799dc64fd7546586c2882c2c3bd",
+    "versionId": "ver_2d13df8ad6fb30f8e6e776cbe3895446",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "outbox": [
+    {
+      "eventKey": "40dacd31acf4690556071a0ada6962fd",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 27,
+      "itemIndex": 0,
+      "name": "sample.zip",
+      "source": "chat",
+      "state": "ready",
+      "assetId": "ast_42b7fb23fd369b8add67d025a19ec59b",
+      "versionId": "ver_b70db1a3c347a35faf14a96577cd2022",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "24f13ae1174b8c9aa34fe06b11d7d582",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 0,
+      "name": "result.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_6d170799dc64fd7546586c2882c2c3bd",
+      "versionId": "ver_2d13df8ad6fb30f8e6e776cbe3895446",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "a990dfdf172c0e81470adf75c6dc45bd",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 1,
+      "name": "WaferProbe_Exact_1.3.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_8fab5753db551da8d558018f738c2423",
+      "versionId": "ver_7d5524597280a53c96c8d092ba360c24",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "716d10a586f4314c36c75a67bc93c2ab",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 2,
+      "name": "Wafer47_6Site_Comparison.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_7a6bee71e43f36c7e73802a9e3a85ab3",
+      "versionId": "ver_73b271f38090b1c5cfb7e63282134521",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "0126135bd051ed18eedbc076d1ecee78",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 3,
+      "name": "WaferProbe_Exact_1.2.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_44e3e763531deec7f97fe4e37cb813ed",
+      "versionId": "ver_e671f7e58fd89a5ac8d4f718fa55aafa",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "7c7be9d726a823a49a288f20127994fb",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 4,
+      "name": "Wafer_OOW_Study.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_8bc113999c20f0fd86d9a009577495c4",
+      "versionId": "ver_a601d938def2fe8ef93ca0fe293bb5eb",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "1aca7d1994caa047020d26b3cd1370b7",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 5,
+      "name": "WaferProbe_Exact_1.1.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_86b351301410b2c21ea180320c501b7f",
+      "versionId": "ver_0ec8bbb466cd377c425bec979b321e03",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "08565f942e19fa7fecfd7f06d18aa1a4",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 6,
+      "name": "wafer-map-long-name-for-tooltip-2026-12-08.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_7010ee30cab2ed804a1d18af942bbdbd",
+      "versionId": "ver_dcd420697c1e58602a0daa043a102912",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "2a280cbd58b58b5658f401f06948680d",
+      "sessionId": "session-080307be-ae06-4c75-9633-d4909d384c7a",
+      "seq": 40,
+      "itemIndex": 7,
+      "name": "summary.md",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_d6f2282fbc2eaa7f13a9315646f8f33b",
+      "versionId": "ver_36b4d7553540cb4cc43cc43e8e58c32d",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    }
+  ],
+  "resources": {
+    "valid": 200,
+    "unknown": 404,
+    "crossUser": 404,
+    "unauthenticated": 401,
+    "badQuery": 400,
+    "writeMethod": 403,
+    "chatSourceVersion": "ver_b70db1a3c347a35faf14a96577cd2022",
+    "deliveryOutputVersion": "ver_2d13df8ad6fb30f8e6e776cbe3895446",
+    "dualRoleSources": 2,
+    "draftCount": 1
+  },
+  "s03": {
+    "wideTitles": [
+      "Environment",
+      "Outputs",
+      "Sources",
+      "Subagents",
+      "Shared tasks",
+      "Background jobs"
+    ],
+    "outputRows": 5,
+    "sourceRows": 2,
+    "environment": true,
+    "grips": true,
+    "expandedOutputs": 5,
+    "overlay": true,
+    "escapeClosed": true,
+    "focusReturned": true,
+    "darkVisible": true,
+    "chineseTitles": [
+      "环境",
+      "输出",
+      "来源",
+      "子智能体",
+      "共享任务",
+      "后台任务"
+    ]
+  },
+  "checks": [
+    "two identities",
+    "two runtimes",
+    "chat turn",
+    "chat archive",
+    "delivery archive",
+    "fixed version download",
+    "origin resolution",
+    "identity isolation"
+  ]
+}

@@ -19,13 +19,13 @@ T017,S02,草稿,选择资料未提交,仅 draftSources，不计来源,必选,PAS
 T018,S02,项目证据,绑定项目资料后运行前/后分别查询,运行前不列；运行准备后标 prepared 不标 read,必选,PASS,tests/space.session-resources.spec.ts,a project binding is not listed before this conversation's run manifest; after prepareRunInternal it appears as project-prepared with prepared(runId) and never read
 T019,S02,双角色,将已有输出重新引用,输出保留，来源出现同 versionId,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-probe.log (PASS 55-58),binding an already-presented fixed version adds a source row with the same versionId while the output row remains
 T020,S02,分页和查询,混合 120 条资源分页并查看 query plan,无重漏；稳定排序；不 N+1；无全盘扫描,必选,PASS,tests/space.session-resources.spec.ts; results/evidence/S02-query-plan.log,"120 sources page as 50/50/20 with no duplicates or gaps and counts.sources=120; EXPLAIN QUERY PLAN starts every table access with an index/PK SEARCH (space_outbox_session, space_bindings_scope, run-inputs/run PK, space_selections_active)"
-T021,S03,宽屏,打开有资源会话,复用 dock，两分区清晰,必选,NOT_RUN,,
-T022,S03,窄屏,缩窄窗口打开/关闭,overlay、Escape、焦点返回正常,必选,NOT_RUN,,
-T023,S03,空态/错误,空会话和模拟网络失败,明确空态或错误，可重试,必选,NOT_RUN,,
-T024,S03,文件名与分页,长名/同名/超过五条,tooltip、区分时间、查看更多有效,必选,NOT_RUN,,
-T025,S03,主题语言,切换浅深主题及中英文,文字可读，文案正确,必选,NOT_RUN,,
-T026,S03,原面板,使用 Environment、拖拽、开关,原功能不被破坏,必选,NOT_RUN,,
-T027,S03,非 W3,启动个人模式或 space off,无新增分区，无新接口轮询,必选,NOT_RUN,,
+T021,S03,宽屏,打开有资源会话,复用 dock，两分区清晰,必选,PASS,"results/evidence/S03-probe.log (PASS 65-71), s03-panel-wide.png","wide dock draws Outputs and Sources sections plus the built-in Environment section, five output rows, the chat source, and the section drag grip"
+T022,S03,窄屏,缩窄窗口打开/关闭,overlay、Escape、焦点返回正常,必选,PASS,"results/evidence/S03-probe.log (PASS 74-77), s03-panel-narrow.png",640x720 shows the panel as overlay; Escape closes it; focus returns to the existing panel toggle
+T023,S03,空态/错误,空会话和模拟网络失败,明确空态或错误，可重试,必选,PASS,tests/session-resources.client.spec.tsx; tests/space.resources.spec.ts,"component tests render explicit loading, empty, error+retry states and render nothing when the space is disabled; server tests keep space-disabled 503"
+T024,S03,文件名与分页,长名/同名/超过五条,tooltip、区分时间、查看更多有效,必选,PASS,tests/session-resources.client.spec.tsx; results/evidence/s03-panel-wide.png,long names keep a complete tooltip title; duplicate names append the archive clock; five rows render first with fold and load-more wired to the server cursor
+T025,S03,主题语言,切换浅深主题及中英文,文字可读，文案正确,必选,PASS,"results/evidence/S03-probe.log (PASS 78-82), s03-panel-dark.png, s03-panel-zh.png",dark colour scheme keeps both sections; a zh-CN context renders the section titles as Outputs/Sources in Chinese
+T026,S03,原面板,使用 Environment、拖拽、开关,原功能不被破坏,必选,PASS,"results/evidence/S03-probe.log (PASS 67, 70, 73); packages/client/ui-session-panel/tests","Environment section, section grip, and the existing panel toggle work with the two new sections; the ui-session-panel suite (45 tests) passes"
+T027,S03,非 W3,启动个人模式或 space off,无新增分区，无新接口轮询,必选,PASS,packages/bundle/web-app/cordis.patch.yml (ui-space disabled by default); tests/space.resources.spec.ts; session-resources.client.spec.tsx,the personal Web bundle does not load ui-space; with the feature disabled the section renders nothing and the server answers space-disabled; no new polling is started
 T028,S04,自动更新,真实上传和 present，记录时间,正常网络 5 秒内可见状态变化,必选,NOT_RUN,,
 T029,S04,慢请求串台,A 会话请求挂起后切 B,A 响应不覆盖 B,必选,NOT_RUN,,
 T030,S04,退出清理,退出 A 再登录 B,无 A 资料缓存或请求残留,必选,NOT_RUN,,

@@ -7,7 +7,7 @@
 | S00 | PASS | `efd890cbf4` + 本阶段提交 | T001–T004 | `reports/S00.md`、`results/evidence/S00-*` | 无（进程运行时 `RUNTIME_EXITED` 已由探针重试覆盖） |
 | S01 | PASS | `6d1103f3a2` | T005–T010 | `reports/S01.md`、`results/evidence/S01-*` | 无 |
 | S02 | PASS | `2edd348fb0` | T011–T020 | `reports/S02.md`、`results/evidence/S02-*` | 无 |
-| S03 | NOT_RUN | — | T021–T027 | — | — |
+| S03 | PASS | `0a9935cd72` | T021–T027 | `reports/S03.md`、`results/evidence/S03-*` | 无 |
 | S04 | NOT_RUN | — | T028–T034 | — | — |
 | S05 | NOT_RUN | — | T035–T041 | — | — |
 | S06 | NOT_RUN | — | T042–T050 | — | — |
@@ -44,6 +44,15 @@
 - 证据：`reports/S02.md`、`results/evidence/S02-*`、`S02-query-plan.log`。
 - 下一阶段：S03 两个分区 UI。
 
+## 2026-12-08 · S03 两个分区 UI
+
+- 实现在 `feat/w3-conversation-resources` 的 S03 提交 `0a9935cd72`（父 `2d4ad090ba`）。
+- 注册：`conversation.session.panel.section` 的 `space-outputs` / `space-sources` 两个分区，共享一个 store 与按会话去重的请求；Environment 仍为第一，分区标题 zh/en 成对。
+- UI：首屏 5 条 + 折叠 Factory、加载更多、同名时间区分、长名 title tooltip、草稿小组、加载/空/错误重试/禁用状态；行复用面板共享行网格与文件类型图标。
+- 命令与结果：platform tsc 0；ui-space tsc 0；ui-space + ui-session-panel 11 files / 136 tests exit 0；平台 51 files / 468 tests exit 0；真链路探针 82 断言 exit 0（宽屏、窄屏 overlay+Esc 焦点、dark、zh 截图）；新增文件 oxlint 0；client bundle 构建 exit 0；`pnpm run test:gui` 结果见 `results/evidence/S03-test-gui.log`。
+- 证据：`reports/S03.md`、`results/evidence/S03-*`。
+- 下一阶段：S04 实时刷新与归档状态。
+
 ## 下一阶段
 
-S03：在 `conversation.session.panel.section` 注册「输出」「来源」两个分区，复用 dock/overlay、折叠、主题与 i18n；共享 store、空态/加载/错误/重试/查看更多；读取真实 resources API，不用模拟数据。
+S04：面板打开/切换/提交/交付触发的 invalidation；pending/运行中有界轮询与 jitter、终态停止；AbortController + generation guard；失败状态与 retry 不重复发布。
