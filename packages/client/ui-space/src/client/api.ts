@@ -135,6 +135,74 @@ export interface SelectionOutcome {
   readonly reason?: string
 }
 
+/** Role one conversation resource plays. */
+export type SessionResourceRole = 'output' | 'source'
+
+/** How a conversation resource entered the conversation. */
+export type SessionResourceKind = 'delivery' | 'chat' | 'selection' | 'project-prepared' | 'manual' | 'answer' | 'legacy'
+
+/** Lifecycle the conversation panel shows for one resource. */
+export type SessionResourceStatus = 'pending' | 'copying' | 'ready' | 'retryable' | 'failed' | 'unavailable' | 'revoked'
+
+/** Evidence kinds behind a source row. */
+export type SessionResourceEvidenceKind = 'uploaded' | 'submitted' | 'prepared' | 'read'
+
+/** One conversation-resource row returned by the resources endpoint. */
+export interface SessionResourceView {
+  readonly resourceId: string
+  readonly role: SessionResourceRole
+  readonly kind: SessionResourceKind
+  readonly assetId: string | null
+  readonly versionId: string | null
+  readonly name: string
+  readonly mime: string
+  readonly size: number | null
+  readonly sha256: string | null
+  readonly createdAt: string
+  readonly status: SessionResourceStatus
+  readonly origin?: {
+    readonly sessionId: string
+    readonly eventSeq: number
+    readonly itemIndex: number
+  }
+  readonly evidence?: readonly { readonly kind: SessionResourceEvidenceKind; readonly at: string; readonly runId?: string }[]
+  readonly actions: {
+    readonly download: boolean
+    readonly preview: boolean
+    readonly locate: boolean
+    readonly reuse: boolean
+    readonly detach: boolean
+    readonly retry: boolean
+  }
+}
+
+/** One role page of conversation resources. */
+export interface SessionResourcePage {
+  readonly items: readonly SessionResourceView[]
+  readonly nextCursor: string | null
+}
+
+/** The conversation resources response. */
+export interface SessionResourcesView {
+  readonly sessionId: string
+  readonly outputs: SessionResourcePage
+  readonly sources: SessionResourcePage
+  readonly draftSources: SessionResourcePage
+  readonly counts: {
+    readonly outputs: number | null
+    readonly sources: number | null
+    readonly draftSources: number | null
+  }
+}
+
+/** Query of one conversation resources request. */
+export interface SessionResourcesQuery {
+  readonly role?: 'all' | 'output' | 'source'
+  readonly limit?: number
+  readonly outputCursor?: string
+  readonly sourceCursor?: string
+}
+
 /** One public origin of an asset version. */
 export interface SpaceOriginView {
   readonly kind: SpaceSource
@@ -186,6 +254,7 @@ export interface SpaceApi {
   preview(versionId: string): Promise<SpacePreview>
   downloadUrl(versionId: string): string
   selections(sessionId: string): Promise<readonly SpaceSelection[]>
+  sessionResources(sessionId: string, query: SessionResourcesQuery): Promise<SessionResourcesView>
   addSelections(sessionId: string, versionIds: readonly string[], draftId?: string): Promise<readonly SpaceSelection[]>
   validateSelections(sessionId: string, versionIds: readonly string[]): Promise<readonly SelectionOutcome[]>
   removeSelection(sessionId: string, selectionId: string): Promise<boolean>
@@ -232,6 +301,15 @@ export function browserSpaceApi(): SpaceApi {
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),
     downloadUrl: versionId => `${PREFIX}/versions/${encodeURIComponent(versionId)}/download`,
     selections: async sessionId => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`)).items,
+    sessionResources: (sessionId, query) => {
+      const params = new URLSearchParams()
+      if (query.role !== undefined) params.set('role', query.role)
+      if (query.limit !== undefined) params.set('limit', String(query.limit))
+      if (query.outputCursor !== undefined) params.set('outputCursor', query.outputCursor)
+      if (query.sourceCursor !== undefined) params.set('sourceCursor', query.sourceCursor)
+      const text = params.toString()
+      return request<SessionResourcesView>(`/sessions/${encodeURIComponent(sessionId)}/resources${text === '' ? '' : `?${text}`}`)
+    },
     addSelections: async (sessionId, versionIds, draftId) => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`, {
       method: 'POST',
       body: JSON.stringify({ versionIds, ...(draftId === undefined ? {} : { draftId }) }),

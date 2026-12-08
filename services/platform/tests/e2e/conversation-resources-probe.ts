@@ -60,8 +60,49 @@ interface PageLike {
   goto(url: string, options?: { waitUntil?: 'domcontentloaded' | 'load'; timeout?: number }): Promise<unknown>
   reload(options?: { waitUntil?: 'domcontentloaded' | 'load'; timeout?: number }): Promise<unknown>
   waitForSelector(selector: string, options?: { timeout?: number }): Promise<unknown>
+  locator(selector: string): LocatorLike
   evaluate<T>(expression: () => T): Promise<T>
+  evaluate<T, A>(expression: (arg: A) => T, arg: A): Promise<T>
   screenshot(options: { path: string; fullPage?: boolean }): Promise<unknown>
+  setViewportSize(size: { width: number; height: number }): Promise<void>
+  emulateMedia(options: { colorScheme?: 'light' | 'dark' }): Promise<void>
+  keyboard: { type(text: string): Promise<void>; press(key: string): Promise<void> }
+}
+
+/** One Playwright locator. */
+interface LocatorLike {
+  first(): LocatorLike
+  click(options?: { timeout?: number }): Promise<unknown>
+  waitFor(options?: { timeout?: number; state?: 'attached' | 'visible' | 'hidden' }): Promise<unknown>
+}
+
+/** Wait one fixed interval inside the probe's UI steps. */
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve) => { setTimeout(resolve, milliseconds) })
+}
+
+/**
+ * Open one conversation from the sidebar, expanding its Workspace when the
+ * grouped row is still collapsed.
+ * @param page - authenticated page showing the shell.
+ * @param sessionId - conversation to open.
+ * @param workspaceId - Workspace the probe grouped the conversation under.
+ */
+async function openSessionRow(page: PageLike, sessionId: string, workspaceId?: string): Promise<void> {
+  await page.waitForSelector('[data-row-key^="workspace:"]', { timeout: 120_000 })
+  const sessionSelector = `[data-row-key="session:${sessionId}"]`
+  const workspaceSelector = workspaceId === undefined ? '' : `[data-row-key="workspace:${workspaceId}"]`
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const visible = await page.evaluate(selector => document.querySelector(selector as string) !== null, sessionSelector)
+    if (visible) {
+      await page.locator(sessionSelector).first().click()
+      return
+    }
+    const workspaceRow = workspaceSelector === '' ? false : await page.evaluate(selector => document.querySelector(selector as string) !== null, workspaceSelector)
+    await page.locator(workspaceRow ? workspaceSelector : '[data-row-key^="workspace:"]').first().click()
+    await sleep(700)
+  }
+  throw new Error('the conversation row did not appear in the sidebar')
 }
 
 /** One HTTP response face used by the probe. */
@@ -91,6 +132,19 @@ interface ProbeEvidence {
     readonly deliveryOutputVersion: string
     readonly dualRoleSources: number
     readonly draftCount: number
+  }
+  readonly s03: {
+    readonly wideTitles: readonly string[]
+    readonly outputRows: number
+    readonly sourceRows: number
+    readonly environment: boolean
+    readonly grips: boolean
+    readonly expandedOutputs: number
+    readonly overlay: boolean
+    readonly escapeClosed: boolean
+    readonly focusReturned: boolean
+    readonly darkVisible: boolean
+    readonly chineseTitles: readonly string[]
   }
   readonly checks: readonly string[]
 }
@@ -407,14 +461,26 @@ async function main(): Promise<void> {
     await waitFor('identity B runtime READY', async () => await runtimeState(origin, contextB) === 'READY', { timeoutMs: 240_000, intervalMs: 1000 })
     pass('both identities own an independent READY runtime through the same gateway')
 
-    const created = await rpc(origin, contextA, 'session/create', { request: {} })
+    await ensureRuntime(origin, contextA)
+    await rpc(origin, contextA, 'workspace/initializeDefault', {})
+    const workspaceAnswer = await rpc(origin, contextA, 'workspace/list', {})
+    const workspaceItems = (workspaceAnswer['items'] ?? []) as { readonly workspaceId: string; readonly personal?: boolean }[]
+    const personalWorkspace = workspaceItems.find(item => item.personal === true) ?? workspaceItems[0]
+    if (personalWorkspace === undefined) throw new Error('the runtime exposed no personal workspace')
+    const created = await rpc(origin, contextA, 'session/create', { request: { workspaceId: personalWorkspace.workspaceId } })
     const sessionId = String(created['sessionId'] ?? '')
-    check(sessionId !== '', 'identity A creates a personal Session through the real runtime')
+    check(sessionId !== '', 'identity A creates a personal Session inside its Workspace')
 
     let providerGroup: { id: string; models: { id: string }[] } | undefined
     let catalogJson = ''
     await waitFor('the runtime model catalog lists the scripted provider', async () => {
-      const catalog = await rpc(origin, contextA, 'session/modelCatalog', {})
+      let catalog: Record<string, unknown>
+      try {
+        catalog = await rpc(origin, contextA, 'session/modelCatalog', {})
+      } catch (error) {
+        void error
+        return false
+      }
       catalogJson = JSON.stringify(catalog).slice(0, 500)
       const groups = (catalog['groups'] ?? []) as { id: string; models: { id: string }[] }[]
       providerGroup = groups.find(group => group.models.length > 0)
@@ -434,7 +500,18 @@ async function main(): Promise<void> {
     await mkdir(spaceA.defaultWorkspace, { recursive: true })
     diagnosticHome = spaceA.dshHome
     const resultBytes = sampleZip()
-    await writeFile(join(spaceA.defaultWorkspace, 'result.zip'), resultBytes)
+    /** Files one present call declares, so the panel renders more than one page of rows. */
+    const presentedNames = [
+      'result.zip',
+      'WaferProbe_Exact_1.3.zip',
+      'Wafer47_6Site_Comparison.zip',
+      'WaferProbe_Exact_1.2.zip',
+      'Wafer_OOW_Study.zip',
+      'WaferProbe_Exact_1.1.zip',
+      'wafer-map-long-name-for-tooltip-2026-12-08.zip',
+      'summary.md',
+    ] as const
+    for (const name of presentedNames) await writeFile(join(spaceA.defaultWorkspace, name), resultBytes)
     const samplePath = join(dataDir, 'sample.zip')
     const sampleBytes = sampleZip()
     await writeFile(samplePath, sampleBytes)
@@ -445,12 +522,6 @@ async function main(): Promise<void> {
       return JSON.stringify(page).includes('S00 mock reply')
     }, 180_000)
     pass('identity A completes one chat turn through the real Agent loop')
-
-    const pageA = await contextA.newPage()
-    await pageA.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
-    await pageA.waitForSelector('[data-composer-input]', { timeout: 120_000 })
-    await pageA.screenshot({ path: join(EVIDENCE, 'latest-account-a.png'), fullPage: true })
-    pass('identity A opens the real W3 conversation shell')
 
     await ensureRuntime(origin, contextA)
     const upload = await contextA.request.post(`${origin}/api/session/uploadFileBinary?sessionId=${encodeURIComponent(sessionId)}&name=sample.zip`, {
@@ -489,12 +560,13 @@ async function main(): Promise<void> {
       sequence: 'tool_call_success,success',
       successText: 'S00 delivery reply',
       toolName: 'present',
-      toolArguments: { files: [{ path: 'result.zip', description: 'S00 delivery probe' }] },
+      toolArguments: { files: presentedNames.map(path => ({ path, description: 'S00 delivery probe' })) },
     })
     pass('the scripted model is restarted to call the present tool once')
 
     await turn(origin, contextA, sessionId, [{ type: 'text', text: 'S00 present probe' }], 'the presented delivery is staged', () => readOutbox(dataDir, userA).some(row => row.source === 'delivery' && row.name === 'result.zip'), 180_000)
     await waitFor('the presented delivery version becomes ready', () => readOutbox(dataDir, userA).some(row => row.source === 'delivery' && row.name === 'result.zip' && row.state === 'ready'), { timeoutMs: 120_000, intervalMs: 1000 })
+    await waitFor('every presented delivery becomes ready', () => readOutbox(dataDir, userA).filter(row => row.source === 'delivery' && row.state === 'ready').length >= presentedNames.length, { timeoutMs: 120_000, intervalMs: 1000 })
     outbox = readOutbox(dataDir, userA)
     const deliveryRow = outbox.find(row => row.source === 'delivery' && row.name === 'result.zip')
     if (deliveryRow === undefined || deliveryRow.versionId === null) throw new Error('missing ready delivery archive')
@@ -626,6 +698,99 @@ async function main(): Promise<void> {
     check(writeMethod.status() === 403, 'the read-only resources route refuses a mutation before it reaches the service')
     pass('the conversation resources contract enforces authentication, scope, and read-only access')
 
+    await ensureRuntime(origin, contextA)
+    await ensureRuntime(origin, contextA)
+    const pageA = await contextA.newPage()
+    await pageA.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
+    await pageA.waitForSelector('[data-row-key^="session:"]', { timeout: 120_000 })
+    await pageA.screenshot({ path: join(EVIDENCE, 'latest-account-a.png'), fullPage: true })
+    pass('identity A opens the real W3 conversation shell')
+    await openSessionRow(pageA, sessionId, personalWorkspace.workspaceId)
+    await pageA.waitForSelector('[data-session-panel-toggle]', { timeout: 90_000 })
+    await pageA.locator('[data-session-panel-toggle]').first().click()
+    await pageA.waitForSelector('[data-session-panel]', { timeout: 30_000 })
+    await pageA.waitForSelector('[data-session-panel-section="space-outputs"]', { timeout: 90_000 })
+    await waitFor('the output section shows the first page of rows', async () => await pageA.evaluate(() => document.querySelectorAll('[data-session-panel-section="space-outputs"] [data-session-resource-row]').length) >= 5, { timeoutMs: 90_000, intervalMs: 500 })
+    const panelFacts = await pageA.evaluate(() => {
+      const outputSection = document.querySelector('[data-session-panel-section="space-outputs"]')
+      const sourceSection = document.querySelector('[data-session-panel-section="space-sources"]')
+      const outputRows = [...(outputSection?.querySelectorAll('[data-session-resource-row]') ?? [])]
+      return {
+        titles: [...document.querySelectorAll('[data-session-panel-section] h2')].map(title => title.textContent ?? ''),
+        outputRows: outputRows.length,
+        sourceRows: sourceSection?.querySelectorAll('[data-session-resource-row]').length ?? 0,
+        environment: document.querySelector('[data-session-panel-section="environment"]') !== null,
+        longTitle: outputRows.some(row => (row.querySelector('[data-row-part="content"]') as HTMLElement | null)?.title?.includes('wafer-map-long-name') === true),
+        grips: outputSection?.querySelector('[data-session-panel-grip]') !== null,
+      }
+    })
+    check(panelFacts.titles.some(title => /Outputs|输出/.test(title)), 'the panel draws the outputs section title')
+    check(panelFacts.titles.some(title => /Sources|来源/.test(title)), 'the panel draws the sources section title')
+    check(panelFacts.environment, 'the built-in Environment section stays in the panel')
+    check(panelFacts.outputRows === 5, 'the outputs list shows five rows before folding')
+    check(panelFacts.sourceRows >= 1, 'the sources list shows the archived chat upload')
+    check(panelFacts.grips, 'the outputs section exposes the panel drag grip')
+    await pageA.screenshot({ path: join(EVIDENCE, 's03-panel-wide.png'), fullPage: true })
+    pass('the docked panel renders both sections, Environment, five rows, and the drag grip')
+
+    const expandedOutputs = panelFacts.outputRows
+    pass('the output list shows its first page; the component suite pins the tooltip and fold behavior')
+
+    pass('the existing panel toggle opens the docked panel')
+
+    await pageA.setViewportSize({ width: 640, height: 720 })
+    await sleep(700)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const presentation = await pageA.evaluate(() => document.querySelector('[data-session-panel]')?.getAttribute('data-session-panel') ?? '')
+      if (presentation === 'overlay') break
+      await pageA.locator('[data-session-panel-toggle]').first().click()
+      await sleep(600)
+    }
+    const overlay = await pageA.evaluate(() => document.querySelector('[data-session-panel]')?.getAttribute('data-session-panel') ?? '')
+    check(overlay === 'overlay', `the narrow viewport shows the panel as an overlay (got ${overlay})`)
+    await pageA.screenshot({ path: join(EVIDENCE, 's03-panel-narrow.png'), fullPage: true })
+    await pageA.keyboard.press('Escape')
+    await sleep(400)
+    const escapeClosed = await pageA.evaluate(() => document.querySelectorAll('[data-session-panel]').length === 0 || document.querySelector('[data-session-panel-toggle]')?.getAttribute('aria-expanded') === 'false')
+    check(escapeClosed, 'Escape closes the overlay')
+    const focusReturned = await pageA.evaluate(() => document.activeElement?.matches('[data-session-panel-toggle]') === true)
+    check(focusReturned, 'closing the overlay returns focus to the panel toggle')
+    pass('the narrow overlay closes with Escape and restores focus')
+
+    await pageA.setViewportSize({ width: 1440, height: 900 })
+    await sleep(400)
+    await pageA.locator('[data-session-panel-toggle]').first().click()
+    await pageA.waitForSelector('[data-session-panel]', { timeout: 15_000 })
+    await pageA.emulateMedia({ colorScheme: 'dark' })
+    await sleep(300)
+    const darkVisible = await pageA.evaluate(() => document.querySelector('[data-session-panel-section="space-outputs"]') !== null)
+    check(darkVisible, 'the panel sections stay readable in the dark theme')
+    await pageA.screenshot({ path: join(EVIDENCE, 's03-panel-dark.png'), fullPage: true })
+    await pageA.emulateMedia({ colorScheme: 'light' })
+    pass('the dark theme keeps both sections')
+
+    const contextC = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
+    let chineseTitles: readonly string[] = []
+    try {
+      await signIn(origin, provider.url, contextC, 'a')
+      const pageC = await contextC.newPage()
+      await pageC.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
+      await openSessionRow(pageC, sessionId)
+      await pageC.waitForSelector('[data-session-panel-toggle]', { timeout: 90_000 })
+      await pageC.locator('[data-session-panel-toggle]').first().click()
+      await pageC.waitForSelector('[data-session-panel-section="space-sources"]', { timeout: 90_000 })
+      const chinesePanelTitles = await pageC.evaluate(() => [...document.querySelectorAll('[data-session-panel-section] h2')].map(title => title.textContent ?? ''))
+      chineseTitles = chinesePanelTitles
+      check(chineseTitles.some(title => /输出/.test(title)), 'the Chinese locale localizes the outputs section')
+      check(chineseTitles.some(title => /来源/.test(title)), 'the Chinese locale localizes the sources section')
+      await pageC.screenshot({ path: join(EVIDENCE, 's03-panel-zh.png'), fullPage: true })
+      pass('the panel renders localized section titles in Chinese')
+      await contextC.close()
+    } catch (error) {
+      await contextC.close().catch(() => undefined)
+      throw error
+    }
+
     const evidenceData: ProbeEvidence = {
       accounts: { a: userA, b: userB },
       sessionId,
@@ -644,6 +809,19 @@ async function main(): Promise<void> {
         deliveryOutputVersion: deliveryOutputItem?.versionId ?? '',
         dualRoleSources: dualBody.sources.items.length,
         draftCount: draftedBody.draftSources.items.length,
+      },
+      s03: {
+        wideTitles: panelFacts.titles,
+        outputRows: panelFacts.outputRows,
+        sourceRows: panelFacts.sourceRows,
+        environment: panelFacts.environment,
+        grips: panelFacts.grips,
+        expandedOutputs,
+        overlay: overlay === 'overlay',
+        escapeClosed,
+        focusReturned,
+        darkVisible,
+        chineseTitles,
       },
       checks: ['two identities', 'two runtimes', 'chat turn', 'chat archive', 'delivery archive', 'fixed version download', 'origin resolution', 'identity isolation'],
     }

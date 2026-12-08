@@ -17,6 +17,7 @@ async function mount(): Promise<{ slots: SlotRegistry; dispose: () => Promise<vo
     children: {
       'sidebar.panellist': { kind: 'list', scope: 'root' },
       main: { kind: 'keyed', scope: 'root' },
+      'conversation.session.panel.section': { kind: 'list', scope: 'session' },
     },
   } as never, () => null)
   ctx.provide('locale', {
@@ -51,5 +52,28 @@ describe('asset-space plugin registrations', () => {
     expect(typeof face['upload']).toBe('function')
     expect(JSON.stringify(Object.keys(face))).not.toContain('ownerId')
     expect(JSON.stringify(Object.keys(face))).not.toContain('path')
+  })
+
+  it('registers the outputs and sources Session panel sections in order', async () => {
+    const { slots } = await mount()
+    const sections = slots.entries('conversation.session.panel.section' as never) as StoredEntry[]
+    expect(sections.map(section => section.options.id)).toEqual(['space-outputs', 'space-sources'])
+    expect(sections.map(section => section.options.order)).toEqual([10, 11])
+    const labels = sections.map(section => (section.options.label as () => string)())
+    expect(labels).toEqual(['resourcesOutputs', 'resourcesSources'])
+  })
+
+  it('lets both sections share one store and one network face', async () => {
+    const { slots } = await mount()
+    const sections = slots.entries('conversation.session.panel.section' as never) as StoredEntry[]
+    const stores = new Set(sections.map(section => section.options.store))
+    expect(stores.size).toBe(1)
+    for (const section of sections) {
+      const injectFace = section.inject as ((...args: [string, object]) => Record<string, unknown>) | undefined
+      const face = injectFace?.('ses-1', {}) ?? {}
+      expect(typeof face['load']).toBe('function')
+      expect(typeof face['retry']).toBe('function')
+      expect(typeof face['loadMore']).toBe('function')
+    }
   })
 })

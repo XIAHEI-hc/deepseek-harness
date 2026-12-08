@@ -12,14 +12,20 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { browserSpaceApi, type SpaceAssetFilter } from './api.ts'
+import type { BoundActions } from '@deepseek-ai/dsh-client-store'
+import { browserSpaceApi, SpaceApiError, type SpaceAssetFilter } from './api.ts'
 import type { SpaceFace, SpaceOverview } from './SpacePage.tsx'
 import { SpacePage } from './SpacePage.tsx'
 import { SpacePanelIcon } from './SpacePanelIcon.tsx'
 import { DeliverySpaceAction, type DeliverySpaceFace } from './DeliverySpaceAction.tsx'
 import { ComposerSpacePicker, type ComposerSpacePickerFace } from './ComposerSpacePicker.tsx'
+import { SessionOutputs } from './SessionOutputs.tsx'
+import { SessionSources } from './SessionSources.tsx'
+import type { SessionResourcesFace } from './SessionResourceSection.tsx'
+import { createSessionResourcesStore } from './session-resource-store.ts'
 import { en, NS, zh, type SpaceKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -34,6 +40,9 @@ export type { SpaceFace } from './SpacePage.tsx'
 
 /** Sidebar row and main-panel key. */
 const PANEL_ID = 'space'
+
+/** Rows one conversation-resource request returns per role. */
+const RESOURCE_PAGE_SIZE = 50
 
 /** Required services: slot registration and localized copy. */
 export const inject = ['slots', 'locale']
@@ -67,6 +76,69 @@ export function apply(ctx: ClientContext): void {
     },
     restore: async (assetId) => { await api.restoreAsset(assetId) },
   })
+  const resourcesStore = createSessionResourcesStore()
+  /** One in-flight or completed answer per conversation, so both sections share a request. */
+  const resourceLoads = new Map<string, { loaded: boolean; pending: Promise<void> | undefined }>()
+  /**
+   * Build the network face of the two conversation-resource sections.
+   * @param sessionId - conversation the panel currently shows.
+   * @param actions - baked writes of the shared store.
+   * @returns the load, retry, and paging callbacks.
+   */
+  const resourcesFace = (
+    sessionId: SessionId,
+    actions: BoundActions<ReturnType<typeof createSessionResourcesStore>>,
+  ): SessionResourcesFace => {
+    let entry = resourceLoads.get(sessionId)
+    if (entry === undefined) {
+      entry = { loaded: false, pending: undefined }
+      resourceLoads.set(sessionId, entry)
+    }
+    const current = entry
+    const fetchAll = async (force: boolean): Promise<void> => {
+      if (!force && current.loaded) return
+      if (current.pending !== undefined) return current.pending
+      const pending = (async (): Promise<void> => {
+        actions.begin(sessionId)
+        try {
+          const view = await api.sessionResources(sessionId, { role: 'all', limit: RESOURCE_PAGE_SIZE })
+          current.loaded = true
+          actions.loaded(view)
+        } catch (error) {
+          if (error instanceof SpaceApiError && error.code === 'space-disabled') {
+            current.loaded = true
+            actions.disabled()
+            return
+          }
+          actions.failed(error instanceof Error ? error.message : 'load-failed')
+        } finally {
+          current.pending = undefined
+        }
+      })()
+      current.pending = pending
+      return pending
+    }
+    return {
+      load: () => fetchAll(false),
+      retry: () => {
+        current.loaded = false
+        return fetchAll(true)
+      },
+      loadMore: async (role, cursor) => {
+        actions.moreStarted(role)
+        try {
+          const view = await api.sessionResources(sessionId, {
+            role: role === 'outputs' ? 'output' : 'source',
+            limit: RESOURCE_PAGE_SIZE,
+            ...(role === 'outputs' ? { outputCursor: cursor } : { sourceCursor: cursor }),
+          })
+          actions.moreLoaded(role, role === 'outputs' ? view.outputs : view.sources)
+        } catch (error) {
+          actions.failed(error instanceof Error ? error.message : 'load-failed')
+        }
+      },
+    }
+  }
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
     id: PANEL_ID,
@@ -137,6 +209,24 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: face,
   }, SpacePage))
+  ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+    name: 'conversation.session.panel.section',
+    id: 'space-outputs',
+    order: 10,
+    label: () => t('resourcesOutputs'),
+    locale: NS,
+    store: resourcesStore,
+    inject: (sessionId, actions) => resourcesFace(sessionId, actions),
+  }, SessionOutputs))
+  ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+    name: 'conversation.session.panel.section',
+    id: 'space-sources',
+    order: 11,
+    label: () => t('resourcesSources'),
+    locale: NS,
+    store: resourcesStore,
+    inject: (sessionId, actions) => resourcesFace(sessionId, actions),
+  }, SessionSources))
 }
 
 /**
