@@ -22,6 +22,7 @@ import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow, type SpaceSelectionRow } from './store.ts'
+import { emptySessionResources, type SessionResourcesView } from './session-resources.ts'
 import type { SpaceOriginView } from './types.ts'
 import type {
   SpaceAssetView,
@@ -251,6 +252,22 @@ export class SpaceService {
       turnId: origin.turnId,
       sourceDeleted: origin.sourceDeleted,
     }))
+  }
+
+  /**
+   * List one conversation's outputs and sources after proving the browser owns it.
+   *
+   * The trusted scope bridge resolves the conversation from the owning runtime;
+   * an unknown or foreign conversation is refused exactly like a missing one.
+   * @param actor - authenticated actor.
+   * @param sessionId - conversation id claimed by the browser.
+   * @returns the conversation resources view; empty until archival rows exist.
+   * @throws {SpaceError} `not-found` for an unknown or foreign conversation, `bridge-unavailable` when the runtime cannot answer.
+   */
+  async sessionResources(actor: SpaceActor, sessionId: string): Promise<SessionResourcesView> {
+    this.assertEnabled()
+    const scope = await this.policy.session(actor.ownerId, sessionId)
+    return emptySessionResources(scope.sessionId)
   }
 
   /**
@@ -556,12 +573,20 @@ export class SpaceService {
   }
 
   /**
-   * Revoke one binding of a project.
+   * Revoke one project binding after proving it belongs to that project.
    * @param actor - authenticated actor.
+   * @param projectId - project the browser named.
    * @param bindingId - binding id.
+   * @throws {SpaceError} `not-found` for an unknown project or a binding of another scope.
    */
-  revokeProjectBinding(actor: SpaceActor, bindingId: string): void {
+  async revokeProjectBinding(actor: SpaceActor, projectId: string, bindingId: string): Promise<void> {
     this.assertEnabled()
+    const scope = await this.policy.project(actor.ownerId, projectId)
+    const binding = this.store.binding(actor.ownerId, bindingId)
+    if (binding === undefined || binding.scopeKind !== 'project' || binding.scopeId !== scope.projectId) {
+      throw new SpaceError('not-found', 404, 'The binding does not exist.')
+    }
+    if (binding.revokedAt !== null) return
     if (!this.store.revokeBinding(actor.ownerId, bindingId, this.now())) throw new SpaceError('not-found', 404, 'The binding does not exist.')
     this.audit(actor, 'binding.project.remove', bindingId, 'success')
   }
@@ -613,12 +638,23 @@ export class SpaceService {
   }
 
   /**
-   * Revoke one conversation binding.
+   * Revoke one conversation binding after proving it belongs to that conversation.
+   *
+   * The browser names both the conversation and the binding; a binding granted
+   * to another conversation is answered exactly like an unknown binding.
    * @param actor - authenticated actor.
+   * @param sessionId - conversation the browser named.
    * @param bindingId - binding id.
+   * @throws {SpaceError} `not-found` for an unknown conversation or a binding of another scope.
    */
-  revokeSessionBinding(actor: SpaceActor, bindingId: string): void {
+  async revokeSessionBinding(actor: SpaceActor, sessionId: string, bindingId: string): Promise<void> {
     this.assertEnabled()
+    const scope = await this.policy.session(actor.ownerId, sessionId)
+    const binding = this.store.binding(actor.ownerId, bindingId)
+    if (binding === undefined || binding.scopeKind !== 'session' || binding.scopeId !== scope.sessionId) {
+      throw new SpaceError('not-found', 404, 'The binding does not exist.')
+    }
+    if (binding.revokedAt !== null) return
     if (!this.store.revokeBinding(actor.ownerId, bindingId, this.now())) throw new SpaceError('not-found', 404, 'The binding does not exist.')
     this.audit(actor, 'binding.session.remove', bindingId, 'success')
   }

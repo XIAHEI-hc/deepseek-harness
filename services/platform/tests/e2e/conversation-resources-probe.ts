@@ -71,7 +71,7 @@ interface ResponseLike {
   body(): Promise<Buffer>
 }
 
-/** Facts recorded in `s00-probe.json`. */
+/** Facts recorded in `latest-probe.json`. */
 interface ProbeEvidence {
   readonly accounts: { readonly a: string; readonly b: string }
   readonly sessionId: string
@@ -79,6 +79,14 @@ interface ProbeEvidence {
   readonly chat: { readonly assetId: string; readonly versionId: string; readonly sha256: string }
   readonly delivery: { readonly assetId: string; readonly versionId: string; readonly sha256: string }
   readonly outbox: readonly OutboxFact[]
+  readonly resources: {
+    readonly valid: number
+    readonly unknown: number
+    readonly crossUser: number
+    readonly unauthenticated: number
+    readonly badQuery: number
+    readonly writeMethod: number
+  }
   readonly checks: readonly string[]
 }
 
@@ -436,7 +444,7 @@ async function main(): Promise<void> {
     const pageA = await contextA.newPage()
     await pageA.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
     await pageA.waitForSelector('[data-composer-input]', { timeout: 120_000 })
-    await pageA.screenshot({ path: join(EVIDENCE, 's00-account-a.png'), fullPage: true })
+    await pageA.screenshot({ path: join(EVIDENCE, 'latest-account-a.png'), fullPage: true })
     pass('identity A opens the real W3 conversation shell')
 
     await ensureRuntime(origin, contextA)
@@ -506,8 +514,52 @@ async function main(): Promise<void> {
     const pageB = await contextB.newPage()
     await pageB.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
     await pageB.waitForSelector('[data-composer-input]', { timeout: 120_000 })
-    await pageB.screenshot({ path: join(EVIDENCE, 's00-account-b.png'), fullPage: true })
+    await pageB.screenshot({ path: join(EVIDENCE, 'latest-account-b.png'), fullPage: true })
     pass('identity B opens its own conversation shell with an empty asset space')
+
+    const resourcesPath = `${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`
+    /**
+     * Read one resources URL after the process backend settled, retrying the
+     * known runtime exit so a 503 means the contract refused rather than the
+     * runtime being between generations.
+     * @param context - authenticated browser context.
+     * @param path - absolute resources URL path.
+     * @returns the response.
+     */
+    const readResources = async (context: ContextLike, path: string): Promise<ResponseLike> => {
+      await ensureRuntime(origin, context)
+      let response = await context.request.get(path)
+      for (let attempt = 0; attempt < 4 && response.status() >= 500; attempt += 1) {
+        await new Promise<void>((resolve) => { setTimeout(resolve, 1000) })
+        await ensureRuntime(origin, context)
+        response = await context.request.get(path)
+      }
+      return response
+    }
+    const valid = await readResources(contextA, resourcesPath)
+    check(valid.status() === 200, `the resources endpoint resolves the authenticated conversation through its runtime (got ${String(valid.status())})`)
+    const validBody = await valid.json() as Record<string, unknown>
+    check(validBody['sessionId'] === sessionId, 'the resources response echoes only the resolved conversation id')
+    const resourcesText = JSON.stringify(validBody)
+    for (const forbidden of ['objectPath', 'ownerId', 'owner_id', 'path', 'token', 'secret']) {
+      check(!resourcesText.includes(forbidden), `the resources response excludes ${forbidden}`)
+    }
+    pass('the resources DTO carries no host path, owner, or credential field')
+
+    const unknown = await readResources(contextA, `${origin}/api/space/v1/sessions/session-missing/resources`)
+    check(unknown.status() === 404, `an unknown conversation is answered like a missing one (got ${String(unknown.status())})`)
+    const crossUser = await readResources(contextB, resourcesPath)
+    check(crossUser.status() === 404, `another identity cannot resolve this conversation (got ${String(crossUser.status())})`)
+    const unauthenticated = await fetch(resourcesPath)
+    check(unauthenticated.status === 401, 'an unauthenticated request is refused before any resource metadata')
+    const badQuery = await readResources(contextA, `${resourcesPath}?limit=101`)
+    check(badQuery.status() === 400, 'an out-of-range page size is refused instead of clamped')
+    const writeMethod = await contextA.request.post(resourcesPath, {
+      headers: { 'content-type': 'application/json' },
+      data: {},
+    })
+    check(writeMethod.status() === 403, 'the read-only resources route refuses a mutation before it reaches the service')
+    pass('the conversation resources contract enforces authentication, scope, and read-only access')
 
     const evidenceData: ProbeEvidence = {
       accounts: { a: userA, b: userB },
@@ -516,9 +568,17 @@ async function main(): Promise<void> {
       chat: { assetId: chatAsset.id, versionId: chatAsset.version.id, sha256: chatAsset.version.sha256 },
       delivery: { assetId: deliveryAsset.id, versionId: deliveryAsset.version.id, sha256: deliveryAsset.version.sha256 },
       outbox,
+      resources: {
+        valid: valid.status(),
+        unknown: unknown.status(),
+        crossUser: crossUser.status(),
+        unauthenticated: unauthenticated.status,
+        badQuery: badQuery.status(),
+        writeMethod: writeMethod.status(),
+      },
       checks: ['two identities', 'two runtimes', 'chat turn', 'chat archive', 'delivery archive', 'fixed version download', 'origin resolution', 'identity isolation'],
     }
-    await writeFile(join(EVIDENCE, 's00-probe.json'), `${JSON.stringify(evidenceData, null, 2)}\n`)
+    await writeFile(join(EVIDENCE, 'latest-probe.json'), `${JSON.stringify(evidenceData, null, 2)}\n`)
     console.log(`CONVERSATION RESOURCES S00 PASS: ${String(assertions)} assertions`)
   } finally {
     if (diagnosticHome !== undefined) {

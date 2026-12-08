@@ -72,7 +72,7 @@ describe('project asset scope', () => {
     const first = await test.service.bindProject(actor('user-a'), 'proj-1', item.assetId, item.versionId)
     await test.service.bindProject(actor('user-a'), 'proj-2', item.assetId, item.versionId)
     await test.service.bindSessionInternal('user-a', 'ses-1', item.assetId, item.versionId)
-    test.service.revokeProjectBinding(actor('user-a'), first.id)
+    await test.service.revokeProjectBinding(actor('user-a'), 'proj-1', first.id)
     expect(test.service.projectBindings('user-a', 'proj-1')).toHaveLength(0)
     expect(test.service.projectBindings('user-a', 'proj-2')).toHaveLength(1)
     expect(test.service.sessionBindings('user-a', 'ses-1')).toHaveLength(1)

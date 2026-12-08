@@ -14,6 +14,7 @@ import { createPlatformConfig, ensureGatewayKeyPair, loadPlatformConfig, type Pl
 import { createEmbedControl, type EmbedControlHandle } from './embed/control.ts'
 import { createEmbedRuntime, type EmbedRuntime } from './embed/runtime.ts'
 import { createGateway, type GatewayHandle } from './gateway/index.ts'
+import { createAssertionSigner } from './gateway/signer.ts'
 import { createIdentityService } from './identity/index.ts'
 import { findPlatformUserStateById } from './identity/lookup.ts'
 import { createIntegrationService, runPreflight } from './integration/index.ts'
@@ -22,6 +23,7 @@ import type { SyncDatabase } from './storage/database.ts'
 import { openSpaceDatabase } from './space/database.ts'
 import { SpaceHttp } from './space/http.ts'
 import { openSpaceService, type SpaceService } from './space/service.ts'
+import { createRuntimeScopeResolver } from './space/runtime-scope.ts'
 import { SpaceRuntimeCapability } from './space/capability.ts'
 import type { IdentityService, IntegrationService, RuntimeManager } from './contracts.ts'
 
@@ -70,6 +72,13 @@ export async function createPlatformApp(
   options: PlatformAppOptions = {},
 ): Promise<PlatformApp> {
   const keys = ensureGatewayKeyPair(config.gateway)
+  const signer = createAssertionSigner({
+    privateKeyFile: keys.privateKeyFile,
+    issuer: config.gateway.issuer,
+    audience: config.gateway.audience,
+    keyId: config.gateway.keyId,
+    assertionTtlSeconds: config.gateway.assertionTtlSeconds,
+  })
   const identity = await createIdentityService(config.identity)
   let integration: IntegrationService | undefined
   if (config.integration.enabled) {
@@ -141,11 +150,18 @@ export async function createPlatformApp(
   let space: SpaceService | undefined
   if (config.space.enabled) {
     spaceDatabase = openSpaceDatabase(config.identity.storage, config.dataDir)
+    const scopeResolver = createRuntimeScopeResolver({
+      runtime,
+      signer,
+      permissionVersionOf: (userId) => findPlatformUserStateById(config.identity, userId)?.permissionVersion,
+      publicAuthority: config.runtime.publicAuthority,
+    })
     space = await openSpaceService({
       config: config.space,
       database: spaceDatabase,
       secret: config.runtime.spaceKeySecret,
       realm: config.realm,
+      scopeResolver,
     })
   }
   const embed = config.embed.enabled ? createEmbedRuntime(config.embed) : undefined
@@ -165,6 +181,7 @@ export async function createPlatformApp(
   const gateway = await createGateway(config, {
     identity,
     runtime,
+    signer,
     ...(integration === undefined ? {} : { integration }),
     space: new SpaceHttp(space),
     ...(spaceCapability === undefined ? {} : { spaceCapability }),

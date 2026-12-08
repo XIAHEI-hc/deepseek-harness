@@ -420,6 +420,12 @@ export class SpaceHttp {
     }
     if ((head === 'projects' || head === 'sessions') && id !== undefined) {
       const scopeKind: BindingScope = head === 'projects' ? 'project' : 'session'
+      if (head === 'sessions' && tail === 'resources' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        parseResourcesQuery(url, service.config.listMaxLimit)
+        sendJson(response, 200, await service.sessionResources(actor, id), actor.requestId)
+        return
+      }
       if (head === 'sessions' && tail === 'selections' && segments.length === 3) {
         if (method === 'GET') {
           sendJson(response, 200, { items: service.selections(actor.ownerId, id) }, actor.requestId)
@@ -469,8 +475,9 @@ export class SpaceHttp {
         const bindingId = segments[3]
         if (bindingId === undefined) throw new SpaceError('not-found', 404, 'The route does not exist.')
         expectMethod(method, ['DELETE'])
-        if (scopeKind === 'project') service.revokeProjectBinding(actor, bindingId)
-        else service.revokeSessionBinding(actor, bindingId)
+        if (bindingId === undefined) throw new SpaceError('not-found', 404, 'The route does not exist.')
+        if (scopeKind === 'project') await service.revokeProjectBinding(actor, id, bindingId)
+        else await service.revokeSessionBinding(actor, id, bindingId)
         response.writeHead(204, { 'cache-control': 'no-store' })
         response.end()
         return
@@ -614,6 +621,47 @@ function parseLimit(url: URL): number | undefined {
   return Number(raw)
 }
 
+
+/** One parsed conversation-resources query. */
+interface ResourcesQuery {
+  readonly role: 'all' | 'output' | 'source'
+  readonly limit: number
+  readonly outputCursor?: string
+  readonly sourceCursor?: string
+}
+
+/**
+ * Validate the conversation-resources query string.
+ *
+ * The role filter and both role cursors are independent so each role can page
+ * without re-reading the other. A page size outside the deployment bound is
+ * refused instead of silently clamped.
+ * @param url - parsed request URL.
+ * @param maxLimit - largest page the deployment accepts.
+ * @returns the validated query.
+ * @throws {SpaceError} `invalid-request` for an unknown role, malformed size, or out-of-range size.
+ */
+function parseResourcesQuery(url: URL, maxLimit: number): ResourcesQuery {
+  const roleRaw = url.searchParams.get('role') ?? 'all'
+  if (roleRaw !== 'all' && roleRaw !== 'output' && roleRaw !== 'source') {
+    throw new SpaceError('invalid-request', 400, 'role must be all, output, or source.')
+  }
+  const limitRaw = url.searchParams.get('limit')
+  let limit = 50
+  if (limitRaw !== null) {
+    if (!/^\d+$/.test(limitRaw)) throw new SpaceError('invalid-request', 400, 'limit must be a positive integer.')
+    limit = Number(limitRaw)
+    if (limit < 1 || limit > maxLimit) throw new SpaceError('invalid-request', 400, `limit must be between 1 and ${String(maxLimit)}.`)
+  }
+  const outputCursor = url.searchParams.get('outputCursor')
+  const sourceCursor = url.searchParams.get('sourceCursor')
+  return {
+    role: roleRaw,
+    limit,
+    ...(outputCursor === null || outputCursor === '' ? {} : { outputCursor }),
+    ...(sourceCursor === null || sourceCursor === '' ? {} : { sourceCursor }),
+  }
+}
 
 /** Read one required query parameter. */
 function requiredQuery(url: URL, name: string): string {

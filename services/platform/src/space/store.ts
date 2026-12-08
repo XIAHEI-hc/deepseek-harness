@@ -713,6 +713,19 @@ export class SpaceStore {
   }
 
   /**
+   * Read one binding by its opaque id.
+   * @param ownerId - owning user.
+   * @param bindingId - binding id.
+   * @returns the binding row, including a revoked one, or undefined.
+   */
+  binding(ownerId: string, bindingId: string): SpaceBinding | undefined {
+    const row = this.database
+      .prepare('SELECT * FROM space_bindings WHERE owner_id = ? AND id = ?')
+      .get(ownerId, bindingId)
+    return row === undefined ? undefined : mapBinding(row)
+  }
+
+  /**
    * Revoke one binding.
    * @param ownerId - owning user.
    * @param bindingId - binding id.

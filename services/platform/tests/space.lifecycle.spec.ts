@@ -157,7 +157,7 @@ describe('bindings and runs', () => {
     const first = await test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
     const second = await test.service.bindSession(actor('user-a'), 'ses-1', item.assetId, item.versionId)
     expect(second.id).toBe(first.id)
-    test.service.revokeSessionBinding(actor('user-a'), first.id)
+    await test.service.revokeSessionBinding(actor('user-a'), 'ses-1', first.id)
     expect(test.service.sessionBindings('user-a', 'ses-1')).toHaveLength(0)
   })
 

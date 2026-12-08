@@ -39,6 +39,7 @@ export type SpaceErrorCode =
   | 'not-ready'
   | 'storage-unavailable'
   | 'isolation-unavailable'
+  | 'bridge-unavailable'
   | 'archive-failed'
   | 'internal'
 
