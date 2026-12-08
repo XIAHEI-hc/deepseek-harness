@@ -15,6 +15,7 @@
  * @module @deepseek-ai/dsh-platform-services/space/session-resources
  */
 
+import { createHash } from 'node:crypto'
 import type { AssetStatus, OutboxState, SpacePage, SpaceSource } from './types.ts'
 
 /** Role one session resource plays. */
@@ -102,6 +103,14 @@ export interface SessionResourcesView {
   readonly counts: SessionResourceCounts
 }
 
+/** One validated resources request. */
+export interface SessionResourcesQuery {
+  readonly role: 'all' | 'output' | 'source'
+  readonly limit: number
+  readonly outputCursor?: string
+  readonly sourceCursor?: string
+}
+
 /**
  * Build the empty answer for a conversation with no archived resources.
  * @param sessionId - resolved conversation id.
@@ -143,4 +152,144 @@ export function assetStatus(status: AssetStatus): SessionResourceStatus {
  */
 export function isOutputSource(source: SpaceSource): boolean {
   return source === 'delivery'
+}
+
+/** One grouped resource row before the browser projection. */
+export interface SessionResourceRecord {
+  readonly role: SessionResourceRole
+  /** Stable grouping key: a version id, or `event:<eventKey>` for unarchived input. */
+  readonly resourceKey: string
+  readonly kind: SessionResourceKind
+  readonly versionId: string | null
+  readonly assetId: string | null
+  readonly name: string
+  readonly mime: string
+  readonly size: number | null
+  readonly sha256: string | null
+  readonly status: SessionResourceStatus
+  readonly createdAt: string
+  readonly origin?: SessionResourceOrigin
+  readonly evidence?: readonly SessionResourceEvidence[]
+}
+
+/** One role page of grouped records. */
+export interface SessionResourceRecordPage {
+  readonly items: readonly SessionResourceRecord[]
+  readonly nextCursor: string | null
+}
+
+/** Per-role counts of grouped records. */
+export interface SessionResourceCountRecord {
+  readonly outputs: number
+  readonly sources: number
+  readonly draftSources: number
+}
+
+/** One decoded keyset cursor. */
+export interface SessionResourceCursor {
+  readonly ownerId: string
+  readonly sessionId: string
+  readonly role: 'output' | 'source' | 'draft'
+  readonly createdAt: string
+  readonly key: string
+}
+
+/**
+ * Encode one keyset cursor as an opaque base64url token.
+ * @param cursor - owner, conversation, role, and the last row's sort key.
+ * @returns the opaque cursor.
+ */
+export function encodeSessionResourceCursor(cursor: SessionResourceCursor): string {
+  return Buffer.from(JSON.stringify({
+    o: cursor.ownerId,
+    s: cursor.sessionId,
+    r: cursor.role,
+    c: cursor.createdAt,
+    k: cursor.key,
+  }), 'utf8').toString('base64url')
+}
+
+/**
+ * Decode one opaque keyset cursor.
+ * @param raw - token the browser returned.
+ * @returns the cursor, or undefined for a token this server did not mint.
+ */
+export function decodeSessionResourceCursor(raw: string): SessionResourceCursor | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'))
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined
+  const record = parsed as Record<string, unknown>
+  const ownerId = record['o']
+  const sessionId = record['s']
+  const role = record['r']
+  const createdAt = record['c']
+  const key = record['k']
+  if (typeof ownerId !== 'string' || typeof sessionId !== 'string' || typeof createdAt !== 'string' || typeof key !== 'string') return undefined
+  if (role !== 'output' && role !== 'source' && role !== 'draft') return undefined
+  return { ownerId, sessionId, role, createdAt, key }
+}
+
+/**
+ * Derive the opaque resource id of one grouped row.
+ *
+ * The id mixes the role and the trusted grouping key, so two same-name
+ * publications stay distinct rows and a client cannot derive another user's id.
+ * @param role - resource role.
+ * @param resourceKey - version id or event key.
+ * @returns 32 lowercase hex characters.
+ */
+export function resourceIdOf(role: SessionResourceRole, resourceKey: string): string {
+  return createHash('sha256').update(`resource|${role}|${resourceKey}`).digest('hex').slice(0, 32)
+}
+
+/** One preview capability check matching the server's safe inline types. */
+function previewable(mime: string): boolean {
+  return mime.startsWith('text/') || mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp' || mime === 'image/gif'
+}
+
+/**
+ * Project one grouped record to the browser view.
+ * @param record - grouped stored facts.
+ * @returns the public resource row.
+ */
+export function projectSessionResource(record: SessionResourceRecord): SessionResourceView {
+  const ready = record.status === 'ready' && record.versionId !== null
+  const retry = record.status === 'retryable' || record.status === 'failed'
+  const base: SessionResourceActions = {
+    download: ready,
+    preview: ready && previewable(record.mime),
+    locate: record.origin !== undefined,
+    reuse: ready,
+    detach: record.role === 'source' && record.kind === 'selection',
+    retry: record.role === 'output' && retry,
+  }
+  return {
+    resourceId: resourceIdOf(record.role, record.resourceKey),
+    role: record.role,
+    kind: record.kind,
+    assetId: record.assetId,
+    versionId: record.versionId,
+    name: record.name,
+    mime: record.mime,
+    size: record.size,
+    sha256: record.sha256,
+    createdAt: record.createdAt,
+    status: record.status,
+    ...(record.origin === undefined ? {} : { origin: record.origin }),
+    ...(record.evidence === undefined ? {} : { evidence: record.evidence }),
+    actions: base,
+  }
+}
+
+/**
+ * Project one grouped record page to the public page.
+ * @param page - grouped records and their continuation cursor.
+ * @returns the public page.
+ */
+export function projectSessionResourcePage(page: SessionResourceRecordPage): SessionResourcePage {
+  return { items: page.items.map(projectSessionResource), nextCursor: page.nextCursor }
 }

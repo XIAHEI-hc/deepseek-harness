@@ -13,6 +13,16 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { SqlRow, SyncDatabase } from '../storage/database.ts'
 import { SpaceError } from './errors.ts'
 import { newResourceId } from './blob-store.ts'
+import {
+  encodeSessionResourceCursor,
+  type SessionResourceCountRecord,
+  type SessionResourceCursor,
+  type SessionResourceEvidence,
+  type SessionResourceKind,
+  type SessionResourceRecord,
+  type SessionResourceRecordPage,
+  type SessionResourceStatus,
+} from './session-resources.ts'
 import type {
   AssetStatus,
   BindingScope,
@@ -135,6 +145,143 @@ function flag(row: SqlRow, column: string): boolean {
   return integer(row, column) !== 0
 }
 
+/** One numeric column that may be absent. */
+function optionalInteger(row: SqlRow, column: string): number | null {
+  const value = row[column]
+  if (typeof value === 'number') return value
+  if (typeof value === 'bigint') return Number(value)
+  return null
+}
+
+/** Read one status string, defaulting unknown values to `unavailable`. */
+function statusOf(value: string | null): SessionResourceStatus {
+  switch (value) {
+    case 'pending': case 'copying': case 'ready': case 'retryable': case 'failed': case 'unavailable': case 'revoked':
+      return value
+    default:
+      return 'unavailable'
+  }
+}
+
+/**
+ * Map one delivery outbox row to an output record.
+ * @param row - joined outbox and asset row.
+ * @param sessionId - trusted conversation id.
+ * @returns the grouped output record.
+ */
+function mapSessionOutput(row: SqlRow, sessionId: string): SessionResourceRecord {
+  const state = statusOf(optionalText(row, 'state'))
+  const versionId = optionalText(row, 'version_id')
+  const assetStatus = optionalText(row, 'asset_status')
+  const status: SessionResourceStatus = state === 'ready'
+    ? versionId === null || assetStatus !== 'ready' ? 'unavailable' : 'ready'
+    : state
+  return {
+    role: 'output',
+    resourceKey: text(row, 'event_key'),
+    kind: 'delivery',
+    versionId,
+    assetId: optionalText(row, 'asset_id'),
+    name: text(row, 'name'),
+    mime: text(row, 'mime'),
+    size: optionalInteger(row, 'size'),
+    sha256: optionalText(row, 'sha256'),
+    status,
+    createdAt: text(row, 'created_at'),
+    origin: { sessionId, eventSeq: integer(row, 'seq'), itemIndex: integer(row, 'item_index') },
+  }
+}
+
+/**
+ * Map one grouped source row to a source record.
+ * @param row - grouped evidence row joined with asset and version facts.
+ * @param sessionId - trusted conversation id.
+ * @returns the grouped source record.
+ */
+function mapSessionSource(row: SqlRow, sessionId: string): SessionResourceRecord {
+  const versionId = optionalText(row, 'version_id')
+  const uploaded = integer(row, 'uploaded_count')
+  const submitted = integer(row, 'submitted_count')
+  const prepared = integer(row, 'prepared_count')
+  const kind: SessionResourceKind = prepared > 0 && submitted === 0 && uploaded === 0
+    ? 'project-prepared'
+    : submitted > 0 ? 'selection' : 'chat'
+  const assetStatus = optionalText(row, 'asset_status')
+  const versionSha = optionalText(row, 'version_sha')
+  const status: SessionResourceStatus = versionId === null
+    ? statusOf(optionalText(row, 'pending_state'))
+    : assetStatus === 'trashed' || (assetStatus === null && versionSha === null) ? 'unavailable' : 'ready'
+  const originSeq = optionalInteger(row, 'origin_seq')
+  const name = optionalText(row, 'snap_name') ?? optionalText(row, 'asset_name') ?? ''
+  const mime = optionalText(row, 'snap_mime') ?? optionalText(row, 'version_mime') ?? 'application/octet-stream'
+  const size = optionalInteger(row, 'snap_size') ?? optionalInteger(row, 'version_size')
+  const sha256 = optionalText(row, 'snap_sha') ?? versionSha
+  return {
+    role: 'source',
+    resourceKey: text(row, 'resource_key'),
+    kind,
+    versionId,
+    assetId: optionalText(row, 'asset_id') ?? optionalText(row, 'version_asset_id'),
+    name,
+    mime,
+    size,
+    sha256,
+    status,
+    createdAt: text(row, 'created_at'),
+    ...(originSeq === null ? {} : { origin: { sessionId, eventSeq: originSeq, itemIndex: optionalInteger(row, 'origin_index') ?? 0 } }),
+    evidence: evidenceOfSession(row),
+  }
+}
+
+/**
+ * Map one grouped draft-selection row to a draft source record.
+ * @param row - grouped selection row joined with asset and version facts.
+ * @returns the draft record; it carries no evidence until a run consumes it.
+ */
+function mapSessionDraft(row: SqlRow): SessionResourceRecord {
+  const assetStatus = optionalText(row, 'asset_status')
+  return {
+    role: 'source',
+    resourceKey: text(row, 'resource_key'),
+    kind: 'selection',
+    versionId: text(row, 'resource_key'),
+    assetId: optionalText(row, 'asset_id'),
+    name: optionalText(row, 'asset_name') ?? '',
+    mime: optionalText(row, 'version_mime') ?? 'application/octet-stream',
+    size: optionalInteger(row, 'version_size'),
+    sha256: optionalText(row, 'version_sha'),
+    status: assetStatus === 'trashed' ? 'unavailable' : 'pending',
+    createdAt: text(row, 'created_at'),
+    evidence: [],
+  }
+}
+
+/** Parse the JSON evidence aggregate of one grouped source row. */
+function evidenceOfSession(row: SqlRow): SessionResourceEvidence[] {
+  const raw = optionalText(row, 'evidence_json')
+  if (raw === null) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    void error
+    return []
+  }
+  if (!Array.isArray(parsed)) return []
+  const evidence: SessionResourceEvidence[] = []
+  for (const item of parsed) {
+    if (typeof item !== 'object' || item === null) continue
+    const record = item as Record<string, unknown>
+    const kind = record['kind']
+    const at = record['at']
+    const runId = record['runId']
+    if (kind !== 'uploaded' && kind !== 'submitted' && kind !== 'prepared') continue
+    if (typeof at !== 'string') continue
+    evidence.push({ kind, at, ...(typeof runId === 'string' && runId !== '' ? { runId } : {}) })
+  }
+  return evidence.sort((left, right) => left.at.localeCompare(right.at))
+}
+
 /** Encode one opaque pagination cursor. */
 function encodeCursor(ownerId: string, filterKey: string, updatedAt: string, id: string): string {
   const payload = JSON.stringify({ o: createHash('sha256').update(ownerId).digest('hex').slice(0, 16), f: filterKey, t: updatedAt, i: id })
@@ -185,6 +332,89 @@ export function validateName(name: string): string {
 }
 
 /** Relational asset store. */
+/** One keyset position of a grouped session-resource page. */
+export interface SessionResourcePosition {
+  readonly createdAt: string
+  readonly key: string
+}
+
+/**
+ * Union of the trusted evidence that makes a version a conversation source.
+ *
+ * Six parameters: owner and conversation for chat archives, session bindings,
+ * and run-input manifests. Chat rows keep their own event coordinates so an
+ * unarchived upload is still an independent pending row; archived rows group by
+ * version when the same version is also bound or prepared.
+ */
+const SOURCE_EVIDENCE_SQL = `
+  SELECT o.version_id AS version_id, 'event:' || o.event_key AS pending_key, 'uploaded' AS evidence_kind,
+         o.created_at AS at, NULL AS run_id, o.seq AS origin_seq, o.item_index AS origin_index,
+         o.name AS snap_name, o.mime AS snap_mime, o.size AS snap_size, o.sha256 AS snap_sha,
+         o.state AS snap_state, o.asset_id AS asset_id
+  FROM space_outbox o
+  WHERE o.owner_id = ? AND o.session_id = ? AND o.source = 'chat'
+  UNION ALL
+  SELECT b.version_id, NULL, 'submitted', b.created_at, NULL, NULL, NULL,
+         NULL, NULL, NULL, NULL, 'ready', b.asset_id
+  FROM space_bindings b
+  WHERE b.owner_id = ? AND b.scope_kind = 'session' AND b.scope_id = ? AND b.revoked_at IS NULL
+  UNION ALL
+  SELECT ri.version_id, NULL, 'prepared', r.created_at, r.run_id, NULL, NULL,
+         ri.name, ri.mime, ri.size, ri.sha256, 'ready', NULL
+  FROM space_run_inputs ri
+  JOIN space_runs r ON r.owner_id = ri.owner_id AND r.run_id = ri.run_id
+  WHERE r.owner_id = ? AND r.session_id = ?`
+
+/** One page of grouped conversation sources; joins fixed versions and asset state. */
+const SOURCE_PAGE_SQL = `
+  WITH evidence AS (${SOURCE_EVIDENCE_SQL}),
+  grouped AS (
+    SELECT COALESCE(e.version_id, e.pending_key) AS resource_key,
+           MAX(e.version_id) AS version_id,
+           MIN(e.at) AS created_at,
+           MAX(e.snap_name) AS snap_name,
+           MAX(e.snap_mime) AS snap_mime,
+           MAX(e.snap_size) AS snap_size,
+           MAX(e.snap_sha) AS snap_sha,
+           MAX(e.asset_id) AS asset_id,
+           SUM(CASE WHEN e.evidence_kind = 'uploaded' THEN 1 ELSE 0 END) AS uploaded_count,
+           SUM(CASE WHEN e.evidence_kind = 'submitted' THEN 1 ELSE 0 END) AS submitted_count,
+           SUM(CASE WHEN e.evidence_kind = 'prepared' THEN 1 ELSE 0 END) AS prepared_count,
+           MAX(CASE WHEN e.evidence_kind = 'uploaded' THEN e.origin_seq END) AS origin_seq,
+           MAX(CASE WHEN e.evidence_kind = 'uploaded' THEN e.origin_index END) AS origin_index,
+           MAX(CASE WHEN e.evidence_kind = 'uploaded' THEN e.snap_state END) AS pending_state,
+           json_group_array(json_object('kind', e.evidence_kind, 'at', e.at, 'runId', e.run_id)) AS evidence_json
+    FROM evidence e
+    GROUP BY COALESCE(e.version_id, e.pending_key)
+  )
+  SELECT g.*, a.name AS asset_name, a.status AS asset_status,
+         v.asset_id AS version_asset_id, v.mime AS version_mime, v.size AS version_size, v.sha256 AS version_sha
+  FROM grouped g
+  LEFT JOIN space_assets a ON a.owner_id = ? AND a.id = g.asset_id
+  LEFT JOIN space_versions v ON v.owner_id = ? AND v.id = g.version_id`
+
+/** Count of grouped conversation sources. */
+const SOURCE_COUNT_SQL = `
+  SELECT COUNT(*) AS count FROM (
+    SELECT COALESCE(e.version_id, e.pending_key) AS resource_key
+    FROM (${SOURCE_EVIDENCE_SQL}) e
+    GROUP BY resource_key
+  )`
+
+/** One page of draft selections, grouped by fixed version. */
+const DRAFT_PAGE_SQL = `
+  WITH grouped AS (
+    SELECT version_id AS resource_key, MIN(created_at) AS created_at, MAX(asset_id) AS asset_id
+    FROM space_selections
+    WHERE owner_id = ? AND session_id = ? AND consumed_at IS NULL AND expires_at > ?
+    GROUP BY version_id
+  )
+  SELECT g.*, a.name AS asset_name, a.status AS asset_status,
+         v.mime AS version_mime, v.size AS version_size, v.sha256 AS version_sha
+  FROM grouped g
+  LEFT JOIN space_assets a ON a.owner_id = ? AND a.id = g.asset_id
+  LEFT JOIN space_versions v ON v.owner_id = ? AND v.id = g.resource_key`
+
 export class SpaceStore {
   private readonly database: SyncDatabase
   private readonly quotaLimitBytes: number
@@ -710,6 +940,146 @@ export class SpaceStore {
       .prepare('SELECT * FROM space_bindings WHERE owner_id = ? AND scope_kind = ? AND scope_id = ? AND revoked_at IS NULL ORDER BY created_at, id')
       .all(ownerId, scopeKind, scopeId)
       .map(mapBinding)
+  }
+
+  /**
+   * List one conversation's formal deliveries as output rows, newest archival
+   * event last so the page order is chronological.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id already resolved by the trusted scope.
+   * @param limit - largest page.
+   * @param after - last row of the previous page, or undefined for the first page.
+   * @returns one grouped output page.
+   */
+  sessionOutputs(ownerId: string, sessionId: string, limit: number, after: SessionResourcePosition | undefined): SessionResourceRecordPage {
+    const rows = this.database
+      .prepare(
+        `SELECT o.event_key AS resource_key, o.event_key, o.seq, o.item_index, o.name, o.mime, o.size, o.sha256, o.state,
+                o.asset_id, o.version_id, o.created_at, a.status AS asset_status
+         FROM space_outbox o
+         LEFT JOIN space_assets a ON a.owner_id = o.owner_id AND a.id = o.asset_id
+         WHERE o.owner_id = ? AND o.session_id = ? AND o.source = 'delivery'
+           AND (? IS NULL OR o.created_at > ? OR (o.created_at = ? AND o.event_key > ?))
+         ORDER BY o.created_at, o.event_key
+         LIMIT ?`,
+      )
+      .all(ownerId, sessionId, after?.createdAt ?? null, after?.createdAt ?? '', after?.createdAt ?? '', after?.key ?? '', limit + 1)
+    return this.sessionRecordPage(rows, limit, ownerId, sessionId, 'output', row => mapSessionOutput(row, sessionId))
+  }
+
+  /**
+   * List one conversation's sources: chat uploads, explicit session bindings,
+   * and prepared run inputs, grouped by fixed version.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id already resolved by the trusted scope.
+   * @param limit - largest page.
+   * @param after - last row of the previous page, or undefined for the first page.
+   * @returns one grouped source page.
+   */
+  sessionSources(ownerId: string, sessionId: string, limit: number, after: SessionResourcePosition | undefined): SessionResourceRecordPage {
+    const rows = this.database
+      .prepare(
+        `${SOURCE_PAGE_SQL}
+         WHERE (? IS NULL OR g.created_at > ? OR (g.created_at = ? AND g.resource_key > ?))
+         ORDER BY g.created_at, g.resource_key
+         LIMIT ?`,
+      )
+      .all(
+        ownerId, sessionId, ownerId, sessionId, ownerId, sessionId,
+        ownerId, ownerId,
+        after?.createdAt ?? null, after?.createdAt ?? '', after?.createdAt ?? '', after?.key ?? '',
+        limit + 1,
+      )
+    return this.sessionRecordPage(rows, limit, ownerId, sessionId, 'source', row => mapSessionSource(row, sessionId))
+  }
+
+  /**
+   * List one conversation's draft selections, which never count as sources.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id already resolved by the trusted scope.
+   * @param limit - largest page.
+   * @param after - last row of the previous page, or undefined for the first page.
+   * @param now - ISO timestamp the draft expiry compares against.
+   * @returns one grouped draft page.
+   */
+  sessionDraftSources(ownerId: string, sessionId: string, limit: number, after: SessionResourcePosition | undefined, now: string): SessionResourceRecordPage {
+    const rows = this.database
+      .prepare(
+        `${DRAFT_PAGE_SQL}
+         WHERE (? IS NULL OR g.created_at > ? OR (g.created_at = ? AND g.resource_key > ?))
+         ORDER BY g.created_at, g.resource_key
+         LIMIT ?`,
+      )
+      .all(ownerId, sessionId, now, ownerId, ownerId, after?.createdAt ?? null, after?.createdAt ?? '', after?.createdAt ?? '', after?.key ?? '', limit + 1)
+    return this.sessionRecordPage(rows, limit, ownerId, sessionId, 'draft', row => mapSessionDraft(row))
+  }
+
+  /**
+   * Count the grouped rows of each role for one conversation.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id already resolved by the trusted scope.
+   * @param now - ISO timestamp the draft expiry compares against.
+   * @returns the three role counts.
+   */
+  sessionResourceCounts(ownerId: string, sessionId: string, now: string): SessionResourceCountRecord {
+    const outputs = integer(this.database.prepare("SELECT COUNT(*) AS count FROM space_outbox WHERE owner_id = ? AND session_id = ? AND source = 'delivery'").get(ownerId, sessionId) ?? {}, 'count')
+    const sources = integer(this.database.prepare(SOURCE_COUNT_SQL).get(ownerId, sessionId, ownerId, sessionId, ownerId, sessionId) ?? {}, 'count')
+    const draftSources = integer(this.database.prepare('SELECT COUNT(DISTINCT version_id) AS count FROM space_selections WHERE owner_id = ? AND session_id = ? AND consumed_at IS NULL AND expires_at > ?').get(ownerId, sessionId, now) ?? {}, 'count')
+    return { outputs, sources, draftSources }
+  }
+
+  /**
+   * Report the SQLite query plan of the three page queries.
+   *
+   * Operations use this to prove the resources listing searches by the existing
+   * conversation indexes instead of scanning a user's whole archive.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation id.
+   * @param now - ISO timestamp the draft expiry compares against.
+   * @returns one plan detail list per role query.
+   */
+  sessionResourceQueryPlan(ownerId: string, sessionId: string, now: string): { readonly outputs: readonly string[]; readonly sources: readonly string[]; readonly drafts: readonly string[] } {
+    const explain = (sql: string, params: readonly (string | number | null)[]): readonly string[] => {
+      return this.database.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(row => text(row, 'detail'))
+    }
+    const cursor = [null, '', '', '']
+    return {
+      outputs: explain(
+        `SELECT o.event_key FROM space_outbox o LEFT JOIN space_assets a ON a.owner_id = o.owner_id AND a.id = o.asset_id
+         WHERE o.owner_id = ? AND o.session_id = ? AND o.source = 'delivery'
+           AND (? IS NULL OR o.created_at > ? OR (o.created_at = ? AND o.event_key > ?))
+         ORDER BY o.created_at, o.event_key LIMIT ?`,
+        [ownerId, sessionId, ...cursor, 51],
+      ),
+      sources: explain(
+        `${SOURCE_PAGE_SQL} WHERE (? IS NULL OR g.created_at > ? OR (g.created_at = ? AND g.resource_key > ?))
+         ORDER BY g.created_at, g.resource_key LIMIT ?`,
+        [ownerId, sessionId, ownerId, sessionId, ownerId, sessionId, ownerId, ownerId, ...cursor, 51],
+      ),
+      drafts: explain(
+        `${DRAFT_PAGE_SQL} WHERE (? IS NULL OR g.created_at > ? OR (g.created_at = ? AND g.resource_key > ?))
+         ORDER BY g.created_at, g.resource_key LIMIT ?`,
+        [ownerId, sessionId, now, ownerId, ownerId, ...cursor, 51],
+      ),
+    }
+  }
+
+  /**
+   * Convert raw rows to one page and derive its continuation cursor.
+   * @param rows - rows fetched with one extra slot.
+   * @param limit - largest page.
+   * @param ownerId - owning user; encoded in the cursor.
+   * @param sessionId - conversation id; encoded in the cursor.
+   * @param role - role the cursor belongs to.
+   * @param map - row mapper.
+   * @returns the page.
+   */
+  private sessionRecordPage(rows: readonly SqlRow[], limit: number, ownerId: string, sessionId: string, role: 'output' | 'source' | 'draft', map: (row: SqlRow) => SessionResourceRecord): SessionResourceRecordPage {
+    const page = rows.slice(0, limit)
+    const last = page[page.length - 1]
+    if (rows.length <= limit || last === undefined) return { items: page.map(map), nextCursor: null }
+    const cursor: SessionResourceCursor = { ownerId, sessionId, role, createdAt: text(last, 'created_at'), key: text(last, 'resource_key') }
+    return { items: page.map(map), nextCursor: encodeSessionResourceCursor(cursor) }
   }
 
   /**

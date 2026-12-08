@@ -1,0 +1,66 @@
+{
+  "accounts": {
+    "a": "168ac6e2-4097-4543-9c62-27e348170b07",
+    "b": "52122ec7-60fa-4cff-a5b3-5976e116dfd6"
+  },
+  "sessionId": "session-f429a387-0de8-4df7-a478-af5c8d9e79f7",
+  "model": "deepseek-official/deepseek-flash",
+  "chat": {
+    "assetId": "ast_0c4e1d03084a52c6bed0187820854289",
+    "versionId": "ver_6835e8c8a2744c4e618a217a0c9d936f",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "delivery": {
+    "assetId": "ast_8f8b0005002d8cdd1460832a07576a3c",
+    "versionId": "ver_19074ba1ad00e45e5e66edaf34c251c1",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "outbox": [
+    {
+      "eventKey": "4e6ca17d1187269450e25ffde4ac9e84",
+      "sessionId": "session-f429a387-0de8-4df7-a478-af5c8d9e79f7",
+      "seq": 27,
+      "itemIndex": 0,
+      "name": "sample.zip",
+      "source": "chat",
+      "state": "ready",
+      "assetId": "ast_0c4e1d03084a52c6bed0187820854289",
+      "versionId": "ver_6835e8c8a2744c4e618a217a0c9d936f",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "ec303b0d2d56dcd5c47e80e781427abd",
+      "sessionId": "session-f429a387-0de8-4df7-a478-af5c8d9e79f7",
+      "seq": 40,
+      "itemIndex": 0,
+      "name": "result.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_8f8b0005002d8cdd1460832a07576a3c",
+      "versionId": "ver_19074ba1ad00e45e5e66edaf34c251c1",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    }
+  ],
+  "resources": {
+    "valid": 200,
+    "unknown": 404,
+    "crossUser": 404,
+    "unauthenticated": 401,
+    "badQuery": 400,
+    "writeMethod": 403,
+    "chatSourceVersion": "ver_6835e8c8a2744c4e618a217a0c9d936f",
+    "deliveryOutputVersion": "ver_19074ba1ad00e45e5e66edaf34c251c1",
+    "dualRoleSources": 2,
+    "draftCount": 1
+  },
+  "checks": [
+    "two identities",
+    "two runtimes",
+    "chat turn",
+    "chat archive",
+    "delivery archive",
+    "fixed version download",
+    "origin resolution",
+    "identity isolation"
+  ]
+}

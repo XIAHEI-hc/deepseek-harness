@@ -22,7 +22,7 @@ import { SpaceLifecycle, type SweepReport } from './lifecycle.ts'
 import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow, type SpaceSelectionRow } from './store.ts'
-import { emptySessionResources, type SessionResourcesView } from './session-resources.ts'
+import { decodeSessionResourceCursor, projectSessionResourcePage, type SessionResourcesQuery, type SessionResourcesView } from './session-resources.ts'
 import type { SpaceOriginView } from './types.ts'
 import type {
   SpaceAssetView,
@@ -259,15 +259,74 @@ export class SpaceService {
    *
    * The trusted scope bridge resolves the conversation from the owning runtime;
    * an unknown or foreign conversation is refused exactly like a missing one.
+   * Outputs are formal delivery events; sources group chat uploads, explicit
+   * session bindings, and prepared run inputs by fixed version. Draft selections
+   * are reported separately and never counted as sources.
    * @param actor - authenticated actor.
    * @param sessionId - conversation id claimed by the browser.
-   * @returns the conversation resources view; empty until archival rows exist.
-   * @throws {SpaceError} `not-found` for an unknown or foreign conversation, `bridge-unavailable` when the runtime cannot answer.
+   * @param query - role, page size, and the two role cursors.
+   * @returns the conversation resources view.
+   * @throws {SpaceError} `not-found` for an unknown or foreign conversation, `bridge-unavailable` when the runtime cannot answer,
+   * `invalid-request` for a cursor minted for another listing.
    */
-  async sessionResources(actor: SpaceActor, sessionId: string): Promise<SessionResourcesView> {
+  async sessionResources(actor: SpaceActor, sessionId: string, query: SessionResourcesQuery): Promise<SessionResourcesView> {
     this.assertEnabled()
     const scope = await this.policy.session(actor.ownerId, sessionId)
-    return emptySessionResources(scope.sessionId)
+    const now = this.now()
+    const outputAfter = query.outputCursor === undefined
+      ? undefined
+      : this.resourceCursor(actor, scope.sessionId, 'output', query.outputCursor)
+    const sourceAfter = query.sourceCursor === undefined
+      ? undefined
+      : this.resourceCursor(actor, scope.sessionId, 'source', query.sourceCursor)
+    const emptyPage = { items: [], nextCursor: null } as const
+    const outputs = query.role === 'source'
+      ? emptyPage
+      : projectSessionResourcePage(this.store.sessionOutputs(actor.ownerId, scope.sessionId, query.limit, outputAfter))
+    const sources = query.role === 'output'
+      ? emptyPage
+      : projectSessionResourcePage(this.store.sessionSources(actor.ownerId, scope.sessionId, query.limit, sourceAfter))
+    const draftSources = query.role === 'output'
+      ? emptyPage
+      : projectSessionResourcePage(this.store.sessionDraftSources(actor.ownerId, scope.sessionId, query.limit, undefined, now))
+    return {
+      sessionId: scope.sessionId,
+      outputs,
+      sources,
+      draftSources,
+      counts: this.store.sessionResourceCounts(actor.ownerId, scope.sessionId, now),
+    }
+  }
+
+  /**
+   * Report the SQLite query plans of the conversation-resource page queries.
+   *
+   * Operators use this to prove the listing searches the existing conversation
+   * indexes instead of scanning a user's whole archive.
+   * @param ownerId - owning user.
+   * @param sessionId - resolved conversation id.
+   * @returns one plan detail list per role query.
+   */
+  sessionResourceQueryPlan(ownerId: string, sessionId: string): ReturnType<SpaceStore['sessionResourceQueryPlan']> {
+    this.assertEnabled()
+    return this.store.sessionResourceQueryPlan(ownerId, sessionId, this.now())
+  }
+
+  /**
+   * Decode one cursor and refuse a token minted for another owner, conversation, or role.
+   * @param actor - authenticated actor.
+   * @param sessionId - resolved conversation id.
+   * @param role - role the cursor must belong to.
+   * @param raw - browser cursor token.
+   * @returns the keyset position.
+   * @throws {SpaceError} `invalid-request` for an unrecognized or mismatched cursor.
+   */
+  private resourceCursor(actor: SpaceActor, sessionId: string, role: 'output' | 'source', raw: string): { readonly createdAt: string; readonly key: string } {
+    const decoded = decodeSessionResourceCursor(raw)
+    if (decoded === undefined || decoded.ownerId !== actor.ownerId || decoded.sessionId !== sessionId || decoded.role !== role) {
+      throw new SpaceError('invalid-request', 400, 'The cursor is not valid for this listing.')
+    }
+    return { createdAt: decoded.createdAt, key: decoded.key }
   }
 
   /**

@@ -30,7 +30,7 @@ import { FakeW3Provider, reservePort, waitFor, w3PlatformConfig } from './suppor
 const REPO_ROOT = process.cwd()
 
 /** Directory that receives the committed probe evidence. */
-const EVIDENCE = join(REPO_ROOT, 'docs', 'standalone-w3', 'conversation-resources', 'results', 'evidence')
+const EVIDENCE = join(REPO_ROOT, '.w3devpack', 'resources', 'probe')
 
 /** Playwright module face the probe uses. */
 interface PlaywrightModule {
@@ -51,6 +51,7 @@ interface ContextLike {
   request: {
     get(url: string, options?: { failOnStatusCode?: boolean }): Promise<ResponseLike>
     post(url: string, options: { data: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
+    delete(url: string, options?: { data?: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
   }
 }
 
@@ -86,6 +87,10 @@ interface ProbeEvidence {
     readonly unauthenticated: number
     readonly badQuery: number
     readonly writeMethod: number
+    readonly chatSourceVersion: string
+    readonly deliveryOutputVersion: string
+    readonly dualRoleSources: number
+    readonly draftCount: number
   }
   readonly checks: readonly string[]
 }
@@ -472,6 +477,13 @@ async function main(): Promise<void> {
     if (chatReady === undefined || chatReady.versionId === null) throw new Error('missing ready chat archive')
     pass('the outbox worker commits the chat attachment to an immutable version')
 
+    await ensureRuntime(origin, contextA)
+    const interim = await contextA.request.get(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`)
+    const interimBody = await interim.json() as { readonly outputs: { readonly items: readonly unknown[] }; readonly sources: { readonly items: readonly unknown[] } }
+    check(interimBody.outputs.items.length === 0, 'a workspace file that was never presented is not an output')
+    check(interimBody.sources.items.length === 1, 'the interim view lists only the archived chat source')
+    pass('intermediate workspace files stay out of the formal output list')
+
     mock.kill('SIGKILL')
     mock = await startMockLlm(mockPort, {
       sequence: 'tool_call_success,success',
@@ -518,6 +530,15 @@ async function main(): Promise<void> {
     pass('identity B opens its own conversation shell with an empty asset space')
 
     const resourcesPath = `${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`
+    /** Facts the aggregated resources panel reads from one response. */
+    interface ResourceView { readonly name: string; readonly versionId: string | null; readonly sha256: string | null; readonly evidence?: readonly { readonly kind: string }[] }
+    interface ResourcesBody {
+      readonly sessionId: string
+      readonly outputs: { readonly items: readonly ResourceView[] }
+      readonly sources: { readonly items: readonly ResourceView[] }
+      readonly draftSources: { readonly items: readonly ResourceView[] }
+      readonly counts: { readonly outputs: number; readonly sources: number; readonly draftSources: number }
+    }
     /**
      * Read one resources URL after the process backend settled, retrying the
      * known runtime exit so a 503 means the contract refused rather than the
@@ -538,13 +559,57 @@ async function main(): Promise<void> {
     }
     const valid = await readResources(contextA, resourcesPath)
     check(valid.status() === 200, `the resources endpoint resolves the authenticated conversation through its runtime (got ${String(valid.status())})`)
-    const validBody = await valid.json() as Record<string, unknown>
-    check(validBody['sessionId'] === sessionId, 'the resources response echoes only the resolved conversation id')
+    const validBody = await valid.json() as ResourcesBody
+    check(validBody.sessionId === sessionId, 'the resources response echoes only the resolved conversation id')
     const resourcesText = JSON.stringify(validBody)
     for (const forbidden of ['objectPath', 'ownerId', 'owner_id', 'path', 'token', 'secret']) {
       check(!resourcesText.includes(forbidden), `the resources response excludes ${forbidden}`)
     }
     pass('the resources DTO carries no host path, owner, or credential field')
+
+    const validResources = validBody
+    const chatSourceItem = validResources.sources.items.find(item => item.name === 'sample.zip')
+    check(chatSourceItem?.versionId === chatAsset.version.id, 'the chat upload is listed as a source with its fixed version')
+    const deliveryOutputItem = validResources.outputs.items.find(item => item.name === 'result.zip')
+    check(deliveryOutputItem?.versionId === deliveryAsset.version.id, 'the presented delivery is listed as an output with its fixed version')
+    check(validResources.counts.outputs >= 1 && validResources.counts.sources >= 1, 'the resources counts report both roles')
+    pass('the aggregated view lists the chat source and the delivery output from real archival rows')
+
+    const cookiesA = await contextA.cookies(origin)
+    const csrf = cookiesA.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+    const csrfHeaders: Record<string, string> = { 'content-type': 'application/json', origin, 'x-csrf-token': csrf }
+    const selection = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections`, {
+      headers: csrfHeaders,
+      data: { versionIds: [chatAsset.version.id] },
+    })
+    check(selection.status() === 201, 'the browser stages a draft selection through the real space endpoint')
+    const drafted = await contextA.request.get(resourcesPath)
+    const draftedBody = await drafted.json() as ResourcesBody
+    check(draftedBody.draftSources.items.length === 1, 'the unconsumed selection is listed only as a draft source')
+    check(draftedBody.counts.sources === validResources.counts.sources, 'a draft does not increase the committed source count')
+    const staged = await selection.json() as { items?: readonly { id: string }[] }
+    const selectionId = staged.items?.[0]?.id ?? ''
+    check(selectionId !== '', 'the draft selection carries its opaque id')
+    const removed = await contextA.request.delete(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections/${encodeURIComponent(selectionId)}`, {
+      headers: csrfHeaders,
+      data: {},
+    })
+    check(removed.status() === 200, 'the draft selection can be withdrawn before it becomes a source')
+    const afterDraft = await contextA.request.get(resourcesPath)
+    const afterDraftBody = await afterDraft.json() as ResourcesBody
+    check(afterDraftBody.draftSources.items.length === 0, 'a withdrawn draft leaves no draft source row')
+    pass('draft selections stay outside committed sources and can be withdrawn')
+
+    const binding = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/assets`, {
+      headers: csrfHeaders,
+      data: { assetId: deliveryAsset.id, versionId: deliveryAsset.version.id },
+    })
+    check(binding.status() === 201, 'the browser explicitly binds the delivery version as a source for this conversation')
+    const dual = await contextA.request.get(resourcesPath)
+    const dualBody = await dual.json() as ResourcesBody
+    check(dualBody.outputs.items.some(item => item.versionId === deliveryAsset.version.id), 'the delivery stays an output after explicit reuse')
+    check(dualBody.sources.items.some(item => item.versionId === deliveryAsset.version.id), 'the same fixed version appears as a source after explicit reuse')
+    pass('one fixed version can be both an output and a source')
 
     const unknown = await readResources(contextA, `${origin}/api/space/v1/sessions/session-missing/resources`)
     check(unknown.status() === 404, `an unknown conversation is answered like a missing one (got ${String(unknown.status())})`)
@@ -575,11 +640,15 @@ async function main(): Promise<void> {
         unauthenticated: unauthenticated.status,
         badQuery: badQuery.status(),
         writeMethod: writeMethod.status(),
+        chatSourceVersion: chatSourceItem?.versionId ?? '',
+        deliveryOutputVersion: deliveryOutputItem?.versionId ?? '',
+        dualRoleSources: dualBody.sources.items.length,
+        draftCount: draftedBody.draftSources.items.length,
       },
       checks: ['two identities', 'two runtimes', 'chat turn', 'chat archive', 'delivery archive', 'fixed version download', 'origin resolution', 'identity isolation'],
     }
     await writeFile(join(EVIDENCE, 'latest-probe.json'), `${JSON.stringify(evidenceData, null, 2)}\n`)
-    console.log(`CONVERSATION RESOURCES S00 PASS: ${String(assertions)} assertions`)
+    console.log(`CONVERSATION RESOURCES PROBE PASS: ${String(assertions)} assertions`)
   } finally {
     if (diagnosticHome !== undefined) {
       await cp(join(diagnosticHome, 'logs'), join(EVIDENCE, 's00-runtime-logs'), { recursive: true }).catch(() => undefined)

@@ -422,8 +422,8 @@ export class SpaceHttp {
       const scopeKind: BindingScope = head === 'projects' ? 'project' : 'session'
       if (head === 'sessions' && tail === 'resources' && segments.length === 3) {
         expectMethod(method, ['GET'])
-        parseResourcesQuery(url, service.config.listMaxLimit)
-        sendJson(response, 200, await service.sessionResources(actor, id), actor.requestId)
+        const query = parseResourcesQuery(url, service.config.listMaxLimit)
+        sendJson(response, 200, await service.sessionResources(actor, id, query), actor.requestId)
         return
       }
       if (head === 'sessions' && tail === 'selections' && segments.length === 3) {
