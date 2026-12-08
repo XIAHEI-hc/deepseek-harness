@@ -38,6 +38,7 @@ export function renderEmbedShell(config: EmbedConfig, mode: EmbedShellMode): Emb
     "style-src 'unsafe-inline'",
     "img-src 'none'",
     "connect-src 'self'",
+    "frame-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${frameAncestors}`,
@@ -98,6 +99,36 @@ small { color: #748198; font-size: 12px; }
   let parentOrigin = '';
   let nonce = '';
   let replySeq = 1;
+  let nativeFrame = null;
+  function clickNewChat() {
+    if (nativeFrame === null) return false;
+    try {
+      const doc = nativeFrame.contentDocument;
+      if (doc === null) return false;
+      const buttons = Array.from(doc.querySelectorAll('button'));
+      const target = buttons.find((button) => {
+        const label = button.getAttribute('aria-label') || '';
+        return label.includes('新建会话') || label.includes('新会话') || (button.textContent || '').includes('新会话');
+      });
+      if (!target) return false;
+      target.click();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function openNativeAssistant() {
+    nativeFrame = document.createElement('iframe');
+    nativeFrame.title = 'DSH 原生助手';
+    nativeFrame.src = '/';
+    nativeFrame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';
+    document.body.replaceChildren(nativeFrame);
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (clickNewChat() || attempts > 60) window.clearInterval(timer);
+    }, 200);
+  }
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent) return;
     if (!PARENT_ORIGINS.includes(event.origin)) return;
@@ -147,7 +178,11 @@ small { color: #748198; font-size: 12px; }
       reply('AUTH_OK', message.requestId, {});
       status.textContent = '授权成功，正在加载工作台';
       detail.textContent = '';
-      window.setTimeout(() => { window.location.replace('/'); }, 120);
+      if (MODE === 'assistant') {
+        openNativeAssistant();
+      } else {
+        window.setTimeout(() => { window.location.replace('/'); }, 120);
+      }
     }).catch(() => {
       reply('ERROR', message.requestId, { replyTo: message.requestId, code: 'REDEEM_UNAVAILABLE', retryable: true });
       status.textContent = '授权服务不可用';
