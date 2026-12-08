@@ -26,13 +26,13 @@ T024,S03,文件名与分页,长名/同名/超过五条,tooltip、区分时间、
 T025,S03,主题语言,切换浅深主题及中英文,文字可读，文案正确,必选,PASS,"results/evidence/S03-probe.log (PASS 78-82), s03-panel-dark.png, s03-panel-zh.png",dark colour scheme keeps both sections; a zh-CN context renders the section titles as Outputs/Sources in Chinese
 T026,S03,原面板,使用 Environment、拖拽、开关,原功能不被破坏,必选,PASS,"results/evidence/S03-probe.log (PASS 67, 70, 73); packages/client/ui-session-panel/tests","Environment section, section grip, and the existing panel toggle work with the two new sections; the ui-session-panel suite (45 tests) passes"
 T027,S03,非 W3,启动个人模式或 space off,无新增分区，无新接口轮询,必选,PASS,packages/bundle/web-app/cordis.patch.yml (ui-space disabled by default); tests/space.resources.spec.ts; session-resources.client.spec.tsx,the personal Web bundle does not load ui-space; with the feature disabled the section renders nothing and the server answers space-disabled; no new polling is started
-T028,S04,自动更新,真实上传和 present，记录时间,正常网络 5 秒内可见状态变化,必选,NOT_RUN,,
-T029,S04,慢请求串台,A 会话请求挂起后切 B,A 响应不覆盖 B,必选,NOT_RUN,,
-T030,S04,退出清理,退出 A 再登录 B,无 A 资料缓存或请求残留,必选,NOT_RUN,,
-T031,S04,归档失败,模拟可重试和 stage 前失败,失败明确；不伪造 ready,必选,NOT_RUN,,
-T032,S04,重试,同事件 retry 成功,状态更新，不重复发布,必选,NOT_RUN,,
-T033,S04,轮询限制,归档终态、面板关闭、页面隐藏,停止轮询/取消请求,必选,NOT_RUN,,
-T034,S04,恢复网络,断网再恢复并手动刷新,准确恢复，无无限高频请求,必选,NOT_RUN,,
+T028,S04,自动更新,真实上传和 present，记录时间,正常网络 5 秒内可见状态变化,必选,PASS,results/evidence/S04-probe.log (PASS 83-85); s04-probe.json refreshLatencyMs=27; tests/session-resources.client.spec.tsx,a capability-staged delivery that became archived-ready appeared in the open panel after 27ms; polling uses 3.5-5s interval with jitter while running or pending
+T029,S04,慢请求串台,A 会话请求挂起后切 B,A 响应不覆盖 B,必选,PASS,tests/session-resource-loader.client.spec.ts,a slow response for conversation A is aborted/invalidated when the panel switches to B and never reaches the store; a late appended page is dropped the same way
+T030,S04,退出清理,退出 A 再登录 B,无 A 资料缓存或请求残留,必选,PASS,results/evidence/S04-probe.log (PASS 88-94); tests/session-resource-loader.client.spec.ts,after logout and login as B the DOM has no A session row or file name and the A resources endpoint answers 404; dispose drops late responses
+T031,S04,归档失败,模拟可重试和 stage 前失败,失败明确；不伪造 ready,必选,PASS,"services/platform/tests/space.outbox.spec.ts (fails loudly, failed after attempts); tests/session-resources.client.spec.tsx",server outbox tests keep a missing snapshot as an explicit failure and never fake readiness; the panel status maps the durable outbox state directly
+T032,S04,重试,同事件 retry 成功,状态更新，不重复发布,必选,PASS,services/platform/tests/space.outbox.spec.ts (retries a failed snapshot); tests/space.session-resources.spec.ts,restoring the snapshot lets the same event archive once with an immutable version; replay and retry never create a second row
+T033,S04,轮询限制,归档终态、面板关闭、页面隐藏,停止轮询/取消请求,必选,PASS,results/evidence/S04-probe.log (PASS 86-87); tests/session-resources.client.spec.tsx,"with the conversation idle and every row terminal, the injected fetch counter stayed constant over 8s; hidden page, idle state, and unmount stop the timer"
+T034,S04,恢复网络,断网再恢复并手动刷新,准确恢复，无无限高频请求,必选,PASS,tests/session-resource-loader.client.spec.ts; tests/session-resources.client.spec.tsx,"a failed load retries into the current answer, the error state exposes manual retry, and visibility return refreshes once before resuming bounded polling"
 T035,S05,下载哈希,下载两个同名历史发布,各自 SHA 与原归档一致,必选,NOT_RUN,,
 T036,S05,工作区删除,删除已归档的工作区测试文件,历史下载不依赖工作区,必选,NOT_RUN,,
 T037,S05,安全预览,打开文本/图片,预览正确且类型安全,必选,NOT_RUN,,

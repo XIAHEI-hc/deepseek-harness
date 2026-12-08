@@ -8,7 +8,7 @@
 | S01 | PASS | `6d1103f3a2` | T005–T010 | `reports/S01.md`、`results/evidence/S01-*` | 无 |
 | S02 | PASS | `2edd348fb0` | T011–T020 | `reports/S02.md`、`results/evidence/S02-*` | 无 |
 | S03 | PASS | `0a9935cd72` | T021–T027 | `reports/S03.md`、`results/evidence/S03-*` | 无 |
-| S04 | NOT_RUN | — | T028–T034 | — | — |
+| S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
 | S05 | NOT_RUN | — | T035–T041 | — | — |
 | S06 | NOT_RUN | — | T042–T050 | — | — |
 | S07 | NOT_RUN | — | T051–T058 | — | — |
@@ -53,6 +53,14 @@
 - 证据：`reports/S03.md`、`results/evidence/S03-*`。
 - 下一阶段：S04 实时刷新与归档状态。
 
+## 2026-12-08 · S04 实时刷新与归档状态
+
+- 实现在 `feat/w3-conversation-resources` 的 S04 提交 `6efebfdb33`（父 `5ae1ac9ab8`）。
+- 请求编排抽取 `session-resource-loader.ts`：并发合并、AbortController + generation、切换会话中止旧请求、invalidate、dispose；分区在 running/pending 时有界轮询（3.5–5s + jitter），终态/隐藏/卸载停止，可见性与窗口聚焦触发刷新；选择器与交付卡动作使缓存失效。
+- 命令与结果：platform/client tsc 0；UI suites 12 files / 146 tests exit 0；platform 51 files / 468 tests exit 0；真链路探针 94 断言 exit 0（新交付 ready 后 27ms 面板更新、终态 8s 内 fetch 数不变、登出换号后旧资源 404）；oxlint 新增/修改文件 0；bundle 构建 exit 0。
+- 证据：`reports/S04.md`、`results/evidence/S04-*`。
+- 下一阶段：S05 文件操作、固定版本下载与定位。
+
 ## 下一阶段
 
-S04：面板打开/切换/提交/交付触发的 invalidation；pending/运行中有界轮询与 jitter、终态停止；AbortController + generation guard；失败状态与 retry 不重复发布。
+S05：行详情与操作——固定版本下载/安全预览、按 eventSeq/messageId 定位原消息（不可定位时明确降级）、在资料空间查看指定历史版本、同名区分与 latest 保护。
