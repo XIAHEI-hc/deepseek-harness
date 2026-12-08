@@ -33,13 +33,13 @@ T031,S04,归档失败,模拟可重试和 stage 前失败,失败明确；不伪�
 T032,S04,重试,同事件 retry 成功,状态更新，不重复发布,必选,PASS,services/platform/tests/space.outbox.spec.ts (retries a failed snapshot); tests/space.session-resources.spec.ts,restoring the snapshot lets the same event archive once with an immutable version; replay and retry never create a second row
 T033,S04,轮询限制,归档终态、面板关闭、页面隐藏,停止轮询/取消请求,必选,PASS,results/evidence/S04-probe.log (PASS 86-87); tests/session-resources.client.spec.tsx,"with the conversation idle and every row terminal, the injected fetch counter stayed constant over 8s; hidden page, idle state, and unmount stop the timer"
 T034,S04,恢复网络,断网再恢复并手动刷新,准确恢复，无无限高频请求,必选,PASS,tests/session-resource-loader.client.spec.ts; tests/session-resources.client.spec.tsx,"a failed load retries into the current answer, the error state exposes manual retry, and visibility return refreshes once before resuming bounded polling"
-T035,S05,下载哈希,下载两个同名历史发布,各自 SHA 与原归档一致,必选,NOT_RUN,,
-T036,S05,工作区删除,删除已归档的工作区测试文件,历史下载不依赖工作区,必选,NOT_RUN,,
-T037,S05,安全预览,打开文本/图片,预览正确且类型安全,必选,NOT_RUN,,
-T038,S05,危险预览,上传 HTML/ZIP/伪 MIME 文件,不执行脚本，安全下载或拒绝,必选,NOT_RUN,,
-T039,S05,精确定位,定位未压缩原消息,滚动到准确消息并高亮,必选,NOT_RUN,,
-T040,S05,不可定位,模拟老记录缺映射,明确提示，不假称已定位,必选,NOT_RUN,,
-T041,S05,版本详情,从历史行打开资料空间,对应固定版本，而非自动 latest,必选,NOT_RUN,,
+T035,S05,下载哈希,下载两个同名历史发布,各自 SHA 与原归档一致,必选,PASS,results/evidence/S05-probe.log (PASS 95-101); tests/session-resources.client.spec.tsx,"two same-name formal deliveries stay two rows with distinct fixed versions; each download matches its archived SHA-256, and the row detail links the fixed version"
+T036,S05,工作区删除,删除已归档的工作区测试文件,历史下载不依赖工作区,必选,PASS,results/evidence/S05-probe.log (PASS 102-103),"after deleting the workspace source file, downloading the archived version still succeeds with the unchanged digest"
+T037,S05,安全预览,打开文本/图片,预览正确且类型安全,必选,PASS,"results/evidence/S05-probe.log (PASS 104-105,113); tests/session-resources.client.spec.tsx",a text file previews its archived text and an image previews as an image; the panel shows the text preview from the fixed version
+T038,S05,危险预览,上传 HTML/ZIP/伪 MIME 文件,不执行脚本，安全下载或拒绝,必选,PASS,"results/evidence/S05-probe.log (PASS 106-109,114); tests/session-resources.client.spec.tsx",HTML and ZIP are answered as attachment downloads with unchanged bytes and never inline; the panel offers download only for those types
+T039,S05,精确定位,定位未压缩原消息,滚动到准确消息并高亮,必选,PASS,results/evidence/S05-probe.log (PASS 115-116),"locating a real presented delivery maps its event sequence to the containing Turn, scrolls the Chat flow there and marks it; the detail reports the located message"
+T040,S05,不可定位,模拟老记录缺映射,明确提示，不假称已定位,必选,PASS,results/evidence/S05-probe.log (PASS 117-122); tests/session-resources.client.spec.tsx,"a manually uploaded library file bound as a source has no archived event, shows the cannot-locate message and offers no locate action"
+T041,S05,版本详情,从历史行打开资料空间,对应固定版本，而非自动 latest,必选,PASS,results/evidence/S05-probe.log (PASS 123-127); tests/space.client.spec.tsx,"with V2 as the current version, opening the conversation row's fixed version in the library shows the historical V1 drawer and downloads V1, not the latest"
 T042,S06,来源添加,从 + 上传/选择并查看草稿,未发送不计历史，草稿可见,必选,NOT_RUN,,
 T043,S06,草稿取消,删除选择并重新打开,未发送项不成为来源,必选,NOT_RUN,,
 T044,S06,提交引用,提交选择后发起运行,来源有可信 binding/evidence,必选,NOT_RUN,,

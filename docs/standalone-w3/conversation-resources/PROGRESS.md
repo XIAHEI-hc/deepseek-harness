@@ -9,7 +9,7 @@
 | S02 | PASS | `2edd348fb0` | T011–T020 | `reports/S02.md`、`results/evidence/S02-*` | 无 |
 | S03 | PASS | `0a9935cd72` | T021–T027 | `reports/S03.md`、`results/evidence/S03-*` | 无 |
 | S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
-| S05 | NOT_RUN | — | T035–T041 | — | — |
+| S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
 | S06 | NOT_RUN | — | T042–T050 | — | — |
 | S07 | NOT_RUN | — | T051–T058 | — | — |
 | S08 | NOT_RUN | — | T059–T069 | — | — |
@@ -61,6 +61,15 @@
 - 证据：`reports/S04.md`、`results/evidence/S04-*`。
 - 下一阶段：S05 文件操作、固定版本下载与定位。
 
+## 2026-12-08 · S05 文件操作、固定版本与定位
+
+- 实现在 `feat/w3-conversation-resources` 的 S05 提交 `ed19f30294`（父 `9ceb736601`）。
+- 行详情：固定版本 id/大小/SHA/时间/关联事件与证据类别；按服务端 actions 提供固定版本下载、安全文本/图片预览、在资料空间查看指定历史版本、定位原消息；无映射来源明确不可定位。
+- 定位：由会话 Chat 快照把归档 eventSeq 映射到 Turn，滚动并高亮 `[data-chat-turn]`；资料空间启动携带 `{assetId, versionId}`，抽屉显示「历史版本 Vn」并始终下载/预览该固定版本。
+- 命令与结果：platform/client/chat tsc 0；ui-space 6 files / 45 tests exit 0；platform 51 files / 468 tests exit 0；真链路探针 134 断言 exit 0；oxlint changed files 0；三个 client bundle 构建 exit 0。
+- 证据：`reports/S05.md`、`results/evidence/S05-*`。
+- 下一阶段：S06 添加/复用/撤销与手动发布。
+
 ## 下一阶段
 
-S05：行详情与操作——固定版本下载/安全预览、按 eventSeq/messageId 定位原消息（不可定位时明确降级）、在资料空间查看指定历史版本、同名区分与 latest 保护。
+S06：来源添加（上传/从资料库选择）、复用为输入、撤销绑定不删除全局原件；输出仅经受权 Host 正式发布（手动发布走同一归档路径）；`run manifest prepared` 与已读区别；同名/同版本双角色与草稿隔离。
