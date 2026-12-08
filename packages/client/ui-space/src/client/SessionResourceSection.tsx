@@ -5,7 +5,7 @@
  * first and committed references after them. Both register the same store, so
  * the panel requests the conversation once and each section reads that answer.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -14,8 +14,8 @@ import type {
   SessionResourceKind, SessionResourceView, SessionResourceStatus,
 } from './api.ts'
 import { SessionResourceRow } from './SessionResourceRow.tsx'
+import { SessionResourceDetail, type SessionResourceSectionFace } from './SessionResourceDetail.tsx'
 import type { createSessionResourcesStore } from './session-resource-store.ts'
-import type { SessionResourcesFace } from './session-resource-loader.ts'
 import css from './SessionResources.module.css'
 import type { SpaceKey } from './locales.ts'
 
@@ -24,7 +24,7 @@ export type SessionResourcesSectionProps =
   PropsRuntime<'conversation.session.panel.section'>
   & PropsRenderFactories
   & PropsStore<ReturnType<typeof createSessionResourcesStore>>
-  & InjectFace<SessionResourcesFace>
+  & InjectFace<SessionResourceSectionFace>
   & PropsLocale<'space'>
 
 /** Which role one section shows. */
@@ -82,7 +82,7 @@ function clockOf(createdAt: string): string {
  * @returns the section body, or null while hidden.
  */
 export function SessionResourceSection({
-  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, useSession, t,
+  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, useSession, t, preview, downloadUrl, openAsset, locate,
 }: SessionResourcesSectionProps & { readonly role: SessionResourcesSectionRole }): ReactNode {
   const state = useStore(snapshot => snapshot)
   const running = useSession(snapshot => snapshot.running)
@@ -91,11 +91,13 @@ export function SessionResourceSection({
   const [draftsExpanded, setDraftsExpanded] = useState(false)
   const callbacks = useRef({ load, retry, loadMore })
   callbacks.current = { load, retry, loadMore }
+  const [openId, setOpenId] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     setOutputsExpanded(false)
     setSourcesExpanded(false)
     setDraftsExpanded(false)
+    setOpenId(undefined)
   }, [sessionId])
 
   useEffect(() => {
@@ -199,7 +201,19 @@ export function SessionResourceSection({
       {shownDrafts.map(item => <SessionResourceRow key={item.resourceId} name={item.name} meta={rowMeta(item)} />)}
       {drafts.length >= FIRST_ROWS + 2 && fold(draftsExpanded, () => { setDraftsExpanded(value => !value) }, drafts.length - FIRST_ROWS, 'resourcesDrafts')}
       {role === 'source' && drafts.length > 0 && items.length > 0 && <div className={css.groupLabel}>{t('resourcesSources')}</div>}
-      {shownItems.map(item => <SessionResourceRow key={item.resourceId} name={item.name} meta={rowMeta(item)} />)}
+      {shownItems.map(item => (
+        <Fragment key={item.resourceId}>
+          <SessionResourceRow
+            name={item.name}
+            meta={rowMeta(item)}
+            expanded={openId === item.resourceId}
+            onOpen={() => { setOpenId(openId === item.resourceId ? undefined : item.resourceId) }}
+          />
+          {openId === item.resourceId ? (
+            <SessionResourceDetail item={item} t={t} face={{ load, retry, loadMore, preview, downloadUrl, openAsset, locate }} />
+          ) : null}
+        </Fragment>
+      ))}
       {items.length >= FIRST_ROWS + 2 && fold(role === 'output' ? outputsExpanded : sourcesExpanded, toggleItems, items.length - FIRST_ROWS, text.title)}
       {cursor !== null && (
         <button

@@ -61,9 +61,18 @@ export interface SpaceAssetView {
   }
 }
 
-/** One folder row. */
-export interface SpaceFolderView {
+/** One immutable file version of an asset. */
+export interface SpaceVersionView {
   readonly id: string
+  readonly ordinal: number
+  readonly size: number
+  readonly mime: string
+  readonly sha256: string
+  readonly createdAt: string
+}
+
+/** One folder row. */
+export interface SpaceFolderView {  readonly id: string
   readonly parentId: string
   readonly name: string
   readonly revision: number
@@ -249,6 +258,7 @@ export interface SpaceApi {
   createFolder(name: string, parentId: string): Promise<SpaceFolderView>
   assets(filter: SpaceAssetFilter, cursor?: string): Promise<SpacePage<SpaceAssetView>>
   asset(id: string): Promise<SpaceAssetView>
+  versions(id: string): Promise<readonly SpaceVersionView[]>
   origins(id: string): Promise<readonly SpaceOriginView[]>
   impact(id: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
@@ -296,6 +306,7 @@ export function browserSpaceApi(): SpaceApi {
     }, true),
     assets: (filter, cursor) => request<SpacePage<SpaceAssetView>>(`/assets${query(filter, cursor)}`),
     asset: id => request<SpaceAssetView>(`/assets/${encodeURIComponent(id)}`),
+    versions: async id => (await request<{ items: readonly SpaceVersionView[] }>(`/assets/${encodeURIComponent(id)}/versions`)).items,
     origins: async id => (await request<{ items: readonly SpaceOriginView[] }>(`/assets/${encodeURIComponent(id)}/origins`)).items,
     impact: id => request<SpaceImpact>(`/assets/${encodeURIComponent(id)}/impact`),
     preview: versionId => request<SpacePreview>(`/versions/${encodeURIComponent(versionId)}/preview`),

@@ -11,6 +11,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/c
 import type {
   SpaceAssetFilter,
   SpaceAssetView,
+  SpaceVersionView,
   SpaceCapabilities,
   SpaceFolderView,
   SpacePage as SpaceAssetPage,
@@ -28,10 +29,19 @@ export interface SpaceOverview {
   readonly page: SpaceAssetPage<SpaceAssetView>
 }
 
+/** One fixed asset version another surface asked the page to show. */
+export interface SpaceLaunch {
+  readonly assetId: string
+  readonly versionId: string
+}
+
 /** Injected face of the asset-space page. */
 export interface SpaceFace {
   load(filter: SpaceAssetFilter, cursor?: string): Promise<SpaceOverview>
   asset(assetId: string): Promise<SpaceAssetView>
+  versions(assetId: string): Promise<readonly SpaceVersionView[]>
+  /** Consume the pending launch request, when another surface asked for one fixed version. */
+  takeLaunch(): SpaceLaunch | undefined
   origins(assetId: string): Promise<readonly SpaceOriginView[]>
   impact(assetId: string): Promise<SpaceImpact>
   preview(versionId: string): Promise<SpacePreview>
@@ -65,6 +75,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<SpaceAssetView | undefined>(undefined)
+  const [detailVersion, setDetailVersion] = useState<SpaceVersionView | undefined>(undefined)
   const [preview, setPreview] = useState<SpacePreview | undefined>(undefined)
   const [origins, setOrigins] = useState<readonly SpaceOriginView[]>([])
   const [uploading, setUploading] = useState(false)
@@ -111,17 +122,35 @@ export function SpacePage(props: SpacePageProps): ReactNode {
     return () => { clearTimeout(timer) }
   }, [reload])
 
-  const openDetail = useCallback(async (asset: SpaceAssetView): Promise<void> => {
-    setSelected(asset)
+  const openDetailAt = useCallback(async (assetId: string, versionId: string): Promise<void> => {
     setPreview(undefined)
     setOrigins([])
-    void props.origins(asset.id).then(setOrigins, () => { setOrigins([]) })
     try {
-      setPreview(await props.preview(asset.version.id))
-    } catch {
-      // A preview failure leaves the download action available.
+      const asset = await props.asset(assetId)
+      const versions = await props.versions(assetId)
+      const version = versions.find(item => item.id === versionId) ?? asset.version
+      setSelected(asset)
+      setDetailVersion(version)
+      void props.origins(asset.id).then(setOrigins, () => { setOrigins([]) })
+      try {
+        setPreview(await props.preview(version.id))
+      } catch {
+        // A preview failure leaves the download action available.
+      }
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
     }
   }, [props])
+
+  const openDetail = useCallback(async (asset: SpaceAssetView): Promise<void> => {
+    await openDetailAt(asset.id, asset.version.id)
+  }, [openDetailAt])
+
+  useEffect(() => {
+    const launch = props.takeLaunch()
+    if (launch !== undefined) void openDetailAt(launch.assetId, launch.versionId)
+    // The launch seat consumes its request, so a later render receives none.
+  }, [openDetailAt, props])
 
   useEffect(() => {
     if (selected === undefined) return
@@ -162,6 +191,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
 
   const closeDetail = (): void => {
     setSelected(undefined)
+    setDetailVersion(undefined)
     setImpact(undefined)
     const trigger = triggerRef.current
     triggerRef.current = null
@@ -334,9 +364,12 @@ export function SpacePage(props: SpacePageProps): ReactNode {
             {origins.some(origin => origin.sourceDeleted) ? (
               <p className={css.hint}>{t('sourceDeleted')}</p>
             ) : null}
+            {detailVersion !== undefined && detailVersion.id !== selected.version.id ? (
+              <p className={css.hint}>{t('historicalVersion', { n: detailVersion.ordinal })}</p>
+            ) : null}
             <dl className={css.detailList}>
-              <dt>{t('version')}</dt><dd>{t('versionLine', { n: selected.version.ordinal })}</dd>
-              <dt>{t('size')}</dt><dd>{formatBytes(selected.version.size)}</dd>
+              <dt>{t('version')}</dt><dd>{t('versionLine', { n: (detailVersion ?? selected.version).ordinal })}</dd>
+              <dt>{t('size')}</dt><dd>{formatBytes((detailVersion ?? selected.version).size)}</dd>
               <dt>{t('updated')}</dt><dd>{formatDate(selected.updatedAt)}</dd>
             </dl>
             <div className={css.folderForm}>
@@ -357,7 +390,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
             {preview?.kind === 'text' ? (
               <pre className={css.preview}>{preview.text ?? ''}</pre>
             ) : preview?.kind === 'image' ? (
-              <img className={css.image} src={props.contentUrl(selected.version.id)} alt={selected.name} />
+              <img className={css.image} src={props.contentUrl((detailVersion ?? selected.version).id)} alt={selected.name} />
             ) : (
               <p className={css.hint}>{t('previewUnavailable')}</p>
             )}
@@ -376,7 +409,7 @@ export function SpacePage(props: SpacePageProps): ReactNode {
               >
                 {selected.favorite ? t('unfavorite') : t('favorite')}
               </button>
-              <a className={css.button} href={props.downloadUrl(selected.version.id)} download={selected.name}>{t('download')}</a>
+              <a className={css.button} href={props.downloadUrl((detailVersion ?? selected.version).id)} download={selected.name}>{t('download')}</a>
               {selected.status === 'trashed' ? (
                 <button type="button" className={css.button} onClick={() => { void props.restore(selected.id).then(reload) }}>{t('restore')}</button>
               ) : (

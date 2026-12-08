@@ -6,23 +6,25 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { browserSpaceApi, type SpaceAssetFilter } from './api.ts'
-import type { SpaceFace, SpaceOverview } from './SpacePage.tsx'
+import type { SpaceFace, SpaceLaunch, SpaceOverview } from './SpacePage.tsx'
 import { SpacePage } from './SpacePage.tsx'
 import { SpacePanelIcon } from './SpacePanelIcon.tsx'
 import { DeliverySpaceAction, type DeliverySpaceFace } from './DeliverySpaceAction.tsx'
 import { ComposerSpacePicker, type ComposerSpacePickerFace } from './ComposerSpacePicker.tsx'
 import { SessionOutputs } from './SessionOutputs.tsx'
 import { SessionSources } from './SessionSources.tsx'
+import type { SessionResourceSectionFace } from './SessionResourceDetail.tsx'
 import { createSessionResourcesStore } from './session-resource-store.ts'
 import { SessionResourceLoader } from './session-resource-loader.ts'
 import { en, NS, zh, type SpaceKey } from './locales.ts'
@@ -60,6 +62,12 @@ export function apply(ctx: ClientContext): void {
       return { capabilities, folders, page }
     },
     asset: assetId => api.asset(assetId),
+    versions: assetId => api.versions(assetId),
+    takeLaunch: () => {
+      const launch = pendingLaunch
+      pendingLaunch = undefined
+      return launch
+    },
     origins: assetId => api.origins(assetId),
     impact: assetId => api.impact(assetId),
     preview: versionId => api.preview(versionId),
@@ -74,6 +82,7 @@ export function apply(ctx: ClientContext): void {
     restore: async (assetId) => { await api.restoreAsset(assetId) },
   })
   const resourcesStore = createSessionResourcesStore()
+  let pendingLaunch: SpaceLaunch | undefined
   const resourceLoader = new SessionResourceLoader({
     sessionResources: (sessionId, query) => api.sessionResources(brandString<SessionId>(sessionId), query),
   })
@@ -158,6 +167,63 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: face,
   }, SpacePage))
+  /**
+   * Build the full face of one section: guarded loading plus the fixed-version
+   * actions and the Conversation-shell locate seat.
+   */
+  const sectionFace = (
+    sessionId: SessionId,
+    actions: Parameters<typeof resourceLoader.face>[1],
+  ): SessionResourceSectionFace => ({
+    ...resourceLoader.face(sessionId, actions),
+    preview: versionId => api.preview(versionId),
+    downloadUrl: versionId => api.downloadUrl(versionId),
+    openAsset: (assetId, versionId) => {
+      pendingLaunch = { assetId, versionId }
+      ctx.get('layout')?.selectPanel(brandString<MainPanelId>(PANEL_ID))
+    },
+    locate: (origin) => {
+      const conversation = ctx.get('uiConversation')
+      if (conversation === undefined) return false
+      try {
+        const binding = conversation.binding(brandString<SessionId>(origin.sessionId))
+        const snapshot = binding.target('chat').getSnapshot()
+        if (snapshot === undefined) return false
+        let target: number | undefined
+        for (const key of snapshot.order) {
+          const node = snapshot.nodes.get(key)
+          if (node === undefined) continue
+          const location = node.location
+          if (location.kind !== 'turn' && location.kind !== 'step') continue
+          const start = location.turn.start
+          const end = location.turn.end
+          if (start === undefined) continue
+          if (start.seq <= origin.eventSeq && (end === undefined || origin.eventSeq <= end.seq)) {
+            target = location.turn.turn
+            break
+          }
+        }
+        if (target === undefined) return false
+        const elements = [...document.querySelectorAll(`[data-chat-turn="${String(target)}"]`)]
+        if (elements.length === 0) return false
+        for (const element of elements) {
+          element.scrollIntoView({ block: 'center' })
+          if (element instanceof HTMLElement) {
+            element.dataset.chatLocated = ''
+            element.animate(
+              [{ backgroundColor: 'transparent' }, { backgroundColor: 'var(--dsw-alias-bg-accent, transparent)' }, { backgroundColor: 'transparent' }],
+              { duration: 1600 },
+            )
+            window.setTimeout(() => { delete element.dataset.chatLocated }, 4500)
+          }
+        }
+        return true
+      } catch (error) {
+        void error
+        return false
+      }
+    },
+  })
   ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
     name: 'conversation.session.panel.section',
     id: 'space-outputs',
@@ -165,7 +231,7 @@ export function apply(ctx: ClientContext): void {
     label: () => t('resourcesOutputs'),
     locale: NS,
     store: resourcesStore,
-    inject: (sessionId, actions) => resourceLoader.face(sessionId, actions),
+    inject: (sessionId, actions) => sectionFace(sessionId, actions),
   }, SessionOutputs))
   ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
     name: 'conversation.session.panel.section',
@@ -174,7 +240,7 @@ export function apply(ctx: ClientContext): void {
     label: () => t('resourcesSources'),
     locale: NS,
     store: resourcesStore,
-    inject: (sessionId, actions) => resourceLoader.face(sessionId, actions),
+    inject: (sessionId, actions) => sectionFace(sessionId, actions),
   }, SessionSources))
 }
 

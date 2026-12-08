@@ -10,7 +10,7 @@ import { zh } from '../src/client/locales.ts'
 import { SessionOutputs } from '../src/client/SessionOutputs.tsx'
 import { SessionSources } from '../src/client/SessionSources.tsx'
 import type { SessionResourcesSectionProps } from '../src/client/SessionResourceSection.tsx'
-import type { SessionResourcesFace } from '../src/client/session-resource-loader.ts'
+import type { SessionResourceSectionFace } from '../src/client/SessionResourceDetail.tsx'
 import { createSessionResourcesStore } from '../src/client/session-resource-store.ts'
 
 afterEach(cleanup)
@@ -74,8 +74,17 @@ function seeded(answer: SessionResourcesView) {
  * @param face - network face; defaults to one that resolves immediately.
  * @returns the rendered section.
  */
-function renderSection(role: 'output' | 'source', store: TestStore, face?: SessionResourcesFace, running = false): void {
-  const network: SessionResourcesFace = face ?? { load: async () => {}, retry: async () => {}, loadMore: async () => {} }
+function renderSection(role: 'output' | 'source', store: TestStore, face?: Partial<SessionResourceSectionFace>, running = false): void {
+  const network: SessionResourceSectionFace = {
+    load: async () => {},
+    retry: async () => {},
+    loadMore: async () => {},
+    preview: async () => ({ kind: 'download', mime: 'application/zip', name: 'a.zip', sha256: 'a'.repeat(64), size: 10 }),
+    downloadUrl: versionId => `/download/${versionId}`,
+    openAsset: () => {},
+    locate: () => true,
+    ...face,
+  }
   const props = {
     sessionId: 'ses-1',
     presentation: 'docked',
@@ -86,6 +95,10 @@ function renderSection(role: 'output' | 'source', store: TestStore, face?: Sessi
     load: network.load,
     retry: network.retry,
     loadMore: network.loadMore,
+    preview: network.preview,
+    downloadUrl: network.downloadUrl,
+    openAsset: network.openAsset,
+    locate: network.locate,
     renderFactorySlot: (name: string, options: { readonly label?: string; readonly name?: string; readonly onToggle?: () => void }) => {
       if (name !== 'conversation.session.panel.fold') return null
       return <button type="button" onClick={options.onToggle}>{options.label}</button> as ReactNode
@@ -237,5 +250,49 @@ describe('conversation resources refresh', () => {
     expect(retry.mock.calls.length).toBeGreaterThan(0)
     cleanup()
     vi.useRealTimers()
+  })
+})
+
+describe('conversation resource detail', () => {
+  it('opens a fixed-version download and the library seat', async () => {
+    const openAsset = vi.fn()
+    renderSection('output', seeded(view({ outputs: { items: [row({ versionId: 'ver_fixed', assetId: 'ast_1' })], nextCursor: null } })), { openAsset })
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    const download = await screen.findByRole('link', { name: '下载此版本' })
+    expect(download.getAttribute('href')).toBe('/download/ver_fixed')
+    expect(download.getAttribute('download')).toBe('WaferProbe_Exact_1.3.zip')
+    fireEvent.click(screen.getByRole('button', { name: '在资料空间查看此版本' }))
+    expect(openAsset).toHaveBeenCalledWith('ast_1', 'ver_fixed')
+  })
+
+  it('previews safe text and refuses the download-only types', async () => {
+    renderSection('output', seeded(view({ outputs: { items: [row({ versionId: 'ver_text', mime: 'text/plain', actions: { ...row().actions, preview: true } })], nextCursor: null } })), {
+      preview: async () => ({ kind: 'text', mime: 'text/plain', name: 'a.txt', sha256: 'b'.repeat(64), size: 5, text: 'hello preview' }),
+    })
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    fireEvent.click(await screen.findByRole('button', { name: '预览' }))
+    expect(await screen.findByText('hello preview')).toBeTruthy()
+    cleanup()
+    renderSection('output', seeded(view({ outputs: { items: [row({ mime: 'application/zip' })], nextCursor: null } })))
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    expect(await screen.findByText('该类型仅支持下载')).toBeTruthy()
+  })
+
+  it('reports a located original message and an unavailable mapping', async () => {
+    const locate = vi.fn(() => {
+      const marker = document.createElement('div')
+      marker.setAttribute('data-chat-located', '')
+      document.body.append(marker)
+      return true
+    })
+    renderSection('output', seeded(view({ outputs: { items: [row({ origin: { sessionId: 'ses-1', eventSeq: 42, itemIndex: 0 }, actions: { ...row().actions, locate: true } })], nextCursor: null } })), { locate })
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    fireEvent.click(await screen.findByRole('button', { name: '定位原消息' }))
+    expect(locate).toHaveBeenCalledWith({ sessionId: 'ses-1', eventSeq: 42, itemIndex: 0 })
+    expect(await screen.findByText('已定位到原消息')).toBeTruthy()
+    cleanup()
+    renderSection('output', seeded(view({ outputs: { items: [row({ origin: undefined, actions: { ...row().actions, locate: false } })], nextCursor: null } })))
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    expect((await screen.findAllByText('无法定位到原消息')).length).toBeGreaterThan(0)
   })
 })

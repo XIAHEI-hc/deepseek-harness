@@ -47,6 +47,8 @@ function makeFace(
   const face: SpaceFace = {
     load,
     asset: async () => asset,
+    versions: async () => [asset.version],
+    takeLaunch: () => undefined,
     origins: async () => [],
     impact: async () => ({ assetId: asset.id, name: asset.name, projectBindings: [{ id: 'bnd-1', scopeId: 'proj-1' }], sessionBindings: [{ id: 'bnd-2', scopeId: 'ses-1' }], revision: 3 }),
     preview: async () => preview,
@@ -136,5 +138,23 @@ describe('space page', () => {
     await waitFor(() => {
       expect(load).toHaveBeenCalledWith(expect.objectContaining({ source: 'delivery' }))
     })
+  })
+
+  it('opens the requested fixed version instead of the current one', async () => {
+    const { face } = makeFace()
+    const oldVersion = { ...asset.version, id: 'ver_old', ordinal: 1 }
+    const currentVersion = { ...asset.version, id: 'ver_new', ordinal: 2 }
+    const launched: SpaceFace = {
+      ...face,
+      asset: async () => ({ ...asset, version: currentVersion }),
+      versions: async () => [currentVersion, oldVersion],
+      takeLaunch: () => ({ assetId: asset.id, versionId: 'ver_old' }),
+      preview: async () => ({ kind: 'text', mime: 'text/plain', name: asset.name, sha256: 'a'.repeat(64), size: 10, text: 'old version body' }),
+      downloadUrl: versionId => `/download/${versionId}`,
+    }
+    render(<SpacePage t={t} {...launched} />)
+    expect(await screen.findByText('历史版本 V1')).toBeTruthy()
+    const link = await screen.findByRole('link', { name: '下载' })
+    expect(link.getAttribute('href')).toBe('/download/ver_old')
   })
 })

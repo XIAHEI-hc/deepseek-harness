@@ -53,6 +53,7 @@ interface ContextLike {
   request: {
     get(url: string, options?: { failOnStatusCode?: boolean }): Promise<ResponseLike>
     post(url: string, options: { data: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
+    put(url: string, options: { data: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
     delete(url: string, options?: { data?: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
   }
 }
@@ -110,6 +111,7 @@ async function openSessionRow(page: PageLike, sessionId: string, workspaceId?: s
 /** One HTTP response face used by the probe. */
 interface ResponseLike {
   status(): number
+  headers(): Record<string, string>
   text(): Promise<string>
   json(): Promise<unknown>
   body(): Promise<Buffer>
@@ -849,6 +851,198 @@ async function main(): Promise<void> {
     const fetchesLater = await fetchCount()
     check(fetchesLater === fetchesAtIdle, 'the idle terminal panel stops polling and cancels its requests')
     pass('polling stops once the conversation is idle and every row is terminal')
+
+    /** Click the panel row whose text contains one name. */
+    const clickSectionRow = async (section: string, name: string): Promise<void> => {
+      await pageA.evaluate((target: { readonly section: string; readonly name: string }) => {
+        const rows = [...document.querySelectorAll(`[data-session-panel-section="${target.section}"] [data-session-resource-row]`)]
+        const row = rows.find(element => (element.textContent ?? '').includes(target.name))
+        if (row instanceof HTMLElement) row.click()
+      }, { section, name })
+    }
+    /** Click one button by its visible copy. */
+    const clickPanelButton = async (label: string): Promise<void> => {
+      await pageA.evaluate((wanted: string) => {
+        const buttons = [...document.querySelectorAll('[data-session-panel] button')]
+        const button = buttons.find(element => (element.textContent ?? '').trim() === wanted)
+        if (button instanceof HTMLElement) button.click()
+      }, label)
+    }
+    /** Report whether the open section detail contains one copy fragment. */
+    const detailHas = async (section: string, fragment: string): Promise<boolean> => pageA.evaluate((target: { readonly section: string; readonly fragment: string }) => {
+      const detail = document.querySelector(`[data-session-panel-section="${target.section}"] [data-session-resource-detail]`)
+      return detail !== null && (detail.textContent ?? '').includes(target.fragment)
+    }, { section, fragment })
+    /** Expand one section's fold so the newest rows render. */
+    const expandSection = async (section: string): Promise<void> => {
+      await pageA.evaluate((name: string) => {
+        const root = document.querySelector(`[data-session-panel-section="${name}"]`)
+        const button = [...(root?.querySelectorAll('button') ?? [])].find(element => /查看更多|Show more/.test(element.textContent ?? ''))
+        if (button instanceof HTMLElement) button.click()
+      }, section)
+    }
+    /** Stage one file through the trusted runtime capability and return its ready delivery row. */
+    const stageS05 = async (name: string, mime: string, bytes: Uint8Array, seq: number): Promise<OutboxFact> => {
+      const query = new URLSearchParams({ sessionId, seq: String(seq), index: '0', name, mime })
+      const copy = Uint8Array.from(bytes)
+      const response = await fetch(`${origin}/api/space/internal/deliveries/stage?${query.toString()}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}`, 'content-type': 'application/octet-stream' },
+        body: new Blob([copy]),
+      })
+      check(response.ok, `a trusted runtime stages ${name}`)
+      const findRow = (): OutboxFact | undefined => readOutbox(dataDir, userA)
+        .find(row => row.seq === seq && row.name === name && row.state === 'ready')
+      await waitFor(`the ${name} delivery is archived`, () => findRow() !== undefined, { timeoutMs: 180_000, intervalMs: 1000 })
+      const row = findRow()
+      if (row === undefined || row.versionId === null) throw new Error(`the ${name} delivery produced no version`)
+      return row
+    }
+    const textBytes = new TextEncoder().encode('# S05 notes\n\nhello preview\n')
+    const htmlBytes = new TextEncoder().encode('<script>window.__s05=1</script><p>danger</p>')
+    const pngBytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), character => character.charCodeAt(0))
+    const secondZip = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x53, 0x30, 0x35])
+    const mdDelivery = await stageS05('s05-notes.md', 'text/markdown', textBytes, lastSeq + 2)
+    const pngDelivery = await stageS05('s05-shot.png', 'image/png', pngBytes, lastSeq + 3)
+    const htmlDelivery = await stageS05('s05-danger.html', 'text/html', htmlBytes, lastSeq + 4)
+    const zipDelivery = await stageS05('s05-archive.zip', 'application/zip', secondZip, lastSeq + 5)
+    const secondResult = await stageS05('result.zip', 'application/zip', secondZip, lastSeq + 6)
+    const s05Staged = [mdDelivery, pngDelivery, htmlDelivery, zipDelivery, secondResult]
+    check(s05Staged.every(row => row.versionId !== null && row.sha256 !== ''), 'every staged S05 file carries its fixed version and digest')
+    pass('several formal deliveries stage through the trusted runtime capability')
+
+    const s05Resources = await (await contextA.request.get(resourcesPath)).json() as ResourcesBody
+    const resultRows = s05Resources.outputs.items.filter(item => item.name === 'result.zip')
+    check(resultRows.length >= 2, 'two same-name outputs are listed as separate rows')
+    check(new Set(resultRows.map(item => item.versionId)).size === resultRows.length, 'same-name outputs keep distinct fixed versions')
+    for (const row of resultRows) {
+      const versionId = row.versionId ?? ''
+      const download = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(versionId)}/download`)
+      check(download.status() === 200, 'each fixed version downloads through its own route')
+      const digest = createHash('sha256').update(await download.body()).digest('hex')
+      check(digest === row.sha256, `the downloaded bytes of ${row.name} match its archived digest`)
+    }
+    pass('same-name outputs download their own fixed versions by digest')
+    await rm(join(spaceA.defaultWorkspace, 'result.zip'), { force: true })
+    const firstResult = resultRows[0]
+    if (firstResult?.versionId === null || firstResult?.versionId === undefined) throw new Error('no fixed result version')
+    const afterDelete = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(firstResult.versionId)}/download`)
+    check(afterDelete.status() === 200 && createHash('sha256').update(await afterDelete.body()).digest('hex') === firstResult.sha256, 'a historical download no longer depends on the workspace file')
+    pass('deleting the workspace file leaves the archived version downloadable')
+
+    const previewOf = async (versionId: string): Promise<{ status: number; contentType: string; disposition: string; text: string; bytes: Buffer }> => {
+      const response = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(versionId)}/preview`)
+      const bytes = await response.body()
+      return {
+        status: response.status(),
+        contentType: response.headers()['content-type'] ?? '',
+        disposition: response.headers()['content-disposition'] ?? '',
+        text: bytes.toString('utf8'),
+        bytes,
+      }
+    }
+    const s05Csrf = (await contextA.cookies(origin)).find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+    const mdPreview = await previewOf(mdDelivery.versionId ?? '')
+    const mdBody = JSON.parse(mdPreview.text) as { kind?: string; text?: string }
+    check(mdPreview.status === 200 && mdBody.kind === 'text' && mdBody.text === new TextDecoder().decode(textBytes), 'a text file previews its archived text')
+    const pngPreview = await previewOf(pngDelivery.versionId ?? '')
+    check(pngPreview.status === 200 && (JSON.parse(pngPreview.text) as { kind?: string }).kind === 'image', 'an image file previews as an image')
+    const htmlPreview = await previewOf(htmlDelivery.versionId ?? '')
+    check(htmlPreview.status === 200 && htmlPreview.disposition.includes('attachment'), 'an HTML file is answered as a download, not an inline preview')
+    check(htmlPreview.bytes.equals(Buffer.from(htmlBytes)), 'the HTML download carries the archived bytes unchanged')
+    const zipPreview = await previewOf(zipDelivery.versionId ?? '')
+    check(zipPreview.status === 200 && zipPreview.disposition.includes('attachment'), 'a ZIP file is download-only')
+    check(zipPreview.bytes.equals(Buffer.from(secondZip)), 'the ZIP download carries the archived bytes unchanged')
+    pass('previews are limited to safe text and image types; other files download as attachments')
+
+    await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+    await sleep(1500)
+    await expandSection('space-outputs')
+    await waitFor('the panel lists the staged S05 files', async () => await pageA.evaluate(() => (document.querySelector('[data-session-panel-section="space-outputs"]')?.textContent ?? '').includes('s05-notes.md')), { timeoutMs: 20_000, intervalMs: 500 })
+    await clickSectionRow('space-outputs', 's05-notes.md')
+    check(await detailHas('space-outputs', mdDelivery.versionId ?? ''), 'the open detail names the fixed archived version')
+    const detailButtons = await pageA.evaluate(() => [...document.querySelectorAll('[data-session-panel-section="space-outputs"] [data-session-resource-detail] button')].map(button => (button.textContent ?? '').trim()))
+    check(detailButtons.includes('Preview'), `a safe text row offers preview (buttons: ${detailButtons.join('|')})`)
+    await clickPanelButton('Preview')
+    await waitFor('the detail shows the archived text', async () => await detailHas('space-outputs', 'hello preview'), { timeoutMs: 10_000, intervalMs: 200 })
+    pass('the panel previews safe text from the archived bytes')
+
+    await clickSectionRow('space-outputs', 's05-archive.zip')
+    check(await detailHas('space-outputs', 'This type is download-only'), 'a ZIP detail offers download only')
+    await clickSectionRow('space-outputs', 'WaferProbe_Exact_1.3.zip')
+    await clickPanelButton('Locate original message')
+    await waitFor('the detail reports the located message', async () => await detailHas('space-outputs', 'Located the original message'), { timeoutMs: 6_000, intervalMs: 150 })
+    const locatedMarker = await pageA.evaluate(() => document.querySelector('[data-chat-located]') !== null)
+    check(locatedMarker, 'the Chat view marks the archived turn that produced the file')
+    await waitFor('the detail reports the located message', async () => await detailHas('space-outputs', 'Located the original message'), { timeoutMs: 5_000, intervalMs: 200 })
+    pass('locating a delivery scrolls the Chat view to its original turn')
+
+    const manualBytes = new TextEncoder().encode('manual library source\n')
+    const manualSha = createHash('sha256').update(manualBytes).digest('hex')
+    const manualUpload = await contextA.request.post(`${origin}/api/space/v1/uploads`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { name: 's05-manual.txt', size: manualBytes.byteLength, sha256: manualSha, folderId: '' },
+    })
+    const manualCreated = await manualUpload.json() as { uploadId?: string }
+    check(manualUpload.status() === 201 && manualCreated.uploadId !== undefined, 'a library upload starts without any conversation event')
+    await contextA.request.put(`${origin}/api/space/v1/uploads/${encodeURIComponent(manualCreated.uploadId ?? '')}/content`, {
+      headers: { 'content-type': 'application/octet-stream', origin, 'x-csrf-token': s05Csrf },
+      data: Buffer.from(manualBytes),
+    })
+    const manualCommit = await contextA.request.post(`${origin}/api/space/v1/uploads/${encodeURIComponent(manualCreated.uploadId ?? '')}/commit`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: {},
+    })
+    const manualVersion = await manualCommit.json() as { assetId?: string; versionId?: string }
+    check(manualCommit.status() === 201 && manualVersion.assetId !== undefined && manualVersion.versionId !== undefined, 'the manual upload becomes a fixed library version')
+    const bindManual = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/assets`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { assetId: manualVersion.assetId, versionId: manualVersion.versionId },
+    })
+    check(bindManual.status() === 201, 'the browser binds the manual library file as an explicit source')
+    await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+    await sleep(1500)
+    await expandSection('space-sources')
+    await waitFor('the sources section lists the manual file', async () => await pageA.evaluate(() => (document.querySelector('[data-session-panel-section="space-sources"]')?.textContent ?? '').includes('s05-manual.txt')), { timeoutMs: 20_000, intervalMs: 500 })
+    await clickSectionRow('space-sources', 's05-manual.txt')
+    check(await detailHas('space-sources', 'The original message cannot be located'), 'a source without an archived event says it cannot be located')
+    const locateButtons = await pageA.evaluate(() => [...document.querySelectorAll('[data-session-panel-section="space-sources"] [data-session-resource-detail] button')].filter(button => (button.textContent ?? '').trim() === 'Locate original message').length)
+    check(locateButtons === 0, 'a row without a mapping offers no locate action')
+    pass('an unmapped source states that the original message cannot be located')
+
+    const mdName = 's05-notes.md'
+    const mdSha = createHash('sha256').update(textBytes).digest('hex')
+    const createUpload = await contextA.request.post(`${origin}/api/space/v1/uploads`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { name: mdName, size: textBytes.byteLength, sha256: mdSha, folderId: '', assetId: mdDelivery.assetId, baseVersionId: mdDelivery.versionId },
+    })
+    const s05Upload = await createUpload.json() as { uploadId?: string }
+    check(createUpload.status() === 201 && s05Upload.uploadId !== undefined, 'a second version of the same asset can be staged')
+    await contextA.request.put(`${origin}/api/space/v1/uploads/${encodeURIComponent(s05Upload.uploadId ?? '')}/content`, {
+      headers: { 'content-type': 'application/octet-stream', origin, 'x-csrf-token': s05Csrf },
+      data: Buffer.from(textBytes),
+    })
+    const commit = await contextA.request.post(`${origin}/api/space/v1/uploads/${encodeURIComponent(s05Upload.uploadId ?? '')}/commit`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: {},
+    })
+    const committed = await commit.json() as { versionId?: string; ordinal?: number }
+    check(commit.status() === 201 && committed.ordinal === 2 && committed.versionId !== mdDelivery.versionId, 'the asset now has a newer current version')
+    await clickSectionRow('space-outputs', 's05-notes.md')
+    await clickPanelButton('View this version in Library')
+    await pageA.waitForSelector('[role="dialog"]', { timeout: 30_000 })
+    const library = await pageA.evaluate((fixedVersionId: string) => {
+      const dialog = document.querySelector('[role="dialog"]')
+      const links = [...(dialog?.querySelectorAll('a') ?? [])]
+      return {
+        text: dialog?.textContent ?? '',
+        fixed: links.some(link => (link.getAttribute('href') ?? '').includes(fixedVersionId)),
+        current: links.some(link => fixedVersionId !== '' && !(link.getAttribute('href') ?? '').includes(fixedVersionId)),
+      }
+    }, mdDelivery.versionId ?? '')
+    check(library.text.includes('Historical version V1'), 'the library drawer opens the requested historical version')
+    check(library.fixed && !library.current, 'the library download stays on the fixed version instead of the current one')
+    pass('the conversation row opens its exact archived version in the library')
 
     const s04Cookies = await contextA.cookies(origin)
     const s04Csrf = s04Cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
