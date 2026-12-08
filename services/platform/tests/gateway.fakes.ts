@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { createPlatformConfig, type GatewayConfig, type PlatformConfig } from '../src/config.ts'
+import type { EmbedRuntime } from '../src/embed/runtime.ts'
 import type {
   IdentityService,
   IntegrationService,
@@ -827,6 +828,7 @@ export async function startTestGateway(
     signer: AssertionSigner
     log?: GatewayLogger
     integration?: IntegrationService
+    embed?: EmbedRuntime
   },
 ): Promise<RunningTestGateway> {
   const gateway = await createGateway(config, {
@@ -835,6 +837,7 @@ export async function startTestGateway(
     signer: deps.signer,
     ...(deps.log === undefined ? {} : { log: deps.log }),
     ...(deps.integration === undefined ? {} : { integration: deps.integration }),
+    ...(deps.embed === undefined ? {} : { embed: deps.embed }),
   })
   const bound = await gateway.listen()
   return {

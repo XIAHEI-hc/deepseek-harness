@@ -23,6 +23,18 @@ export interface EmbedConfig {
   readonly maxMessageBytes: number
   /** Time allowed from HELLO to READY before the shell reports a timeout. */
   readonly handshakeTimeoutMs: number
+  /** Private control listener host; must not be a public gateway bind. */
+  readonly controlHost: string
+  /** Private control listener port. */
+  readonly controlPort: number
+  /** Shared service secret accepted from PixLab's private control client. */
+  readonly controlSecret: string
+  /** One-time grant lifetime in milliseconds. */
+  readonly grantTtlMs: number
+  /** Bound embed session lifetime in milliseconds. */
+  readonly sessionTtlMs: number
+  /** Host-only cookie carrying the bound embed session. */
+  readonly sessionCookieName: string
 }
 
 /** Resolve and validate embed configuration from the process environment. */
@@ -39,6 +51,12 @@ export function loadEmbedConfig(
     : rawOrigins.split(',').map((item) => item.trim()).filter((item) => item !== '')
   const maxMessageBytes = readInteger(env, 'DSH_EMBED_MAX_MESSAGE_BYTES', 16 * 1024)
   const handshakeTimeoutMs = readInteger(env, 'DSH_EMBED_HANDSHAKE_TIMEOUT_MS', 10_000)
+  const controlHost = readString(env, 'DSH_EMBED_CONTROL_HOST', '127.0.0.1')
+  const controlPort = readInteger(env, 'DSH_EMBED_CONTROL_PORT', 8091)
+  const controlSecret = readString(env, 'DSH_EMBED_CONTROL_SECRET', '')
+  const grantTtlMs = readInteger(env, 'DSH_EMBED_GRANT_TTL_MS', 30_000)
+  const sessionTtlMs = readInteger(env, 'DSH_EMBED_SESSION_TTL_MS', 8 * 60 * 60 * 1000)
+  const sessionCookieName = readString(env, 'DSH_EMBED_SESSION_COOKIE_NAME', 'dsh_embed_session')
   if (enabled) {
     if (instanceId === '') throw new Error('DSH_EMBED_INSTANCE_ID is required when DSH_EMBED_ENABLED=true')
     if (issuer === '') throw new Error('DSH_EMBED_ISSUER must not be empty')
@@ -58,8 +76,26 @@ export function loadEmbedConfig(
     if (handshakeTimeoutMs < 1000 || handshakeTimeoutMs > 120_000) {
       throw new Error('DSH_EMBED_HANDSHAKE_TIMEOUT_MS must be between 1000 and 120000')
     }
+    if (controlSecret.length < 32) {
+      throw new Error('DSH_EMBED_CONTROL_SECRET (>=32 characters) is required when embedding is enabled')
+    }
+    if (!Number.isInteger(controlPort) || controlPort < 1 || controlPort > 65535) {
+      throw new Error('DSH_EMBED_CONTROL_PORT must be a TCP port')
+    }
+    if (grantTtlMs < 5_000 || grantTtlMs > 300_000) {
+      throw new Error('DSH_EMBED_GRANT_TTL_MS must be between 5000 and 300000')
+    }
+    if (sessionTtlMs < 60_000 || sessionTtlMs > 24 * 60 * 60 * 1000) {
+      throw new Error('DSH_EMBED_SESSION_TTL_MS must be between 60000 and 86400000')
+    }
+    if (!/^[A-Za-z0-9_-]{1,64}$/u.test(sessionCookieName)) {
+      throw new Error('DSH_EMBED_SESSION_COOKIE_NAME must be a safe cookie name')
+    }
   }
-  return { enabled, instanceId, issuer, parentOrigins, maxMessageBytes, handshakeTimeoutMs }
+  return {
+    enabled, instanceId, issuer, parentOrigins, maxMessageBytes, handshakeTimeoutMs,
+    controlHost, controlPort, controlSecret, grantTtlMs, sessionTtlMs, sessionCookieName,
+  }
 }
 
 /**

@@ -11,6 +11,8 @@
 
 import { join } from 'node:path'
 import { createPlatformConfig, ensureGatewayKeyPair, loadPlatformConfig, type PlatformConfig } from './config.ts'
+import { createEmbedControl, type EmbedControlHandle } from './embed/control.ts'
+import { createEmbedRuntime, type EmbedRuntime } from './embed/runtime.ts'
 import { createGateway, type GatewayHandle } from './gateway/index.ts'
 import { createIdentityService } from './identity/index.ts'
 import { findPlatformUserStateById } from './identity/lookup.ts'
@@ -32,6 +34,10 @@ export interface PlatformApp {
   readonly integration: IntegrationService | undefined
   /** Present only when `DSH_SPACE_ENABLED=true`. */
   readonly space: SpaceService | undefined
+  /** Present only when `DSH_EMBED_ENABLED=true`. */
+  readonly embed: EmbedRuntime | undefined
+  /** Private control listener when the embed is enabled. */
+  readonly embedControl: EmbedControlHandle | undefined
   readonly gateway: GatewayHandle
   /**
    * Start the public listener.
@@ -142,12 +148,27 @@ export async function createPlatformApp(
       realm: config.realm,
     })
   }
+  const embed = config.embed.enabled ? createEmbedRuntime(config.embed) : undefined
+  const embedControl = embed === undefined
+    ? undefined
+    : createEmbedControl(config.embed, embed, {
+        audience: config.gateway.audience,
+        audit: (event) => {
+          identity.recordAudit({
+            action: event.action,
+            outcome: event.outcome,
+            ...(event.subject === undefined ? {} : { subject: event.subject }),
+            ...(event.sessionRef === undefined ? {} : { detail: { sessionRef: event.sessionRef } }),
+          })
+        },
+      })
   const gateway = await createGateway(config, {
     identity,
     runtime,
     ...(integration === undefined ? {} : { integration }),
     space: new SpaceHttp(space),
     ...(spaceCapability === undefined ? {} : { spaceCapability }),
+    ...(embed === undefined ? {} : { embed }),
   })
   const cleanupTimer = space === undefined
     ? undefined
@@ -167,6 +188,7 @@ export async function createPlatformApp(
     closed = true
     if (cleanupTimer !== undefined) clearInterval(cleanupTimer)
     if (archiveTimer !== undefined) clearInterval(archiveTimer)
+    await embedControl?.close().catch(() => undefined)
     await gateway.close().catch(() => undefined)
     await integration?.close().catch(() => undefined)
     await runtime.close().catch(() => undefined)
@@ -179,8 +201,19 @@ export async function createPlatformApp(
     runtime,
     integration,
     space,
+    embed,
+    embedControl,
     gateway,
-    listen: () => gateway.listen(),
+    listen: async () => {
+      const bound = await gateway.listen()
+      try {
+        await embedControl?.listen()
+      } catch (error) {
+        await gateway.close().catch(() => undefined)
+        throw error
+      }
+      return bound
+    },
     close,
   }
 }

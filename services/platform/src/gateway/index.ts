@@ -19,6 +19,7 @@ import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { ensureGatewayKeyPair, type PlatformConfig } from '../config.ts'
 import { renderEmbedShell, type EmbedShellMode } from '../embed/page.ts'
+import type { EmbedRuntime } from '../embed/runtime.ts'
 import type {
   IdentityService,
   IntegrationService,
@@ -77,6 +78,14 @@ const INTEGRATION_RUNTIME_PREFIX = `${INTEGRATION_API_PREFIX}/runtime`
 const EMBED_WORKSPACE_PATH = '/embed/workspace'
 /** Embed shell path for the right-hand assistant layout. */
 const EMBED_ASSISTANT_PATH = '/embed/assistant'
+/** Private grant/revoke control prefix; must never be publicly proxied. */
+const EMBED_CONTROL_PREFIX = '/embed-control'
+/** Same-origin one-time code redemption. */
+const EMBED_REDEEM_PATH = '/api/embed/v1/redeem'
+/** Bound embed-session status. */
+const EMBED_STATUS_PATH = '/api/embed/v1/status'
+/** SSE connection that closes when the bound grant is revoked. */
+const EMBED_EVENTS_PATH = '/api/embed/v1/events'
 
 /** Dependencies composed into the gateway. */
 export interface GatewayDeps {
@@ -90,6 +99,8 @@ export interface GatewayDeps {
   readonly space?: SpaceHttp | undefined
   /** Verifier for runtime capability tokens on the internal space surface. */
   readonly spaceCapability?: SpaceRuntimeCapability | undefined
+  /** Grant/session store shared with the private control listener. */
+  readonly embed?: EmbedRuntime | undefined
   /**
    * Injected signer; tests and embedded deployments may supply one instead of
    * the key pair named by the gateway configuration.
@@ -672,6 +683,146 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     proxyHttpRequest(request, response, proxyFacts)
   }
 
+  /** Send JSON and an optional embed cookie without leaking grant material. */
+  const sendEmbedJson = (
+    response: ServerResponse,
+    status: number,
+    value: unknown,
+    cookie?: string | undefined,
+  ): void => {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    }
+    if (cookie !== undefined) headers['set-cookie'] = cookie
+    response.writeHead(status, headers)
+    response.end(JSON.stringify(value))
+  }
+
+  const embedCookie = (token: string, maxAgeSeconds: number): string => {
+    return `${config.embed.sessionCookieName}=${token}; HttpOnly; Path=/; Max-Age=${String(maxAgeSeconds)}; SameSite=Lax${config.identity.cookieSecure ? '; Secure' : ''}`
+  }
+
+  const clearEmbedCookie = (): string => {
+    return `${config.embed.sessionCookieName}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${config.identity.cookieSecure ? '; Secure' : ''}`
+  }
+
+  const embedRecovery = (): Readonly<Record<string, string>> => ({
+    action: 'open_top_level',
+    url: `${config.gateway.publicOrigin}/login?return_to=${encodeURIComponent(EMBED_WORKSPACE_PATH)}`,
+  })
+
+  const handleEmbedRedeem = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    if (deps.embed === undefined || !config.embed.enabled) {
+      sendApiError(response, 404, 'not-found')
+      return
+    }
+    if ((request.method ?? 'GET').toUpperCase() !== 'POST') {
+      sendApiError(response, 405, 'method-not-allowed')
+      return
+    }
+    if (!isSameOrigin(headerValue(request.headers, 'origin'), facts.publicOrigin)) {
+      sendApiError(response, 403, 'origin-rejected')
+      return
+    }
+    let body: unknown
+    try {
+      const raw = await readRequestBody(request, config.gateway.maxBodyBytes)
+      body = raw === undefined ? undefined : JSON.parse(raw)
+    } catch {
+      sendEmbedJson(response, 413, { error: { code: 'BODY_REJECTED' } })
+      return
+    }
+    if (typeof body !== 'object' || body === null) {
+      sendEmbedJson(response, 422, { error: { code: 'REDEEM_REQUEST_INVALID' }, recovery: embedRecovery() })
+      return
+    }
+    const record = body as Record<string, unknown>
+    if (typeof record.code !== 'string' || typeof record.channelId !== 'string'
+      || typeof record.frameNonce !== 'string' || typeof record.parentOrigin !== 'string') {
+      sendEmbedJson(response, 422, { error: { code: 'REDEEM_REQUEST_INVALID' }, recovery: embedRecovery() })
+      return
+    }
+    const result = deps.embed.redeem(record.code, {
+      instanceId: config.embed.instanceId,
+      audience: config.gateway.audience,
+      parentOrigin: record.parentOrigin,
+      channelId: record.channelId,
+      frameNonce: record.frameNonce,
+    })
+    if (!result.ok) {
+      const status = result.code === 'CODE_EXPIRED' ? 410 : result.code === 'CODE_CONSUMED' ? 409 : 403
+      sendEmbedJson(response, status, {
+        error: { code: result.code, retryable: result.code === 'CODE_EXPIRED' },
+        recovery: embedRecovery(),
+      })
+      return
+    }
+    sendEmbedJson(response, 200, {
+      embedSessionRef: result.session.embedSessionRef,
+      expiresAt: result.session.expiresAt,
+      mode: result.session.mode,
+      contextRef: result.session.contextRef,
+      recovery: embedRecovery(),
+    }, embedCookie(result.session.token, Math.max(60, Math.floor((result.session.expiresAt - Date.now()) / 1000))))
+  }
+
+  const handleEmbedStatus = (request: IncomingMessage, response: ServerResponse): void => {
+    if (deps.embed === undefined || !config.embed.enabled) {
+      sendApiError(response, 404, 'not-found')
+      return
+    }
+    if ((request.method ?? 'GET').toUpperCase() !== 'GET') {
+      sendApiError(response, 405, 'method-not-allowed')
+      return
+    }
+    const cookies = parseCookieHeader(headerValue(request.headers, 'cookie'))
+    const view = deps.embed.resolve(cookies[config.embed.sessionCookieName])
+    if (view === undefined) {
+      sendEmbedJson(response, 401, { error: { code: 'EMBED_SESSION_REQUIRED' }, recovery: embedRecovery() }, clearEmbedCookie())
+      return
+    }
+    sendEmbedJson(response, 200, { ok: true, ...view })
+  }
+
+  const handleEmbedEvents = (request: IncomingMessage, response: ServerResponse): void => {
+    if (deps.embed === undefined || !config.embed.enabled) {
+      sendApiError(response, 404, 'not-found')
+      return
+    }
+    if ((request.method ?? 'GET').toUpperCase() !== 'GET') {
+      sendApiError(response, 405, 'method-not-allowed')
+      return
+    }
+    const cookies = parseCookieHeader(headerValue(request.headers, 'cookie'))
+    const token = cookies[config.embed.sessionCookieName]
+    if (deps.embed.resolve(token) === undefined) {
+      sendApiError(response, 401, 'EMBED_SESSION_REQUIRED')
+      return
+    }
+    response.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+    response.write('event: ready\ndata: {}\n\n')
+    const timer = setInterval(() => {
+      if (deps.embed?.resolve(token) === undefined) {
+        response.write('event: revoked\ndata: {}\n\n')
+        response.end()
+        clearInterval(timer)
+        return
+      }
+      response.write(': heartbeat\n\n')
+    }, 1000)
+    timer.unref()
+    request.on('close', () => {
+      clearInterval(timer)
+    })
+  }
+
   /**
    * Dispatch one HTTP request.
    * @param request - incoming request.
@@ -681,6 +832,23 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     const url = new URL(request.url ?? '/', facts.publicOrigin)
     const pathname = url.pathname
     const method = (request.method ?? 'GET').toUpperCase()
+    if (pathname === EMBED_CONTROL_PREFIX || pathname.startsWith(`${EMBED_CONTROL_PREFIX}/`)) {
+      // The private control listener is a separate socket; never proxy this public path.
+      sendApiError(response, 404, 'not-found')
+      return
+    }
+    if (pathname === EMBED_REDEEM_PATH) {
+      await handleEmbedRedeem(request, response)
+      return
+    }
+    if (pathname === EMBED_STATUS_PATH) {
+      handleEmbedStatus(request, response)
+      return
+    }
+    if (pathname === EMBED_EVENTS_PATH) {
+      handleEmbedEvents(request, response)
+      return
+    }
     if (pathname === HEALTH_PATH || pathname === READY_PATH) {
       if (!isReadMethod(method)) {
         sendApiError(response, 405, 'method-not-allowed')

@@ -4,6 +4,7 @@
  * @module @deepseek-ai/dsh-platform-services/embed
  */
 
+export { createEmbedControl, type EmbedControlAudit, type EmbedControlHandle } from './control.ts'
 export { loadEmbedConfig, parseExactOrigin, type EmbedConfig } from './config.ts'
 export { EmbedHost, type EmbedHostEvent, type EmbedHostOptions, type EmbedReady } from './host.ts'
 export { renderEmbedShell, type EmbedShellDocument, type EmbedShellMode } from './page.ts'
@@ -18,3 +19,13 @@ export {
   type EmbedEnvelope,
   type EmbedMessageType,
 } from './protocol.ts'
+export {
+  EmbedRuntime,
+  createEmbedRuntime,
+  type EmbedGrantRequest,
+  type EmbedRedeemFailure,
+  type EmbedRedeemResult,
+  type EmbedSessionView,
+  type IssuedEmbedGrant,
+  type RedeemedEmbedSession,
+} from './runtime.ts'

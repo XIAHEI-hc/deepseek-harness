@@ -15,6 +15,7 @@ describe('loadEmbedConfig', () => {
       DSH_EMBED_ENABLED: 'true',
       DSH_EMBED_INSTANCE_ID: 'dsh-a',
       DSH_EMBED_PARENT_ORIGINS: 'https://pixlab.example.internal,http://127.0.0.1:5173',
+      DSH_EMBED_CONTROL_SECRET: 'control-secret-0123456789abcdef0123456789abcdef',
     }, { production: false })
     expect(config.enabled).toBe(true)
     expect(config.parentOrigins).toEqual(['https://pixlab.example.internal', 'http://127.0.0.1:5173'])
@@ -35,7 +36,16 @@ describe('loadEmbedConfig', () => {
       DSH_EMBED_ENABLED: 'true',
       DSH_EMBED_INSTANCE_ID: 'dsh-a',
       DSH_EMBED_PARENT_ORIGINS: 'http://pixlab.example.internal',
+      DSH_EMBED_CONTROL_SECRET: 'control-secret-0123456789abcdef0123456789abcdef',
     }, { production: true })).toThrow(/https/u)
+  })
+
+  it('requires a control secret when enabled', () => {
+    expect(() => loadEmbedConfig({
+      DSH_EMBED_ENABLED: 'true',
+      DSH_EMBED_INSTANCE_ID: 'dsh-a',
+      DSH_EMBED_PARENT_ORIGINS: 'http://127.0.0.1:5173',
+    }, { production: false })).toThrow(/CONTROL_SECRET/u)
   })
 
   it('requires an instance id and at least one origin when enabled', () => {
