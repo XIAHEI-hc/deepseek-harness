@@ -9,7 +9,8 @@ import type { SessionResourceView, SessionResourcesView } from '../src/client/ap
 import { zh } from '../src/client/locales.ts'
 import { SessionOutputs } from '../src/client/SessionOutputs.tsx'
 import { SessionSources } from '../src/client/SessionSources.tsx'
-import type { SessionResourcesFace, SessionResourcesSectionProps } from '../src/client/SessionResourceSection.tsx'
+import type { SessionResourcesSectionProps } from '../src/client/SessionResourceSection.tsx'
+import type { SessionResourcesFace } from '../src/client/session-resource-loader.ts'
 import { createSessionResourcesStore } from '../src/client/session-resource-store.ts'
 
 afterEach(cleanup)
@@ -73,12 +74,13 @@ function seeded(answer: SessionResourcesView) {
  * @param face - network face; defaults to one that resolves immediately.
  * @returns the rendered section.
  */
-function renderSection(role: 'output' | 'source', store: TestStore, face?: SessionResourcesFace): void {
+function renderSection(role: 'output' | 'source', store: TestStore, face?: SessionResourcesFace, running = false): void {
   const network: SessionResourcesFace = face ?? { load: async () => {}, retry: async () => {}, loadMore: async () => {} }
   const props = {
     sessionId: 'ses-1',
     presentation: 'docked',
     dismissOverlay: () => {},
+    useSession: (selector: (snapshot: { readonly running: boolean }) => unknown) => selector({ running }),
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
     load: network.load,
@@ -189,6 +191,7 @@ function createOutput(store: TestStore) {
     sessionId: 'ses-1',
     presentation: 'docked',
     dismissOverlay: () => {},
+    useSession: (selector: (snapshot: { readonly running: boolean }) => unknown) => selector({ running: false }),
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
     load: async () => {},
@@ -199,3 +202,40 @@ function createOutput(store: TestStore) {
   } as unknown as SessionResourcesSectionProps
   return <SessionOutputs {...props} />
 }
+
+describe('conversation resources refresh', () => {
+  it('polls while the Session runs and stops once it is idle', async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn(async () => {})
+    renderSection('output', seeded(view({ outputs: { items: [row()], nextCursor: null } })), { load: async () => {}, retry, loadMore: async () => {} }, true)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(retry.mock.calls.length).toBeGreaterThan(0)
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('does not poll a terminal, idle conversation', async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn(async () => {})
+    renderSection('output', seeded(view({ outputs: { items: [row()], nextCursor: null } })), { load: async () => {}, retry, loadMore: async () => {} }, false)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(retry).not.toHaveBeenCalled()
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('stops polling while the page is hidden and refreshes when it returns', async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn(async () => {})
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    renderSection('output', seeded(view({ outputs: { items: [row()], nextCursor: null } })), { load: async () => {}, retry, loadMore: async () => {} }, true)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(retry).not.toHaveBeenCalled()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(retry.mock.calls.length).toBeGreaterThan(0)
+    cleanup()
+    vi.useRealTimers()
+  })
+})

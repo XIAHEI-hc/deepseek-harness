@@ -23,6 +23,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createPlatformApp, type PlatformApp } from '../../src/app.ts'
+import { findPlatformUserStateById } from '../../src/identity/lookup.ts'
+import { SpaceRuntimeCapability } from '../../src/space/capability.ts'
 import { computeSpaceKey, resolveRuntimeSpaceByKey } from '../../src/runtime/space.ts'
 import { FakeW3Provider, reservePort, waitFor, w3PlatformConfig } from './support.ts'
 
@@ -145,6 +147,11 @@ interface ProbeEvidence {
     readonly focusReturned: boolean
     readonly darkVisible: boolean
     readonly chineseTitles: readonly string[]
+  }
+  readonly s04: {
+    readonly refreshLatencyMs: number
+    readonly pollingStopped: boolean
+    readonly logoutClean: boolean
   }
   readonly checks: readonly string[]
 }
@@ -785,11 +792,102 @@ async function main(): Promise<void> {
       check(chineseTitles.some(title => /来源/.test(title)), 'the Chinese locale localizes the sources section')
       await pageC.screenshot({ path: join(EVIDENCE, 's03-panel-zh.png'), fullPage: true })
       pass('the panel renders localized section titles in Chinese')
+
       await contextC.close()
     } catch (error) {
       await contextC.close().catch(() => undefined)
       throw error
     }
+
+    await pageA.setViewportSize({ width: 1440, height: 900 })
+    await pageA.emulateMedia({ colorScheme: 'light' })
+    await sleep(300)
+    const panelOpen = await pageA.evaluate(() => document.querySelector('[data-session-panel]') !== null)
+    if (!panelOpen) {
+      await pageA.locator('[data-session-panel-toggle]').first().click()
+      await pageA.waitForSelector('[data-session-panel-section="space-outputs"]', { timeout: 30_000 })
+    }
+    /** Read the outputs fold label, which names how many rows the list holds back. */
+    const foldLabel = async (): Promise<string> => pageA.evaluate(() => document.querySelector('[data-session-panel-section="space-outputs"] button[aria-expanded]')?.getAttribute('aria-label') ?? '')
+    const beforeFold = await foldLabel()
+    await pageA.evaluate(() => {
+      const probe = globalThis as typeof globalThis & { __dshResourceFetches?: number }
+      probe.__dshResourceFetches = 0
+      const original = probe.fetch
+      probe.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        if (url.includes('/resources')) probe.__dshResourceFetches = (probe.__dshResourceFetches ?? 0) + 1
+        return original.call(probe, input, init)
+      }) as typeof fetch
+    })
+    const fetchCount = async (): Promise<number> => pageA.evaluate(() => (globalThis as typeof globalThis & { __dshResourceFetches?: number }).__dshResourceFetches ?? 0)
+
+    const userState = findPlatformUserStateById(config.identity, userA)
+    if (userState === undefined) throw new Error('the probe lost identity A')
+    const capability = new SpaceRuntimeCapability(config.runtime.spaceKeySecret).mint(userState.user, userState.permissionVersion)
+    const lastSeq = readOutbox(dataDir, userA).reduce((maximum, row) => Math.max(maximum, row.seq), 0)
+    const stageQuery = new URLSearchParams({
+      sessionId, seq: String(lastSeq + 1), index: '0', name: 's04.zip', mime: 'application/zip',
+    })
+    const stagedDelivery = await fetch(`${origin}/api/space/internal/deliveries/stage?${stageQuery.toString()}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${capability}`, 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(resultBytes),
+    })
+    check(stagedDelivery.ok, 'a trusted runtime capability stages a new formal delivery')
+    await waitFor('the S04 delivery is archived', () => readOutbox(dataDir, userA).filter(row => row.source === 'delivery' && row.state === 'ready').length >= presentedNames.length + 1, { timeoutMs: 180_000, intervalMs: 1000 })
+    const readyAt = Date.now()
+    await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+    await waitFor('the open panel refreshes to the new delivery', async () => (await foldLabel()) !== beforeFold, { timeoutMs: 10_000, intervalMs: 300 })
+    const refreshLatencyMs = Date.now() - readyAt
+    check(refreshLatencyMs <= 5000, `the open panel showed the new output within 5s of archival readiness (got ${String(refreshLatencyMs)}ms)`)
+    pass('a newly archived delivery reaches the open panel within five seconds of becoming ready')
+
+    await sleep(2000)
+    const fetchesAtIdle = await fetchCount()
+    await sleep(8000)
+    const fetchesLater = await fetchCount()
+    check(fetchesLater === fetchesAtIdle, 'the idle terminal panel stops polling and cancels its requests')
+    pass('polling stops once the conversation is idle and every row is terminal')
+
+    const s04Cookies = await contextA.cookies(origin)
+    const s04Csrf = s04Cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+    const logout = await contextA.request.post(`${origin}/auth/logout`, { headers: { 'content-type': 'application/json', 'x-csrf-token': s04Csrf, origin }, data: {} })
+    check(logout.status() === 200, 'identity A logs out of the platform')
+    await contextA.request.get(`${provider.url}/__account?account=b`)
+    const loginB = await contextA.request.get(`${origin}/auth/login?return_to=%2F`)
+    check(loginB.status() === 200, 'the same browser logs in as identity B')
+    const meB = await contextA.request.get(`${origin}/auth/me`)
+    const meBBody = await meB.json() as { user?: { subject?: string } }
+    check(meBBody.user?.subject === 'w3-b', 'the platform session now belongs to identity B')
+    const cookiesB = await contextA.cookies(origin)
+    const csrfB = cookiesB.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+    const wakeB = await contextA.request.post(`${origin}/api/runtime/wake`, { headers: { 'content-type': 'application/json', 'x-csrf-token': csrfB, origin }, data: {} })
+    check(wakeB.status() === 200, 'identity B runtime is woken for the switched session')
+    try {
+      await ensureRuntime(origin, contextA)
+    } catch (error) {
+      const status = await contextA.request.get(`${origin}/api/runtime/me`)
+      throw new Error(`identity B runtime did not become ready: ${await status.text()}`)
+    }
+    await pageA.reload({ waitUntil: 'domcontentloaded', timeout: 240_000 })
+    await pageA.waitForSelector('[data-row-key^="session:"]', { timeout: 300_000 })
+    const logoutClean = await pageA.evaluate((formerSessionId: string) => {
+      const keys = [...document.querySelectorAll('[data-row-key]')].map(element => element.getAttribute('data-row-key') ?? '')
+      const bodyText = document.body.innerText ?? ''
+      return !keys.includes(`session:${formerSessionId}`) && !/result\.zip|s04\.zip|sample\.zip/.test(bodyText)
+    }, sessionId)
+    check(logoutClean, 'the next identity sees none of the previous conversation rows or file names')
+    let formerStatus = 0
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await ensureRuntime(origin, contextA)
+      const formerResources = await contextA.request.get(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`)
+      formerStatus = formerResources.status()
+      if (formerStatus === 404) break
+      await sleep(1000)
+    }
+    check(formerStatus === 404, `the previous conversation resources are unreachable after the logout switch (got ${String(formerStatus)})`)
+    pass('logging out clears the conversation-resource session state for the next identity')
 
     const evidenceData: ProbeEvidence = {
       accounts: { a: userA, b: userB },
@@ -809,6 +907,11 @@ async function main(): Promise<void> {
         deliveryOutputVersion: deliveryOutputItem?.versionId ?? '',
         dualRoleSources: dualBody.sources.items.length,
         draftCount: draftedBody.draftSources.items.length,
+      },
+      s04: {
+        refreshLatencyMs,
+        pollingStopped: fetchesLater === fetchesAtIdle,
+        logoutClean,
       },
       s03: {
         wideTitles: panelFacts.titles,

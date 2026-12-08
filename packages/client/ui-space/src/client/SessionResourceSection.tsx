@@ -5,7 +5,7 @@
  * first and committed references after them. Both register the same store, so
  * the panel requests the conversation once and each section reads that answer.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -14,19 +14,10 @@ import type {
   SessionResourceKind, SessionResourceView, SessionResourceStatus,
 } from './api.ts'
 import { SessionResourceRow } from './SessionResourceRow.tsx'
-import type { createSessionResourcesStore, SessionResourceLoadRole } from './session-resource-store.ts'
+import type { createSessionResourcesStore } from './session-resource-store.ts'
+import type { SessionResourcesFace } from './session-resource-loader.ts'
 import css from './SessionResources.module.css'
 import type { SpaceKey } from './locales.ts'
-
-/** Network face both sections receive from the plugin body. */
-export interface SessionResourcesFace {
-  /** Request both groups once; repeat calls before the answer arrives share one request. */
-  load(this: void): Promise<void>
-  /** Request both groups again after a failure or a deliberate refresh. */
-  retry(this: void): Promise<void>
-  /** Extend one role's list with its next server page. */
-  loadMore(this: void, role: SessionResourceLoadRole, cursor: string): Promise<void>
-}
 
 /** Full props of one conversation-resource section. */
 export type SessionResourcesSectionProps =
@@ -91,12 +82,15 @@ function clockOf(createdAt: string): string {
  * @returns the section body, or null while hidden.
  */
 export function SessionResourceSection({
-  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, t,
+  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, useSession, t,
 }: SessionResourcesSectionProps & { readonly role: SessionResourcesSectionRole }): ReactNode {
   const state = useStore(snapshot => snapshot)
+  const running = useSession(snapshot => snapshot.running)
   const [outputsExpanded, setOutputsExpanded] = useState(false)
   const [sourcesExpanded, setSourcesExpanded] = useState(false)
   const [draftsExpanded, setDraftsExpanded] = useState(false)
+  const callbacks = useRef({ load, retry, loadMore })
+  callbacks.current = { load, retry, loadMore }
 
   useEffect(() => {
     setOutputsExpanded(false)
@@ -105,8 +99,52 @@ export function SessionResourceSection({
   }, [sessionId])
 
   useEffect(() => {
-    void load()
-  }, [load, sessionId])
+    void callbacks.current.load()
+  }, [sessionId])
+
+  const inflightStatus = (status: SessionResourceStatus): boolean => status === 'pending' || status === 'copying' || status === 'retryable'
+  const shouldPoll = running
+    || state.outputs.some(item => inflightStatus(item.status))
+    || state.sources.some(item => inflightStatus(item.status))
+
+  useEffect(() => {
+    if (role !== 'output') return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const clear = (): void => {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    }
+    const schedule = (): void => {
+      if (cancelled || !shouldPoll) return
+      clear()
+      timer = setTimeout(() => {
+        if (cancelled || document.visibilityState === 'hidden') return
+        void callbacks.current.retry()
+        schedule()
+      }, 3500 + Math.random() * 1500)
+    }
+    schedule()
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') {
+        clear()
+        return
+      }
+      void callbacks.current.retry()
+      schedule()
+    }
+    const onFocus = (): void => { void callbacks.current.retry() }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      cancelled = true
+      clear()
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [role, sessionId, shouldPoll])
 
   if (state.status === 'disabled' || state.status === 'idle') return null
   if (state.status === 'loading') {
@@ -116,7 +154,7 @@ export function SessionResourceSection({
     return (
       <p className={css.state}>
         <span className={css.stateText}>{t('resourcesError')}</span>
-        <button type="button" className={css.retry} onClick={() => { void retry() }}>{t('retry')}</button>
+        <button type="button" className={css.retry} onClick={() => { void callbacks.current.retry() }}>{t('retry')}</button>
       </p>
     )
   }
