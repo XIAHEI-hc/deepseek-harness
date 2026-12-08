@@ -117,6 +117,35 @@ interface ResponseLike {
   body(): Promise<Buffer>
 }
 
+/** One audit row the platform recorded. */
+interface AuditFact {
+  readonly action: string
+  readonly targetId: string
+  readonly result: string
+}
+
+/**
+ * Read the space audit log of one owner.
+ * @param dataDir - platform data directory.
+ * @param ownerId - owning user.
+ * @returns the recorded audit rows.
+ */
+function readAudit(dataDir: string, ownerId: string): AuditFact[] {
+  const database = new DatabaseSync(join(dataDir, 'space.sqlite'))
+  try {
+    const rows = database.prepare(
+      'SELECT action, target_id, result FROM space_events WHERE owner_id = ? ORDER BY created_at',
+    ).all(ownerId)
+    return rows.map(row => ({
+      action: String(row['action']),
+      targetId: String(row['target_id']),
+      result: String(row['result']),
+    }))
+  } finally {
+    database.close()
+  }
+}
+
 /** Facts recorded in `latest-probe.json`. */
 interface ProbeEvidence {
   readonly accounts: { readonly a: string; readonly b: string }
@@ -1189,6 +1218,99 @@ async function main(): Promise<void> {
       check(beyondCut.length === 0, 'the fork does not inherit records beyond its cut')
       pass('a fork inherits exactly the trusted archived prefix of its source')
     }
+
+    const bCookies = await contextB.cookies(origin)
+    const bCsrf = bCookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+    const bBytes = Buffer.from('identity b secret')
+    const bSha = createHash('sha256').update(bBytes).digest('hex')
+    const bUpload = await contextB.request.post(`${origin}/api/space/v1/uploads`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': bCsrf },
+      data: { name: 'b-only.txt', size: bBytes.byteLength, sha256: bSha, folderId: '' },
+    })
+    const bUploadBody = await bUpload.json() as { uploadId?: string }
+    check(bUpload.status() === 201 && bUploadBody.uploadId !== undefined, 'identity B stages its own upload')
+    await contextB.request.put(`${origin}/api/space/v1/uploads/${encodeURIComponent(bUploadBody.uploadId ?? '')}/content`, {
+      headers: { 'content-type': 'application/octet-stream', origin, 'x-csrf-token': bCsrf },
+      data: bBytes,
+    })
+    const bCommit = await contextB.request.post(`${origin}/api/space/v1/uploads/${encodeURIComponent(bUploadBody.uploadId ?? '')}/commit`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': bCsrf },
+      data: {},
+    })
+    const bAsset = await bCommit.json() as { assetId?: string; versionId?: string }
+    check(bCommit.status() === 201 && bAsset.assetId !== undefined && bAsset.versionId !== undefined, 'identity B commits its own fixed version')
+    const bAssetForA = await contextA.request.get(`${origin}/api/space/v1/assets/${encodeURIComponent(bAsset.assetId ?? '')}`)
+    const bDownloadForA = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(bAsset.versionId ?? '')}/download`)
+    const bPreviewForA = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(bAsset.versionId ?? '')}/preview`)
+    check(bAssetForA.status() === 404 && bDownloadForA.status() === 404 && bPreviewForA.status() === 404, 'identity A cannot read, download, or preview identity B asset identifiers')
+    const aDeliveryVersion = beforeCompact.outputs.items[0]?.versionId ?? ''
+    const aDownloadForB = await contextB.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(aDeliveryVersion)}/download`)
+    const aPreviewForB = await contextB.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(aDeliveryVersion)}/preview`)
+    check(aDownloadForB.status() === 404 && aPreviewForB.status() === 404, 'identity B cannot download or preview identity A versions')
+    pass('A/B identifiers stay isolated for read, download, and preview')
+
+    await ensureRuntime(origin, contextB)
+    const aSourcesBeforeForgery = (await resourcesNow()).counts.sources
+    const forgedForeignBind = await contextB.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/assets`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': bCsrf },
+      data: { assetId: deliveryAsset.id, versionId: deliveryAsset.version.id },
+    })
+    check([403, 404, 503].includes(forgedForeignBind.status()), `another identity cannot bind a version into this conversation (got ${String(forgedForeignBind.status())})`)
+    const forgedUnknownSession = await contextA.request.post(`${origin}/api/space/v1/sessions/session-forged-scope/assets`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { assetId: deliveryAsset.id, versionId: deliveryAsset.version.id },
+    })
+    check([403, 404, 503].includes(forgedUnknownSession.status()), `a forged conversation coordinate cannot create a binding (got ${String(forgedUnknownSession.status())})`)
+    const forgedRevoke = await contextA.request.delete(`${origin}/api/space/v1/sessions/session-forged-scope/assets?versionId=${encodeURIComponent(deliveryAsset.version.id)}`, {
+      headers: { origin, 'x-csrf-token': s05Csrf },
+    })
+    check([403, 404, 503].includes(forgedRevoke.status()), `a forged conversation coordinate cannot revoke a grant (got ${String(forgedRevoke.status())})`)
+    check((await resourcesNow()).counts.sources === aSourcesBeforeForgery, 'forged bindings leave this conversation unchanged')
+    pass('forged conversation coordinates create and revoke nothing')
+
+    const draftsBeforeCsrf = (await resourcesNow()).counts.draftSources
+    const auditBeforeCsrf = readAudit(dataDir, userA).length
+    const missingCsrf = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections`, {
+      headers: { 'content-type': 'application/json', origin },
+      data: { versionIds: [deliveryAsset.version.id] },
+    })
+    check(missingCsrf.status() === 403, `a mutation without the CSRF token is refused (got ${String(missingCsrf.status())})`)
+    const crossOrigin = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections`, {
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example', 'x-csrf-token': s05Csrf },
+      data: { versionIds: [deliveryAsset.version.id] },
+    })
+    check(crossOrigin.status() === 403, `a cross-origin mutation is refused (got ${String(crossOrigin.status())})`)
+    check((await resourcesNow()).counts.draftSources === draftsBeforeCsrf, 'refused CSRF mutations leave the draft set unchanged')
+    check(readAudit(dataDir, userA).length === auditBeforeCsrf, 'refused mutations write no audit row')
+    pass('CSRF and origin refusals have no side effects')
+
+    const traversalName = '../../../../etc/passwd'
+    const traversalQuery = new URLSearchParams({ sessionId, seq: '9100', index: '0', name: traversalName, mime: 'text/plain' })
+    const traversal = await fetch(`${origin}/api/space/internal/deliveries/stage?${traversalQuery.toString()}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${capability}`, 'content-type': 'application/octet-stream' },
+      body: new Blob([Uint8Array.from([1, 2, 3])]),
+    })
+    check(traversal.status === 400 || traversal.status === 422, `a traversal-shaped archived name is refused (got ${String(traversal.status)})`)
+    check(!readOutbox(dataDir, userA).some(row => row.name.includes('passwd')), 'the traversal attempt creates no archived row')
+    check(!readAudit(dataDir, userA).some(row => row.targetId.includes('passwd')), 'the traversal attempt records no audit target')
+    pass('traversal-shaped publish inputs are refused without host access')
+
+    const leakBodies: string[] = []
+    for (const response of [bAssetForA, bDownloadForA, bPreviewForA, forgedForeignBind, forgedUnknownSession, forgedRevoke, missingCsrf, crossOrigin]) {
+      leakBodies.push(await response.text())
+    }
+    const unauthBody = await (await fetch(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/resources`)).text()
+    leakBodies.push(unauthBody)
+    const leaks = leakBodies.filter(body => /objectpath|owner_id|ownerid|storage\/(?:objects|snapshots)|dataDir|spaceKeySecret|capabilitytoken|\/mnt\/|C:\\\\Users|\.ssh/i.test(body))
+    check(leaks.length === 0, `refusal bodies expose no host path, owner id, or secret (found ${String(leaks.length)})`)
+    pass('refusals expose no host path, credential, or foreign metadata')
+
+    const audit = readAudit(dataDir, userA)
+    check(audit.some(row => row.action === 'binding.session.remove'), 'the grant revocation is auditable')
+    check(audit.some(row => row.action === 'session.inherit'), 'the fork inheritance is auditable')
+    check(audit.every(row => row.result === 'success'), 'recorded audit rows report a settled result')
+    pass('accepted authorization changes remain auditable and refusals stay unrecorded')
     const s04Cookies = await contextA.cookies(origin)
     const s04Csrf = s04Cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
     const logout = await contextA.request.post(`${origin}/auth/logout`, { headers: { 'content-type': 'application/json', 'x-csrf-token': s04Csrf, origin }, data: {} })
