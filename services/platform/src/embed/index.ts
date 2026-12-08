@@ -9,6 +9,20 @@ export { loadEmbedConfig, parseExactOrigin, type EmbedConfig } from './config.ts
 export { EmbedHost, type EmbedHostEvent, type EmbedHostOptions, type EmbedReady } from './host.ts'
 export { renderEmbedShell, type EmbedShellDocument, type EmbedShellMode } from './page.ts'
 export {
+  assertContainerIsolation,
+  authorizeEmbedTool,
+  EmbedThreadRegistry,
+  IsolationError,
+  safeWorkspacePath,
+  validateSnapshot,
+  type ContainerIsolationPolicy,
+  type EmbedCapability,
+  type EmbedTool,
+  type IsolationFailure,
+  type JobRecord,
+  type ThreadBinding,
+} from './isolation.ts'
+export {
   EMBED_PROTOCOL,
   EMBED_VERSION,
   EmbedProtocolError,
