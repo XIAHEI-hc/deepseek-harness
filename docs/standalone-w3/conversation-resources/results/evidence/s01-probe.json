@@ -1,0 +1,62 @@
+{
+  "accounts": {
+    "a": "1c4fbe28-3df7-42fb-9609-5ade6d22206e",
+    "b": "62333d30-a404-478c-b272-165544ce9701"
+  },
+  "sessionId": "session-3aee86f4-b668-454f-b633-9e4c01db0ec1",
+  "model": "deepseek-official/deepseek-flash",
+  "chat": {
+    "assetId": "ast_d2d652397e948646d645c2d7b2234b70",
+    "versionId": "ver_a946b60a4448d73045cd949485d2c1d2",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "delivery": {
+    "assetId": "ast_81a231709ced7983c94376e6c97b890b",
+    "versionId": "ver_94e6c257c3f8219eca87e5d2be084d14",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "outbox": [
+    {
+      "eventKey": "9dc69ab300881400966f58e8e247d75a",
+      "sessionId": "session-3aee86f4-b668-454f-b633-9e4c01db0ec1",
+      "seq": 28,
+      "itemIndex": 0,
+      "name": "sample.zip",
+      "source": "chat",
+      "state": "ready",
+      "assetId": "ast_d2d652397e948646d645c2d7b2234b70",
+      "versionId": "ver_a946b60a4448d73045cd949485d2c1d2",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "c1f93f6a5e6483c889f978cbc64e0783",
+      "sessionId": "session-3aee86f4-b668-454f-b633-9e4c01db0ec1",
+      "seq": 44,
+      "itemIndex": 0,
+      "name": "result.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_81a231709ced7983c94376e6c97b890b",
+      "versionId": "ver_94e6c257c3f8219eca87e5d2be084d14",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    }
+  ],
+  "resources": {
+    "valid": 200,
+    "unknown": 404,
+    "crossUser": 404,
+    "unauthenticated": 401,
+    "badQuery": 400,
+    "writeMethod": 403
+  },
+  "checks": [
+    "two identities",
+    "two runtimes",
+    "chat turn",
+    "chat archive",
+    "delivery archive",
+    "fixed version download",
+    "origin resolution",
+    "identity isolation"
+  ]
+}

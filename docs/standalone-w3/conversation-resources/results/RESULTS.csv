@@ -3,12 +3,12 @@ T001,S00,仓库基线,记录 HEAD、status、branch、测试脚本,有实际 SHA
 T002,S00,W3 基线,用 A/B 测试身份登录并进入个人/项目会话,两个账号独立且可正常聊天,必选,PASS,"results/evidence/S00-probe.log (PASS 2/3/7), s00-probe.json; s00-account-a.png, s00-account-b.png",Local keyless: AUTH_MODE=w3 + FakeW3Provider two identities; two independent READY runtimes; A completes a chat turn through the real Agent loop; real W3 identity not verified (outside environment)
 T003,S00,真实归档,上传 sample.zip，present result.zip，查询原归档,chat/delivery 均存在可信坐标及版本，下载校验通过,必选,PASS,results/evidence/s00-probe.json; S00-probe.log (PASS 13-26),"chat attachment source=chat (session-9c39..., seq=28,index=0) and present source=delivery (seq=44,index=0) both ready; version download SHA256 1425...4f7d matches the archived record"
 T004,S00,原功能回归,执行 S00 确认的相关测试及关闭 space 测试,记录退出码和既有失败；基线可复现,必选,PASS,results/evidence/S00-platform-tests.log,"pnpm exec vitest run --config services/platform/vitest.config.ts: 48 files passed/2 skipped, 442 tests passed/5 skipped, exit 0; includes the space-disabled configuration and existing space suites, no new failures"
-T005,S01,未登录,未携带认证调用 resources,拒绝且不泄漏元数据,必选,NOT_RUN,,
-T006,S01,跨用户,A 访问 B 的 sessionId,404 或同等不泄漏响应,必选,NOT_RUN,,
-T007,S01,无效会话,访问不存在和有权空会话,不存在拒绝，合法空会话 200,必选,NOT_RUN,,
-T008,S01,scope 验证,伪造 project/session 关系及 bindingId,拒绝不匹配 scope，原绑定不变,必选,NOT_RUN,,
-T009,S01,禁用功能,关闭 feature/space 调用,明确禁用且原功能继续,必选,NOT_RUN,,
-T010,S01,契约安全,检查 DTO、CSRF、未知 owner/path 字段,无宿主路径/token；mutation 拒绝伪造字段,必选,NOT_RUN,,
+T005,S01,未登录,未携带认证调用 resources,拒绝且不泄漏元数据,必选,PASS,results/evidence/S01-probe.log (PASS 43); tests/space.resources.spec.ts,unauthenticated GET resources -> 401 before any resource metadata; response body contains no outputs field
+T006,S01,跨用户,A 访问 B 的 sessionId,404 或同等不泄漏响应,必选,PASS,results/evidence/S01-probe.log (PASS 42); tests/space.resources.spec.ts,identity B requests identity A session -> 404; strict scope bridge answers a foreign owner exactly like an unknown conversation
+T007,S01,无效会话,访问不存在和有权空会话,不存在拒绝，合法空会话 200,必选,PASS,"results/evidence/S01-probe.log (PASS 32, 41); tests/space.resources.spec.ts",owner's valid empty conversation -> 200 with empty role pages and zero counts; unknown session -> 404
+T008,S01,scope 验证,伪造 project/session 关系及 bindingId,拒绝不匹配 scope，原绑定不变,必选,PASS,tests/space.resources.spec.ts; tests/space.runtime-scope.spec.ts,another conversation's binding revoke -> 404 and original binding kept; forged workspace run manifest -> 409 scope-mismatch with no run row; forged owner field -> 400
+T009,S01,禁用功能,关闭 feature/space 调用,明确禁用且原功能继续,必选,PASS,tests/space.resources.spec.ts,space disabled -> resources 503 space-disabled; capabilities 200 enabled:false; other platform tests unaffected
+T010,S01,契约安全,检查 DTO、CSRF、未知 owner/path 字段,无宿主路径/token；mutation 拒绝伪造字段,必选,PASS,results/evidence/S01-probe.log (PASS 33-40); tests/space.resources.spec.ts,DTO excludes objectPath/ownerId/path/token/secret; mutation bodies naming ownerId are rejected with 400
 T011,S02,聊天上传来源,上传固定版本 A.zip,sources 一条且非 outputs,必选,NOT_RUN,,
 T012,S02,正式交付,present B.zip,outputs 一条且非 sources,必选,NOT_RUN,,
 T013,S02,中间文件,执行写临时文件但不 present,不进入正式输出,必选,NOT_RUN,,
