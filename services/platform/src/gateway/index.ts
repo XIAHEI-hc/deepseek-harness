@@ -73,6 +73,8 @@ const RUNTIME_RETRY_PATH = '/api/runtime/retry'
 const INTERNAL_PREFIX = '/internal'
 /** Identity surface handled by the identity service. */
 const AUTH_PREFIX = '/auth'
+/** Identity endpoint the native client uses to decide whether to show login. */
+const AUTH_ME_PATH = '/auth/me'
 /** Runtime-capability fusion surface; bearer token instead of a browser session. */
 const INTEGRATION_RUNTIME_PREFIX = `${INTEGRATION_API_PREFIX}/runtime`
 /** Embed shell path for the complete workspace layout. */
@@ -911,6 +913,22 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
       // Internal service routes stay in-process; the public listener never forwards them.
       sendApiError(response, 404, 'not-found')
       return
+    }
+    if (pathname === AUTH_ME_PATH && method === 'GET') {
+      const lookup = await authenticate(request)
+      if (lookup.ok && lookup.session.sessionId.startsWith('embed:')) {
+        sendJson(response, 200, {
+          user: {
+            id: lookup.session.user.id,
+            subject: lookup.session.user.subject,
+            uid: lookup.session.user.uid,
+            displayName: lookup.session.user.displayName,
+            email: lookup.session.user.email,
+          },
+          sessionExpiresAt: new Date(lookup.session.absoluteExpiresAt).toISOString(),
+        })
+        return
+      }
     }
     if (pathname === AUTH_PREFIX || pathname.startsWith(`${AUTH_PREFIX}/`)) {
       await handleIdentity(request, response, url)
