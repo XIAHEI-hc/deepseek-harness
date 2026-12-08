@@ -315,6 +315,8 @@ export interface PlatformTestOptions {
   readonly providerUrl: string
   /** Repository root owning the DSH CLI and the runtime overlay. */
   readonly repoRoot: string
+  /** Asset-space overrides; the feature stays disabled unless the caller enables it. */
+  readonly space?: Partial<PlatformConfig['space']> | undefined
 }
 
 /**
@@ -362,5 +364,6 @@ export function w3PlatformConfig(options: PlatformTestOptions): PlatformConfig {
       wsRevalidateSeconds: 1,
       generateKeyPairIfMissing: true,
     },
+    ...(options.space === undefined ? {} : { space: options.space }),
   })
 }

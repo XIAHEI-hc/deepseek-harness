@@ -1,0 +1,542 @@
+/**
+ * Keyless end-to-end probe for the W3 conversation resources feature.
+ *
+ * Starts the real platform gateway with the scripted W3 identity provider and a
+ * scripted Messages-compatible model, then drives two real browser identities
+ * through real per-user DSH runtimes. It records the S00 baseline facts: two
+ * identity-scoped runtimes can chat, a chat attachment and a presented delivery
+ * each archive into the W3 asset space with trusted event coordinates and an
+ * immutable version whose downloaded bytes match the recorded digest.
+ *
+ * Only the identity provider and the model provider are scripted. The gateway,
+ * identity store, runtime supervisor, DSH runtime, space-bridge, outbox worker,
+ * and browser are the shipped code.
+ *
+ * @module @deepseek-ai/dsh-platform-services/tests/e2e/conversation-resources-probe
+ */
+
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { createPlatformApp, type PlatformApp } from '../../src/app.ts'
+import { computeSpaceKey, resolveRuntimeSpaceByKey } from '../../src/runtime/space.ts'
+import { FakeW3Provider, reservePort, waitFor, w3PlatformConfig } from './support.ts'
+
+/** Repository root used to load the Web shell's Playwright dependency. */
+const REPO_ROOT = process.cwd()
+
+/** Directory that receives the committed probe evidence. */
+const EVIDENCE = join(REPO_ROOT, 'docs', 'standalone-w3', 'conversation-resources', 'results', 'evidence')
+
+/** Playwright module face the probe uses. */
+interface PlaywrightModule {
+  chromium: { launch(options?: { headless?: boolean }): Promise<BrowserLike> }
+}
+
+/** One Playwright browser. */
+interface BrowserLike {
+  newContext(options?: { viewport?: { width: number; height: number }; locale?: string }): Promise<ContextLike>
+  close(): Promise<void>
+}
+
+/** One Playwright browser context, including its cookie-sharing request client. */
+interface ContextLike {
+  newPage(): Promise<PageLike>
+  close(): Promise<void>
+  cookies(url?: string): Promise<{ name: string; value: string }[]>
+  request: {
+    get(url: string, options?: { failOnStatusCode?: boolean }): Promise<ResponseLike>
+    post(url: string, options: { data: unknown; headers?: Record<string, string> }): Promise<ResponseLike>
+  }
+}
+
+/** One Playwright page. */
+interface PageLike {
+  goto(url: string, options?: { waitUntil?: 'domcontentloaded' | 'load'; timeout?: number }): Promise<unknown>
+  reload(options?: { waitUntil?: 'domcontentloaded' | 'load'; timeout?: number }): Promise<unknown>
+  waitForSelector(selector: string, options?: { timeout?: number }): Promise<unknown>
+  evaluate<T>(expression: () => T): Promise<T>
+  screenshot(options: { path: string; fullPage?: boolean }): Promise<unknown>
+}
+
+/** One HTTP response face used by the probe. */
+interface ResponseLike {
+  status(): number
+  text(): Promise<string>
+  json(): Promise<unknown>
+  body(): Promise<Buffer>
+}
+
+/** Facts recorded in `s00-probe.json`. */
+interface ProbeEvidence {
+  readonly accounts: { readonly a: string; readonly b: string }
+  readonly sessionId: string
+  readonly model: string
+  readonly chat: { readonly assetId: string; readonly versionId: string; readonly sha256: string }
+  readonly delivery: { readonly assetId: string; readonly versionId: string; readonly sha256: string }
+  readonly outbox: readonly OutboxFact[]
+  readonly checks: readonly string[]
+}
+
+/** One archived event coordinate read from the space database. */
+interface OutboxFact {
+  readonly eventKey: string
+  readonly sessionId: string
+  readonly seq: number
+  readonly itemIndex: number
+  readonly name: string
+  readonly source: string
+  readonly state: string
+  readonly assetId: string | null
+  readonly versionId: string | null
+  readonly sha256: string
+}
+
+/** One asset row returned by the browser space API. */
+interface AssetView {
+  readonly id: string
+  readonly name: string
+  readonly source: string
+  readonly version: { readonly id: string; readonly sha256: string; readonly size: number }
+}
+
+let assertions = 0
+
+/**
+ * Record one passing assertion.
+ * @param description - assertion text printed as evidence.
+ */
+function pass(description: string): void {
+  assertions += 1
+  console.log(`PASS ${String(assertions)}: ${description}`)
+}
+
+/**
+ * Assert one condition.
+ * @param condition - result to require.
+ * @param description - failure text.
+ */
+function check(condition: boolean, description: string): void {
+  if (!condition) throw new Error(`conversation resources probe failed: ${description}`)
+  pass(description)
+}
+
+/**
+ * Resolve the Web shell's Playwright package.
+ * @returns the Playwright module face the probe uses.
+ */
+function loadPlaywright(): PlaywrightModule {
+  const requireFromRepo = createRequire(join(REPO_ROOT, 'package.json'))
+  return requireFromRepo('playwright') as PlaywrightModule
+}
+
+/**
+ * Start the scripted Messages-compatible LLM.
+ * @param port - loopback port the model server binds.
+ * @param options - scripted sequence, reply text, and optional tool call.
+ * @returns the running child process.
+ */
+async function startMockLlm(port: number, options: {
+  readonly sequence: string
+  readonly successText?: string
+  readonly toolName?: string
+  readonly toolArguments?: Readonly<Record<string, unknown>>
+}): Promise<ChildProcessWithoutNullStreams> {
+  const argv = [
+    '--import', 'tsx/esm',
+    join(REPO_ROOT, 'packages/test-support/llm-mock-server/src/bin.ts'),
+    '--port', String(port), '--api-key', 'mock-key',
+    '--sequence', options.sequence, '--repeat-last',
+    '--success-text', options.successText ?? 'mock response recovered',
+  ]
+  if (options.toolName !== undefined) {
+    argv.push('--tool-name', options.toolName, '--tool-arguments', JSON.stringify(options.toolArguments ?? {}))
+  }
+  const child = spawn(process.execPath, argv, { cwd: REPO_ROOT, env: { ...process.env, NO_COLOR: '1' } })
+  let output = ''
+  child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString('utf8') })
+  child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString('utf8') })
+  await waitFor('scripted LLM ready', () => output.includes('"type":"ready"'), { timeoutMs: 30_000, intervalMs: 100 })
+  return child
+}
+
+/**
+ * Sign one browser context in through the scripted W3 provider.
+ * @param origin - platform origin.
+ * @param provider - scripted W3 provider origin.
+ * @param context - browser context to authenticate.
+ * @param account - scripted account name.
+ * @returns the platform user id.
+ */
+async function signIn(origin: string, provider: string, context: ContextLike, account: string): Promise<string> {
+  const control = await context.request.get(`${provider}/__account?account=${account}`, { failOnStatusCode: true })
+  if (control.status() !== 200) throw new Error(`W3 test control failed for ${account}`)
+  const start = await context.request.get(`${origin}/auth/login?return_to=%2F`)
+  if (start.status() !== 200) throw new Error(`login redirect chain failed for ${account}: ${String(start.status())}`)
+  const me = await context.request.get(`${origin}/auth/me`)
+  const body = (await me.json()) as { user?: { id?: string } }
+  const userId = body.user?.id ?? ''
+  if (userId === '') throw new Error(`login produced no platform user for ${account}`)
+  return userId
+}
+
+/**
+ * Read the runtime state of one authenticated browser.
+ * @param origin - platform origin.
+ * @param context - browser context carrying the platform cookie.
+ * @returns the runtime state string.
+ */
+async function runtimeState(origin: string, context: ContextLike): Promise<string> {
+  const response = await context.request.get(`${origin}/api/runtime/me`)
+  const body = (await response.json()) as { state?: string }
+  return body.state ?? 'UNKNOWN'
+}
+
+/**
+ * Call one Typert Remote endpoint through the gateway with the browser's cookies.
+ * @param origin - platform origin.
+ * @param context - browser context carrying the platform cookie.
+ * @param endpoint - endpoint name.
+ * @param args - endpoint arguments.
+ * @returns the business value, or a thrown error when the endpoint refused.
+ */
+async function rpc(origin: string, context: ContextLike, endpoint: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const response = await context.request.post(`${origin}/api/${endpoint}`, {
+    headers: { 'content-type': 'application/json' },
+    data: { type: 'client-request', rpcId: crypto.randomUUID(), method: endpoint, payload: { args } },
+  })
+  const text = await response.text()
+  let envelope: { result?: { ok: boolean; value?: unknown; error?: { code?: string; message?: string } } }
+  try {
+    envelope = JSON.parse(text) as typeof envelope
+  } catch {
+    throw new Error(`${endpoint} answered HTTP ${String(response.status())}: ${text.slice(0, 200)}`)
+  }
+  if (envelope.result?.ok !== true) throw new Error(`${endpoint} failed: ${JSON.stringify(envelope.result?.error)}`)
+  return (envelope.result.value ?? {}) as Record<string, unknown>
+}
+
+/**
+ * Wait until one identity's runtime is READY, asking the gateway to restart it
+ * after the known process-backend exit.
+ * @param origin - platform origin.
+ * @param context - authenticated browser context.
+ */
+async function ensureRuntime(origin: string, context: ContextLike): Promise<void> {
+  for (let attempt = 0; attempt < 180; attempt += 1) {
+    const state = await runtimeState(origin, context)
+    if (state === 'READY') return
+    if (state === 'FAILED') {
+      const cookies = await context.cookies(origin)
+      const csrf = cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
+      await context.request.post(`${origin}/api/runtime/retry`, {
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
+        data: {},
+      })
+    }
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1000) })
+  }
+  throw new Error('the runtime did not become READY')
+}
+
+/** One stored ZIP file (stored, uncompressed, one entry). */
+function sampleZip(): Buffer {
+  const body = Buffer.from('sample payload for the S00 conversation resources probe\n', 'utf8')
+  const name = Buffer.from('sample.txt', 'utf8')
+  const header = Buffer.alloc(30)
+  header.writeUInt32LE(0x04034b50, 0)
+  header.writeUInt16LE(20, 4)
+  header.writeUInt32LE(body.length, 18)
+  header.writeUInt32LE(body.length, 22)
+  header.writeUInt16LE(name.length, 26)
+  const local = Buffer.concat([header, name, body])
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt32LE(body.length, 20)
+  central.writeUInt32LE(body.length, 24)
+  central.writeUInt16LE(name.length, 28)
+  const directory = Buffer.concat([central, name])
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(directory.length, 12)
+  end.writeUInt32LE(local.length, 16)
+  return Buffer.concat([local, directory, end])
+}
+
+/**
+ * Read every archived outbox row of one owner from the space database.
+ * @param dataDir - platform data directory holding `space.sqlite`.
+ * @param ownerId - platform user id.
+ * @returns the rows in creation order.
+ */
+function readOutbox(dataDir: string, ownerId: string): OutboxFact[] {
+  const database = new DatabaseSync(join(dataDir, 'space.sqlite'))
+  try {
+    const rows = database.prepare(
+      'SELECT event_key, session_id, seq, item_index, name, source, state, asset_id, version_id, sha256 FROM space_outbox WHERE owner_id = ? ORDER BY created_at, seq, item_index',
+    ).all(ownerId)
+    return rows.map((row) => ({
+      eventKey: String(row['event_key']),
+      sessionId: String(row['session_id']),
+      seq: Number(row['seq']),
+      itemIndex: Number(row['item_index']),
+      name: String(row['name']),
+      source: String(row['source']),
+      state: String(row['state']),
+      assetId: row['asset_id'] === null ? null : String(row['asset_id']),
+      versionId: row['version_id'] === null ? null : String(row['version_id']),
+      sha256: String(row['sha256']),
+    }))
+  } finally {
+    database.close()
+  }
+}
+
+/**
+ * List one owner's assets through the authenticated browser API.
+ * @param origin - platform origin.
+ * @param context - authenticated browser context.
+ * @param query - filter query string.
+ * @returns the asset view list.
+ */
+async function listAssets(origin: string, context: ContextLike, query: string): Promise<AssetView[]> {
+  const response = await context.request.get(`${origin}/api/space/v1/assets?${query}`)
+  check(response.status() === 200, `the space assets API answers 200 for ${query}`)
+  const body = (await response.json()) as { items?: readonly AssetView[] }
+  return [...(body.items ?? [])]
+}
+
+/**
+ * Send one text prompt to a Session through the real runtime.
+ * @param origin - platform origin.
+ * @param context - authenticated browser context.
+ * @param sessionId - target Session.
+ * @param content - prompt content parts.
+ * @param requestId - stable prompt identity reused when a runtime restart retries the turn.
+ */
+async function prompt(origin: string, context: ContextLike, sessionId: string, content: readonly Record<string, unknown>[], requestId: string): Promise<void> {
+  await rpc(origin, context, 'session/prompt', {
+    request: { requestId, sessionId, mode: 'queue', content },
+  })
+}
+
+/**
+ * Submit one prompt and wait for its effect, restarting the known process-backend
+ * exit once and resubmitting the same request identity.
+ * @param origin - platform origin.
+ * @param context - authenticated browser context.
+ * @param sessionId - target Session.
+ * @param content - prompt content parts.
+ * @param description - wait description.
+ * @param settled - effect predicate.
+ * @param timeoutMs - per-attempt budget.
+ */
+async function turn(origin: string, context: ContextLike, sessionId: string, content: readonly Record<string, unknown>[], description: string, settled: () => boolean | Promise<boolean>, timeoutMs: number): Promise<void> {
+  const requestId = crypto.randomUUID()
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await ensureRuntime(origin, context)
+    try {
+      await prompt(origin, context, sessionId, content, requestId)
+      await waitFor(description, settled, { timeoutMs, intervalMs: 1000 })
+      return
+    } catch (error) {
+      if (attempt === 2) {
+        const status = await context.request.get(`${origin}/api/runtime/me`)
+        console.error(`runtime status after turn failure: ${await status.text()}`)
+        throw error
+      }
+      await new Promise<void>((resolve) => { setTimeout(resolve, 2000) })
+    }
+  }
+}
+
+/** Run the probe. */
+async function main(): Promise<void> {
+  await mkdir(EVIDENCE, { recursive: true })
+  const playwright = loadPlaywright()
+  const mockPort = await reservePort()
+  let mock = await startMockLlm(mockPort, { sequence: 'success', successText: 'S00 mock reply' })
+  const dataDir = await mkdtemp(join(tmpdir(), 'dsh-conversation-resources-'))
+  const provider = new FakeW3Provider()
+  const providerUrl = await provider.start()
+  const listenPort = await reservePort()
+  const config = w3PlatformConfig({
+    dataDir,
+    listenPort,
+    providerUrl,
+    repoRoot: REPO_ROOT,
+    space: { enabled: true, root: join(dataDir, 'space'), archiveIntervalMs: 15_000 },
+  })
+  check(config.space.enabled, 'the probe runs with the asset space enabled')
+  const app: PlatformApp = await createPlatformApp(config, {
+    runtimeEnv: { DEEPSEEK_BASE_URL: `http://127.0.0.1:${String(mockPort)}/v1`, DEEPSEEK_API_KEY: 'mock-key' },
+  })
+  const bound = await app.listen()
+  const origin = `http://127.0.0.1:${String(bound.port)}`
+  const browser = await playwright.chromium.launch({ headless: true })
+  const contextA = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+  const contextB = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+  let diagnosticHome: string | undefined
+  try {
+    const userA = await signIn(origin, provider.url, contextA, 'a')
+    const userB = await signIn(origin, provider.url, contextB, 'b')
+    check(userA !== userB, 'the scripted W3 provider authenticates two distinct platform users')
+
+    await waitFor('identity A runtime READY', async () => await runtimeState(origin, contextA) === 'READY', { timeoutMs: 240_000, intervalMs: 1000 })
+    await waitFor('identity B runtime READY', async () => await runtimeState(origin, contextB) === 'READY', { timeoutMs: 240_000, intervalMs: 1000 })
+    pass('both identities own an independent READY runtime through the same gateway')
+
+    const created = await rpc(origin, contextA, 'session/create', { request: {} })
+    const sessionId = String(created['sessionId'] ?? '')
+    check(sessionId !== '', 'identity A creates a personal Session through the real runtime')
+
+    let providerGroup: { id: string; models: { id: string }[] } | undefined
+    let catalogJson = ''
+    await waitFor('the runtime model catalog lists the scripted provider', async () => {
+      const catalog = await rpc(origin, contextA, 'session/modelCatalog', {})
+      catalogJson = JSON.stringify(catalog).slice(0, 500)
+      const groups = (catalog['groups'] ?? []) as { id: string; models: { id: string }[] }[]
+      providerGroup = groups.find(group => group.models.length > 0)
+      return providerGroup !== undefined
+    }, { timeoutMs: 60_000, intervalMs: 1000 })
+    if (providerGroup === undefined) throw new Error(`the runtime exposes no model: ${catalogJson}`)
+    const modelId = providerGroup.models[0]?.id ?? ''
+    await rpc(origin, contextA, 'session/selectModel', { request: { sessionId, provider: providerGroup.id, model: modelId } })
+    pass(`identity A selects the scripted model ${providerGroup.id}/${modelId}`)
+
+    const spaceA = resolveRuntimeSpaceByKey({
+      root: config.runtime.root,
+      realm: config.realm,
+      userId: userA,
+      spaceKey: computeSpaceKey(config.runtime.spaceKeySecret, config.realm, userA),
+    })
+    await mkdir(spaceA.defaultWorkspace, { recursive: true })
+    diagnosticHome = spaceA.dshHome
+    const resultBytes = sampleZip()
+    await writeFile(join(spaceA.defaultWorkspace, 'result.zip'), resultBytes)
+    const samplePath = join(dataDir, 'sample.zip')
+    const sampleBytes = sampleZip()
+    await writeFile(samplePath, sampleBytes)
+    pass('the probe seeded one chat upload and one presentable workspace file')
+
+    await turn(origin, contextA, sessionId, [{ type: 'text', text: 'S00 chat probe' }], 'identity A receives the scripted model reply', async () => {
+      const page = await rpc(origin, contextA, 'session/page', { request: { address: { kind: 'session', sessionId }, maxMessages: 30 } })
+      return JSON.stringify(page).includes('S00 mock reply')
+    }, 180_000)
+    pass('identity A completes one chat turn through the real Agent loop')
+
+    const pageA = await contextA.newPage()
+    await pageA.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
+    await pageA.waitForSelector('[data-composer-input]', { timeout: 120_000 })
+    await pageA.screenshot({ path: join(EVIDENCE, 's00-account-a.png'), fullPage: true })
+    pass('identity A opens the real W3 conversation shell')
+
+    await ensureRuntime(origin, contextA)
+    const upload = await contextA.request.post(`${origin}/api/session/uploadFileBinary?sessionId=${encodeURIComponent(sessionId)}&name=sample.zip`, {
+      data: sampleBytes,
+      headers: { 'content-type': 'application/octet-stream' },
+    })
+    check(upload.status() === 200, 'the runtime stages the chat attachment through its real upload route')
+    const uploaded = (await upload.json()) as { ok?: boolean; value?: { receiptId?: string; file?: { name?: string; bytes?: number } }; error?: { message?: string } }
+    check(uploaded.ok === true, `the upload route accepted the attachment${uploaded.error === undefined ? '' : ` (${uploaded.error.message ?? ''})`}`)
+    const receiptId = uploaded.value?.receiptId ?? ''
+    check(receiptId !== '', 'the upload route returns a staged file receipt')
+    check(uploaded.value?.file?.bytes === sampleBytes.length, 'the staged attachment reports the uploaded byte length')
+
+    await turn(origin, contextA, sessionId, [{ type: 'file', receiptId }, { type: 'text', text: 'S00 attachment probe' }], 'identity A chat archive exists', () => readOutbox(dataDir, userA).some(row => row.source === 'chat' && row.name === 'sample.zip'), 120_000)
+    let outbox = readOutbox(dataDir, userA)
+    const chatRow = outbox.find(row => row.source === 'chat' && row.name === 'sample.zip')
+    if (chatRow === undefined) throw new Error('missing chat outbox row')
+    check(chatRow.sessionId === sessionId && chatRow.seq >= 0, 'the chat attachment archived under the authenticated conversation and its event seq')
+    pass(`chat attachment staged as source=chat (session ${chatRow.sessionId}, seq ${String(chatRow.seq)}, index ${String(chatRow.itemIndex)})`)
+
+    await waitFor('the chat archive version becomes ready', () => readOutbox(dataDir, userA).some(row => row.source === 'chat' && row.name === 'sample.zip' && row.state === 'ready'), { timeoutMs: 120_000, intervalMs: 1000 })
+    outbox = readOutbox(dataDir, userA)
+    const chatReady = outbox.find(row => row.source === 'chat' && row.name === 'sample.zip')
+    if (chatReady === undefined || chatReady.versionId === null) throw new Error('missing ready chat archive')
+    pass('the outbox worker commits the chat attachment to an immutable version')
+
+    mock.kill('SIGKILL')
+    mock = await startMockLlm(mockPort, {
+      sequence: 'tool_call_success,success',
+      successText: 'S00 delivery reply',
+      toolName: 'present',
+      toolArguments: { files: [{ path: 'result.zip', description: 'S00 delivery probe' }] },
+    })
+    pass('the scripted model is restarted to call the present tool once')
+
+    await turn(origin, contextA, sessionId, [{ type: 'text', text: 'S00 present probe' }], 'the presented delivery is staged', () => readOutbox(dataDir, userA).some(row => row.source === 'delivery' && row.name === 'result.zip'), 180_000)
+    await waitFor('the presented delivery version becomes ready', () => readOutbox(dataDir, userA).some(row => row.source === 'delivery' && row.name === 'result.zip' && row.state === 'ready'), { timeoutMs: 120_000, intervalMs: 1000 })
+    outbox = readOutbox(dataDir, userA)
+    const deliveryRow = outbox.find(row => row.source === 'delivery' && row.name === 'result.zip')
+    if (deliveryRow === undefined || deliveryRow.versionId === null) throw new Error('missing ready delivery archive')
+    check(deliveryRow.sessionId === chatRow.sessionId, 'the delivery archive belongs to the same conversation')
+    pass('the presented delivery archived as source=delivery with its own event coordinates')
+
+    const chatAssets = await listAssets(origin, contextA, 'source=chat')
+    const deliveryAssets = await listAssets(origin, contextA, 'source=delivery')
+    const chatAsset = chatAssets.find(asset => asset.name === 'sample.zip')
+    const deliveryAsset = deliveryAssets.find(asset => asset.name === 'result.zip')
+    if (chatAsset === undefined || deliveryAsset === undefined) throw new Error('the asset API does not list both archived roles')
+    check(chatAsset.version.sha256 === createHash('sha256').update(sampleBytes).digest('hex'), 'the chat asset digest matches the uploaded bytes')
+    check(deliveryAsset.version.sha256 === createHash('sha256').update(resultBytes).digest('hex'), 'the delivery asset digest matches the presented bytes')
+    pass('the browser asset API lists one chat source and one delivery output with fixed versions')
+
+    const download = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(deliveryAsset.version.id)}/download`)
+    check(download.status() === 200, 'the fixed delivery version downloads through the space API')
+    const downloaded = await download.body()
+    check(createHash('sha256').update(downloaded).digest('hex') === deliveryAsset.version.sha256, 'the downloaded bytes match the archived delivery digest')
+    pass('downloading the fixed delivery version reproduces its recorded digest')
+
+    const originsResponse = await contextA.request.get(`${origin}/api/space/v1/assets/${encodeURIComponent(chatAsset.id)}/origins`)
+    const origins = (await originsResponse.json()) as { items?: readonly { kind: string; sessionId: string | null }[] }
+    check(origins.items?.some(originRow => originRow.kind === 'chat' && originRow.sessionId === chatRow.sessionId) === true, 'the chat asset origin names its source conversation')
+    pass('the chat asset origin resolves to the trusted source conversation')
+
+    const assetsB = await listAssets(origin, contextB, 'limit=50')
+    check(assetsB.length === 0, 'identity B sees no asset owned by identity A')
+    const pageB = await contextB.newPage()
+    await pageB.goto(`${origin}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
+    await pageB.waitForSelector('[data-composer-input]', { timeout: 120_000 })
+    await pageB.screenshot({ path: join(EVIDENCE, 's00-account-b.png'), fullPage: true })
+    pass('identity B opens its own conversation shell with an empty asset space')
+
+    const evidenceData: ProbeEvidence = {
+      accounts: { a: userA, b: userB },
+      sessionId,
+      model: `${providerGroup.id}/${modelId}`,
+      chat: { assetId: chatAsset.id, versionId: chatAsset.version.id, sha256: chatAsset.version.sha256 },
+      delivery: { assetId: deliveryAsset.id, versionId: deliveryAsset.version.id, sha256: deliveryAsset.version.sha256 },
+      outbox,
+      checks: ['two identities', 'two runtimes', 'chat turn', 'chat archive', 'delivery archive', 'fixed version download', 'origin resolution', 'identity isolation'],
+    }
+    await writeFile(join(EVIDENCE, 's00-probe.json'), `${JSON.stringify(evidenceData, null, 2)}\n`)
+    console.log(`CONVERSATION RESOURCES S00 PASS: ${String(assertions)} assertions`)
+  } finally {
+    if (diagnosticHome !== undefined) {
+      await cp(join(diagnosticHome, 'logs'), join(EVIDENCE, 's00-runtime-logs'), { recursive: true }).catch(() => undefined)
+    }
+    await contextA.close().catch(() => undefined)
+    await contextB.close().catch(() => undefined)
+    await browser.close().catch(() => undefined)
+    await app.close().catch(() => undefined)
+    await provider.stop().catch(() => undefined)
+    mock.kill('SIGKILL')
+    await rm(dataDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+try {
+  await main()
+} catch (error) {
+  console.error(error instanceof Error ? error.stack ?? error.message : String(error))
+  process.exit(1)
+}
