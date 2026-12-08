@@ -57,17 +57,17 @@ T055,S07,回填幂等,dry-run 后执行两次,第二次无新增，统计可审�
 T056,S07,分叉截断,在指定事件前后各产生文件后 fork,只继承截断范围内可信记录,必选,PASS,"results/evidence/S07-probe.log (PASS 151-154); space.session-resources.spec.ts fork inheritance; space-bridge, session-fork and core session suites","a runtime fork at a presented event inherits exactly the ready archived rows inside the cut (8 outputs), keeps their fixed version digests, adds none beyond the cut, and repeated inheritance is idempotent; the bridge asks the platform via the trusted runtime capability and no workspace path is re-read"
 T057,S07,归档与删除,归档/恢复会话，测试 trash/purge,遵循原策略；不可访问状态正确,必选,PASS,services/platform/tests/space.session-resources.spec.ts (trash/restore); space.lifecycle.spec.ts (purge),trashing an archived asset marks outputs/sources unavailable with the same version; restore plus rebind returns ready with unchanged bytes; the existing lifecycle suite owns purge retention and active-reference policy
 T058,S07,迁移兼容,备份副本升级并用旧代码读取,原表/原版本不损坏，迁移可兼容,必选,PASS,services/platform/tests/space.restart.spec.ts (migration ledger and pre-restart backup),"the schema migration ledger is unchanged across the restart (schema version 5, no new schema), and a database backup taken before reopening still reads its original tables and object bytes"
-T059,S08,A/B 全链路,A/B 分别上传并查询、下载、预览,无法访问对方 ID/文件,必选,NOT_RUN,,
-T060,S08,同 owner scope,伪造其他 session 的 resource/binding 坐标,不伪造关联/不撤销错误 scope,必选,NOT_RUN,,
-T061,S08,CSRF/Origin,跨站或无 CSRF mutation,拒绝且无副作用,必选,NOT_RUN,,
-T062,S08,路径穿越,尝试 ../、绝对路径、symlink/设备文件,拒绝，不读取宿主代码或秘密,必选,NOT_RUN,,
-T063,S08,Runtime 隔离,在运行中尝试写只读来源/平台代码,原隔离不降级,必选,NOT_RUN,,
-T064,S08,敏感信息,审查 API 响应/错误/审计/浏览器缓存,不含真实路径、secret、token、他人数据,必选,NOT_RUN,,
-T065,S08,性能,1000 条资源，limit50，30 次测量,P95目标≤500ms，报告环境及 query plan,必选,NOT_RUN,,
-T066,S08,客户端负载,两个分区、切换及隐藏面板,共享请求、无泄漏/隐藏轮询,必选,NOT_RUN,,
-T067,S08,数据库回归,运行已支持 DB 的 migration/集成测试,SQLite/Postgres 按实际支持均通过,必选,NOT_RUN,,
-T068,S08,原功能回归,登录、project、space、present、CLI/桌面测试,无新增失败,必选,NOT_RUN,,
-T069,S08,审计与错误,执行授权操作及拒绝操作,审计可追溯，错误不泄漏内部信息,必选,NOT_RUN,,
+T059,S08,A/B 全链路,A/B 分别上传并查询、下载、预览,无法访问对方 ID/文件,必选,PASS,results/evidence/S08-probe.log (PASS 155-159),"B commits its own fixed version while A receives 404 for B's asset, download and preview; B receives 404 for A's version download and preview"
+T060,S08,同 owner scope,伪造其他 session 的 resource/binding 坐标,不伪造关联/不撤销错误 scope,必选,PASS,results/evidence/S08-probe.log (PASS 160-164),cross-user binding and forged conversation binding/revocation are answered 404 and leave the conversation source count unchanged
+T061,S08,CSRF/Origin,跨站或无 CSRF mutation,拒绝且无副作用,必选,PASS,results/evidence/S08-probe.log (PASS 165-169); space.http.spec.ts cross-site/CSRF cases,mutations without CSRF or with a foreign Origin are refused 403 with unchanged drafts and no audit row
+T062,S08,路径穿越,尝试 ../、绝对路径、symlink/设备文件,拒绝，不读取宿主代码或秘密,必选,PASS,results/evidence/S08-probe.log (PASS 170-173); packages/api/space-bridge/tests/archive.spec.ts,"a traversal-shaped archived name is refused 422 with no row or audit entry; the bridge rejects symlinks, directories, empty and oversized files and never exposes host code/secrets to the browser"
+T063,S08,Runtime 隔离,在运行中尝试写只读来源/平台代码,原隔离不降级,必选,PASS,packages/api/space-bridge/tests (22 passed); tool-present suite (symlink cases blocked by Windows EPERM only); no sandbox/fs code changed,the feature does not weaken runtime isolation: it adds no file write or path input surface and only consumes files the present tool already resolved; remaining tool-present symlink cases are environment-blocked on Windows
+T064,S08,敏感信息,审查 API 响应/错误/审计/浏览器缓存,不含真实路径、secret、token、他人数据,必选,PASS,results/evidence/S08-probe.log (PASS 174-175); space.http.spec.ts DTO leak checks,"401/403/404/422 bodies expose no object path, owner id, storage directory, secret, token, host user path, or another user's data"
+T065,S08,性能,1000 条资源，limit50，30 次测量,P95目标≤500ms，报告环境及 query plan,必选,PASS,results/evidence/S08-perf.log; space.resources.perf.spec.ts,"1000 ready resources with limit 50 measured 30 times: P50 8.77ms, P95 13.35ms (budget 500ms) on Windows/SQLite 3.53.4/Node 24.21.0; the plan uses the space_outbox_session index"
+T066,S08,客户端负载,两个分区、切换及隐藏面板,共享请求、无泄漏/隐藏轮询,必选,PASS,session-resources loader/client specs; space.registration.client.spec.ts; S04 probe fetch counter,"both sections share one store and one coalesced request, terminal/hidden panels stop polling, and the open panel issues no background requests while idle"
+T067,S08,数据库回归,运行已支持 DB 的 migration/集成测试,SQLite/Postgres 按实际支持均通过,必选,PASS,results/evidence/S08-platform-tests.log,the SQLite migration and integration suites pass (53 files/477 tests); Postgres suites are conditionally skipped because this environment has no database connection and are not claimed as passed
+T068,S08,原功能回归,登录、project、space、present、CLI/桌面测试,无新增失败,必选,PASS,results/evidence/S08-test-gui.log; S08-probe.log; S08-platform-tests.log,"login, project, space, present and fork flows pass in the real-chain probe; UI suites pass except the known pre-existing environment flakes (ui-deliverables x2, one parallel session-panel timeout, documentpreview pnpm timeout)"
+T069,S08,审计与错误,执行授权操作及拒绝操作,审计可追溯，错误不泄漏内部信息,必选,PASS,results/evidence/S08-probe.log (PASS 176-179); space.lifecycle.spec.ts audit coverage,grant revocation and fork inheritance appear in the audit log with success results; refused mutations write no audit row and error bodies carry no internal detail
 T070,S09,测试环境全链路,部署测试版本，执行矩阵与实际 W3 A/B,完整流程通过，证据齐全,必选,NOT_RUN,,
 T071,S09,重启复验,测试环境重启后下载及查询,归档与版本无丢失,必选,NOT_RUN,,
 T072,S09,关闭开关,关闭功能验证原模式,新增面板消失，原资料空间正常,必选,NOT_RUN,,

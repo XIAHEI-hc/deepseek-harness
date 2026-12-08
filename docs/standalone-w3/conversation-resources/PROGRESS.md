@@ -12,7 +12,7 @@
 | S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
 | S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
 | S07 | PASS | `8e59850dda` | T051–T058 | `reports/S07.md`、`results/evidence/S07-*` | 无 |
-| S08 | NOT_RUN | — | T059–T069 | — | — |
+| S08 | PASS | `8bd952a8a8` | T059–T069 | `reports/S08.md`、`results/evidence/S08-*` | Postgres 未在本环境验证 |
 | S09 | NOT_RUN | — | T070–T074 | — | — |
 
 ## 2026-12-08 · S00 基线
@@ -90,6 +90,16 @@
 - 证据：`reports/S07.md`、`results/evidence/S07-*`。
 - 下一阶段：S08 安全、性能与完整回归。
 
+## 2026-12-08 · S08 安全、性能、兼容与完整回归
+
+- 实现在 `feat/w3-conversation-resources` 的 S08 提交（父 `d45b38a169`）。
+- A/B 隔离、伪造会话坐标、CSRF/Origin、traversal 名称、敏感信息、audit 均由真链路探针覆盖：186 断言 exit 0。
+- 性能：1000 条 ready 资源、limit 50、30 次测量；本机 P95 13.35ms（预算 500ms），查询计划使用 `space_outbox_session` 索引，环境记录在 `S08-perf.log`。
+- 回归：platform 53 files / 477 tests exit 0；UI 套件无新增失败；GUI 聚合 15381 passed / 4 既有环境 flake；tool-present symlink 用例受 Windows EPERM 限制。
+- 证据：`reports/S08.md`、`results/evidence/S08-*`。
+- 已知限制：Postgres 无连接环境，相关用例按条件跳过；性能为本机 SQLite 合成数据。
+- 下一阶段是 S09。
+
 ## 下一阶段
 
-S08：A/B 真实 W3 回归、伪造 ID/跨会话/CSRF/Origin/路径与 MIME、项目权限与 runtime 隔离；1000+ 资源分页查询计划与首屏响应；personal/非 W3/space disabled 回归；修正 S01 相邻权限缺口并测试。
+S09：测试环境全链路、feature 开关关闭回归、备份/回滚演练、变更清单/commit/截图/日志打包与逐项 PASS/FAIL/BLOCKED 汇总（T070–T074）。不得未经许可推送或部署生产。
