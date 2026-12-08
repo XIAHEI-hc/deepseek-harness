@@ -13,6 +13,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { loadEmbedConfig, type EmbedConfig } from './embed/config.ts'
 import { loadIntegrationConfig, type IntegrationConfig } from './integration/config.ts'
 import { loadSpaceConfig, validateSpaceConfig, type SpaceConfig } from './space/config.ts'
 
@@ -184,6 +185,8 @@ export interface PlatformConfig {
   readonly integration: IntegrationConfig
   /** W3 asset-space settings; disabled unless explicitly enabled. */
   readonly space: SpaceConfig
+  /** Cross-origin PixLab embed settings; disabled unless explicitly enabled. */
+  readonly embed: EmbedConfig
 }
 
 /** Per-section overrides accepted by {@link createPlatformConfig}. */
@@ -196,6 +199,7 @@ export interface PlatformConfigOverrides {
   readonly gateway?: Partial<GatewayConfig>
   readonly integration?: Partial<IntegrationConfig>
   readonly space?: Partial<SpaceConfig>
+  readonly embed?: Partial<EmbedConfig>
 }
 
 /** Raised when startup configuration is incomplete or unsafe for its environment. */
@@ -478,6 +482,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
     runtimeDockerCommand: dockerCommand,
   })
   const space = loadSpaceConfig(env, { appEnv, dataDir, runtimeRoot })
+  const embed = loadEmbedConfig(env, { production })
   const config: PlatformConfig = {
     appEnv,
     realm: readEnv(env, 'DSH_PLATFORM_REALM', 'dsh'),
@@ -553,6 +558,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
     },
     integration,
     space,
+    embed,
   }
   if (config.gateway.assertionTtlSeconds > config.gateway.maxAssertionLifetimeSeconds) {
     problems.push('DSH_GATEWAY_ASSERTION_TTL_SECONDS must not exceed the runtime policy lifetime of 300 seconds')
@@ -590,6 +596,7 @@ export function createPlatformConfig(overrides: PlatformConfigOverrides = {}): P
   })
   const gateway: GatewayConfig = { ...base.gateway, ...overrides.gateway }
   constraintCheck(gateway)
+  const embed: EmbedConfig = { ...base.embed, ...overrides.embed }
   const runtime: RuntimeConfig = {
     ...base.runtime,
     ...overrides.runtime,
@@ -606,6 +613,7 @@ export function createPlatformConfig(overrides: PlatformConfigOverrides = {}): P
     gateway,
     integration: { ...base.integration, ...overrides.integration },
     space,
+    embed,
   }
 }
 

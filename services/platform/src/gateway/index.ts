@@ -18,6 +18,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { ensureGatewayKeyPair, type PlatformConfig } from '../config.ts'
+import { renderEmbedShell, type EmbedShellMode } from '../embed/page.ts'
 import type {
   IdentityService,
   IntegrationService,
@@ -34,6 +35,7 @@ import type { SpaceRuntimeCapability } from '../space/capability.ts'
 import { parseCookieHeader } from './cookies.ts'
 import { hashUserId, noopGatewayLogger, type GatewayLogger } from './log.ts'
 import {
+  PAGE_SECURITY_HEADERS,
   normalizeReturnTo,
   renderLoginPage,
   renderStatusPage,
@@ -71,6 +73,10 @@ const INTERNAL_PREFIX = '/internal'
 const AUTH_PREFIX = '/auth'
 /** Runtime-capability fusion surface; bearer token instead of a browser session. */
 const INTEGRATION_RUNTIME_PREFIX = `${INTEGRATION_API_PREFIX}/runtime`
+/** Embed shell path for the complete workspace layout. */
+const EMBED_WORKSPACE_PATH = '/embed/workspace'
+/** Embed shell path for the right-hand assistant layout. */
+const EMBED_ASSISTANT_PATH = '/embed/assistant'
 
 /** Dependencies composed into the gateway. */
 export interface GatewayDeps {
@@ -685,6 +691,26 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
       } else {
         sendJson(response, 200, { ok: true })
       }
+      return
+    }
+    if (pathname === EMBED_WORKSPACE_PATH || pathname === EMBED_ASSISTANT_PATH) {
+      if (!config.embed.enabled) {
+        sendApiError(response, 404, 'not-found')
+        return
+      }
+      if (!isReadMethod(method)) {
+        sendApiError(response, 405, 'method-not-allowed')
+        return
+      }
+      const mode: EmbedShellMode = pathname === EMBED_ASSISTANT_PATH ? 'assistant' : 'workspace'
+      const shell = renderEmbedShell(config.embed, mode)
+      response.writeHead(200, {
+        ...PAGE_SECURITY_HEADERS,
+        'content-security-policy': shell.contentSecurityPolicy,
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      response.end(shell.html)
       return
     }
     if (pathname === facts.loginPath) {
