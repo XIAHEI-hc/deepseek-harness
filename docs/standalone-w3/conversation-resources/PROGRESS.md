@@ -11,7 +11,7 @@
 | S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
 | S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
 | S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
-| S07 | BLOCKED | `be94885e72` | T051–T058（6 PASS，T052/T056 BLOCKED） | `reports/S07.md`、`results/evidence/S07-*` | 真链路 compact/fork 验证 |
+| S07 | BLOCKED | `be94885e72`、`0107726dc5` | T051–T058（7 PASS，T056 BLOCKED） | `reports/S07.md`、`results/evidence/S07-*` | fork 截断继承（bridge 未重放前缀） |
 | S08 | NOT_RUN | — | T059–T069 | — | — |
 | S09 | NOT_RUN | — | T070–T074 | — | — |
 
@@ -83,12 +83,12 @@
 ## 2026-12-08 · S07 历史兼容、回填与生命周期（BLOCKED）
 
 - 实现在 `feat/w3-conversation-resources` 的 S07 提交 `be94885e72`（父 `416710dddd`）。
-- T051–T058 中 6 项 PASS：legacy 固定版本来源、重启持久、不可恢复标记、回填幂等、生命周期 trash/restore/purge、迁移与备份兼容。
-- T052 BLOCKED：平台索引不依赖会话窗口的测试通过，但真实 runtime `/compact` 后浏览器刷新未执行。
-- T056 BLOCKED：会话边界隔离通过，但 runtime fork 复制前缀后的 bridge 归档重放/截断继承未验证。
+- T051–T058 中 7 项 PASS：legacy 固定版本来源、真实 `/compact` 后索引不变、重启持久、不可恢复标记、回填幂等、生命周期 trash/restore/purge、迁移与备份兼容。
+- T056 BLOCKED：真链路在 presented 事件处 fork 成功，但子会话 resources 为 0 条，bridge 未重放 fork 前缀；需新增 fork lineage 与固定字节继承契约。
+- 真链路探针 158 断言 exit 0（含真实 `/compact` 与 fork 创建；继承缺失以 BLOCKED 备注记录）。
 - 命令与结果：platform tsc 0；platform 52 files / 475 tests exit 0；oxlint changed files 0。
 - 证据：`reports/S07.md`、`results/evidence/S07-*`。
-- 下一轮：先补 T052/T056 真链路验证，再进入 S08。
+- 下一轮：先设计/实现 fork 前缀固定字节继承（不回读工作区），再进入 S08。
 
 ## 下一阶段
 
