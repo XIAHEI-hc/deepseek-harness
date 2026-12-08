@@ -11,7 +11,7 @@
 | S04 | PASS | `6efebfdb33` | T028–T034 | `reports/S04.md`、`results/evidence/S04-*` | 无 |
 | S05 | PASS | `ed19f30294` | T035–T041 | `reports/S05.md`、`results/evidence/S05-*` | 无 |
 | S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
-| S07 | BLOCKED | `be94885e72`、`0107726dc5` | T051–T058（7 PASS，T056 BLOCKED） | `reports/S07.md`、`results/evidence/S07-*` | fork 截断继承（bridge 未重放前缀） |
+| S07 | PASS | `8e59850dda` | T051–T058 | `reports/S07.md`、`results/evidence/S07-*` | 无 |
 | S08 | NOT_RUN | — | T059–T069 | — | — |
 | S09 | NOT_RUN | — | T070–T074 | — | — |
 
@@ -80,16 +80,16 @@
 - 证据：`reports/S06.md`、`results/evidence/S06-*`。
 - 下一阶段：S07 历史兼容、回填与生命周期。
 
-## 2026-12-08 · S07 历史兼容、回填与生命周期（BLOCKED）
+## 2026-12-08 · S07 历史兼容、回填与生命周期
 
-- 实现在 `feat/w3-conversation-resources` 的 S07 提交 `be94885e72`（父 `416710dddd`）。
-- T051–T058 中 7 项 PASS：legacy 固定版本来源、真实 `/compact` 后索引不变、重启持久、不可恢复标记、回填幂等、生命周期 trash/restore/purge、迁移与备份兼容。
-- T056 BLOCKED：真链路在 presented 事件处 fork 成功，但子会话 resources 为 0 条，bridge 未重放 fork 前缀；需新增 fork lineage 与固定字节继承契约。
-- 真链路探针 158 断言 exit 0（含真实 `/compact` 与 fork 创建；继承缺失以 BLOCKED 备注记录）。
-- 命令与结果：platform tsc 0；platform 52 files / 475 tests exit 0；oxlint changed files 0。
+- 实现在 `feat/w3-conversation-resources` 的 S07 提交 `8e59850dda`（父 `d04a4ae7d5`）。
+- T051–T058 全部 PASS：legacy 固定版本来源、真实 `/compact` 后索引不变、重启持久、不可恢复标记、回填幂等、fork 截断继承、生命周期 trash/restore/purge、迁移与备份兼容。
+- fork 继承：新增 Host `session/forked` 事件；`space-bridge` 通过受信 capability 通知平台按 source/child/cut 复制 ready 归档行为 child（共享固定版本、不读工作区、不产生新发布事件），并为 child 重建会话授权；重复执行幂等。
+- 真链路探针 161 断言 exit 0：fork 子会话继承切点内 8 条输出、digest 一致、切点外 0 条；真实 `/compact` 后索引不变。
+- 命令与结果：platform tsc 0；platform 52 files / 476 tests exit 0；fork 相关包 31 files / 746 tests exit 0；oxlint changed files 0。
 - 证据：`reports/S07.md`、`results/evidence/S07-*`。
-- 下一轮：先设计/实现 fork 前缀固定字节继承（不回读工作区），再进入 S08。
+- 下一阶段：S08 安全、性能与完整回归。
 
 ## 下一阶段
 
-S07 剩余：真链路 `/compact`（命令面板执行后刷新资料分区）与 runtime fork（复制前缀的归档继承/截断）。通过后进入 S08 安全、性能与完整回归。
+S08：A/B 真实 W3 回归、伪造 ID/跨会话/CSRF/Origin/路径与 MIME、项目权限与 runtime 隔离；1000+ 资源分页查询计划与首屏响应；personal/非 W3/space disabled 回归；修正 S01 相邻权限缺口并测试。
