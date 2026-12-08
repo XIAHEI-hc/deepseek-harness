@@ -10,6 +10,8 @@
  * @module @deepseek-ai/dsh-platform-services/tests/space.session-resources
  */
 
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { SpaceService } from '../src/space/service.ts'
 import { encodeSessionResourceCursor } from '../src/space/session-resources.ts'
@@ -260,5 +262,39 @@ describe('conversation grant revocation', () => {
     expect(after.outputs.items[0]?.versionId).toBe(output.versionId)
     await expect(test.service.revokeSessionVersion(actor('user-a'), 'ses-1', output.versionId)).rejects.toMatchObject({ code: 'not-found' })
     await expect(test.service.revokeSessionVersion(actor('user-b'), 'ses-1', output.versionId)).rejects.toMatchObject({ code: 'not-found' })
+  })
+})
+
+describe('conversation resource history', () => {
+  it('marks a trashed archived version unavailable and restores it without replacing bytes', async () => {
+    const test = await space()
+    await archive(test, { sessionId: 'ses-1', seq: 3, name: 'kept.zip', source: 'delivery', bytes: Buffer.from('kept') })
+    const before = await viewOf(test)
+    const output = before.outputs.items[0]
+    if (output?.assetId === null || output?.assetId === undefined) throw new Error('missing asset')
+    await test.service.trashAsset(actor('user-a'), output.assetId, { detach: true })
+    const trashed = await viewOf(test)
+    expect(trashed.outputs.items[0]?.status).toBe('unavailable')
+    expect(trashed.outputs.items[0]?.versionId).toBe(output.versionId)
+    await test.service.restoreAsset(actor('user-a'), output.assetId)
+    await test.service.bindSession(actor('user-a'), 'ses-1', output.assetId, output.versionId ?? '')
+    const restored = await viewOf(test)
+    expect(restored.outputs.items[0]?.status).toBe('ready')
+    expect(restored.sources.items[0]?.status).toBe('ready')
+    const stored = await test.service.readVersionBytes('user-a', output.versionId ?? '')
+    expect(Buffer.from(stored.bytes).toString()).toBe('kept')
+  })
+
+  it('keeps the index after the transient staging snapshot is gone and separates conversation boundaries', async () => {
+    const test = await space()
+    await archive(test, { sessionId: 'ses-1', seq: 7, name: 'one.zip', source: 'delivery', bytes: Buffer.from('one') })
+    await archive(test, { sessionId: 'ses-2', seq: 7, name: 'two.zip', source: 'delivery', bytes: Buffer.from('two') })
+    const first = await viewOf(test, 'ses-1')
+    const second = await viewOf(test, 'ses-2')
+    expect(first.outputs.items.map(item => item.name)).toEqual(['one.zip'])
+    expect(second.outputs.items.map(item => item.name)).toEqual(['two.zip'])
+    const snapshots = await readdir(join(test.directory, 'space', 'snapshots'), { withFileTypes: true }).catch(() => [])
+    expect(snapshots.filter(entry => entry.isFile())).toHaveLength(0)
+    expect(first.outputs.items[0]?.versionId).not.toBe(second.outputs.items[0]?.versionId)
   })
 })

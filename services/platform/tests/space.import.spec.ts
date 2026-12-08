@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SpaceImportService, type LegacySource } from '../src/admin/space-import.ts'
-import { openTestSpace, sha256, upload, type TestSpace } from './space.support.ts'
+import { actor, openTestSpace, sha256, upload, type TestSpace } from './space.support.ts'
 
 const opened: TestSpace[] = []
 const fixtures: string[] = []
@@ -127,6 +127,48 @@ describe('legacy apply', () => {
     expect(test.service.assets('user-a', {}, undefined, undefined).items).toHaveLength(4)
     const mappings = test.database.prepare('SELECT COUNT(*) AS count FROM space_legacy_map').get()
     expect(Number(mappings?.['count'])).toBe(3)
+  })
+
+  it('keeps dry-run scanning free of rows and reports an idempotent apply', async () => {
+    const { test, importer } = await space()
+    const root = await fixtureRoot()
+    await projectFile(root, 'ws-1', 'file-9', 'history.txt', Buffer.from('history'))
+    const source: LegacySource = { kind: 'project', ownerId: 'user-a', workspaceId: 'ws-1', projectRoot: join(root, 'ws-1') }
+    const firstScan = await importer.scan([source], new Set(['user-a']))
+    const secondScan = await importer.scan([source], new Set(['user-a']))
+    expect(secondScan.counts).toEqual(firstScan.counts)
+    expect(firstScan.counts).toMatchObject({ scanned: 1, eligible: 1, missing: 0 })
+    expect(test.database.prepare('SELECT COUNT(*) AS count FROM space_assets').get()?.['count']).toBe(0)
+    expect(test.database.prepare('SELECT COUNT(*) AS count FROM space_legacy_map').get()?.['count']).toBe(0)
+    const applied = await importer.apply(firstScan.rows, 'batch-dry')
+    expect(applied.imported).toBe(1)
+    const replayed = await importer.apply(firstScan.rows, 'batch-dry')
+    expect(replayed.imported).toBe(0)
+    expect(replayed.previouslyMapped).toBe(1)
+    const verified = await importer.verify('batch-dry')
+    expect(verified).toMatchObject({ mappings: 1, verified: 1, missing: 0, mismatch: 0 })
+    const rolledBack = importer.rollback('batch-dry')
+    expect(rolledBack.deactivated).toBe(1)
+    expect(test.service.assets('user-a', {}, undefined, undefined).items).toHaveLength(1)
+  })
+
+  it('exposes imported legacy files as fixed conversation sources', async () => {
+    const { test, importer } = await space()
+    const root = await fixtureRoot()
+    await writeFile(join(root, 'chat.txt'), Buffer.from('chat'))
+    await writeFile(join(root, 'delivered.zip'), Buffer.from('delivery'))
+    const sources: LegacySource[] = [
+      { kind: 'attachment', ownerId: 'user-a', scopeId: 'ses-1', legacyKey: 'receipt-1', path: join(root, 'chat.txt') },
+      { kind: 'delivery', ownerId: 'user-a', scopeId: 'ses-1', legacyKey: '5:0', path: join(root, 'delivered.zip') },
+    ]
+    const scan = await importer.scan(sources, new Set(['user-a']))
+    await importer.apply(scan.rows, 'batch-legacy')
+    const view = await test.service.sessionResources(actor('user-a'), 'ses-1', { role: 'all', limit: 50 })
+    expect(view.outputs.items).toHaveLength(0)
+    expect(view.sources.items.map(item => item.name).sort()).toEqual(['chat.txt', 'delivered.zip'])
+    expect(view.sources.items.every(item => item.versionId !== null && item.actions.download)).toBe(true)
+    const versions = view.sources.items.map(item => item.versionId)
+    expect(new Set(versions).size).toBe(2)
   })
 
   it('imports explicit attachment and delivery descriptors as session bindings', async () => {
