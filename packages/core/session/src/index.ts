@@ -70,6 +70,15 @@ declare module '@deepseek-ai/cordis' {
      */
     'session/disposed'(this: Scoped<Session>, session: Session): void
     /**
+     * A fork child was created from a source Session over an inclusive prefix.
+     * Consumers may inherit durable facts recorded for the copied prefix.
+     * @param sourceSessionId - source Session identity.
+     * @param childSessionId - created child Session identity.
+     * @param endSeq - inclusive event sequence of the copied prefix.
+     * @mode emit
+     */
+    'session/forked'(sourceSessionId: SessionId, childSessionId: SessionId, endSeq: number): void
+    /**
      * Post-commit, fire-and-forget append feed. The listener snapshot resolves
      * before the log push, but callbacks run after it; observer failures are
      * logged and contained without making the committed append fail.

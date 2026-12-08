@@ -330,6 +330,7 @@ export class SessionCommandController {
         )
       }
     }
+    this.ctx.emit('session/forked', request.sessionId, childId, boundary)
     return { sessionId: childId }
   }
 

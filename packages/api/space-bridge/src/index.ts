@@ -71,10 +71,18 @@ export function apply(ctx: Context, config: Config): void {
   installSpaceScopeGuard(ctx)
   installSourceArchiveSync(ctx, target)
   installSpaceRunInputs(ctx, target, config.generation)
+  ctx.on('session/forked', (sourceSessionId, childSessionId, endSeq) => {
+    void inheritFork(target, sourceSessionId, childSessionId, endSeq).then((inherited) => {
+      if (inherited) return
+      ctx.logger.warn('space-bridge: fork resources were refused by the platform')
+    }, (error: unknown) => {
+      ctx.logger.warn(`space-bridge: fork inheritance failed (${error instanceof Error ? error.message : 'unknown'})`)
+    })
+  })
   ctx.on('session/event', (session: Session, event) => {
     if (event.type === 'user/message') {
       if (attachments === undefined) return
-      const files = event.data.content.filter(part => part.type === 'file').map(part => part.type === 'file' ? part.attachment : undefined).filter((ref): ref is NonNullable<typeof ref> => ref !== undefined)
+      const files = event.data.content.flatMap(part => part.type === 'file' ? [part.attachment] : [])
       if (files.length === 0) return
       void archiveChatFiles(target, session.id, event.seq, files, ref => attachments.readFileStream(ref)).then((outcomes) => {
         for (const outcome of outcomes) {
@@ -95,6 +103,28 @@ export function apply(ctx: Context, config: Config): void {
       ctx.logger.warn(`space-bridge: delivery staging failed (${error instanceof Error ? error.message : 'unknown'})`)
     })
   })
+}
+
+/**
+ * Ask the platform to re-index the source conversation prefix for a fork child.
+ * The platform copies fixed-version facts and never reads a workspace path.
+ * @param target - platform connection and capability.
+ * @param sourceSessionId - source conversation.
+ * @param childSessionId - created fork child.
+ * @param endSeq - inclusive copied event sequence.
+ * @returns whether the platform accepted the inheritance request.
+ */
+async function inheritFork(target: ArchiveTarget, sourceSessionId: string, childSessionId: string, endSeq: number): Promise<boolean> {
+  const response = await fetch(`${target.apiUrl.replace(/\/$/, '')}/api/space/internal/sessions/${encodeURIComponent(childSessionId)}/inherit`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${target.capability}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ sourceSessionId, endSeq }),
+    signal: AbortSignal.timeout(target.timeoutMs),
+  })
+  return response.ok
 }
 
 /**

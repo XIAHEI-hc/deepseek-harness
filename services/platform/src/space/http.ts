@@ -100,6 +100,16 @@ export class SpaceHttp {
         sendJson(response, 200, { marked: this.service.markSessionDeletedInternal(ownerId, id) }, actor.requestId)
         return
       }
+      if (head === 'sessions' && id !== undefined && tail === 'inherit' && segments.length === 3) {
+        expectMethod(method, ['POST'])
+        const body = await readJson(request)
+        rejectIdentityFields(body)
+        const sourceSessionId = stringField(body, 'sourceSessionId')
+        const endSeq = numberField(body, 'endSeq')
+        if (sourceSessionId === undefined || endSeq === undefined) throw new SpaceError('invalid-request', 400, 'sourceSessionId and endSeq are required.')
+        sendJson(response, 200, await this.service.inheritSessionResources(ownerId, id, sourceSessionId, endSeq), actor.requestId)
+        return
+      }
       if (head === 'sessions' && id !== undefined && tail === 'restored' && segments.length === 3) {
         expectMethod(method, ['POST'])
         sendJson(response, 200, { cleared: this.service.restoreSessionInternal(ownerId, id) }, actor.requestId)

@@ -1550,6 +1550,38 @@ export class SpaceStore {
   }
 
   /**
+   * Read every durable delivery row of one conversation.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation identity.
+   * @returns rows ordered by event position.
+   */
+  outboxRows(ownerId: string, sessionId: string): OutboxRow[] {
+    return this.database
+      .prepare('SELECT * FROM space_outbox WHERE owner_id = ? AND session_id = ? ORDER BY seq, item_index')
+      .all(ownerId, sessionId)
+      .map(mapOutbox)
+  }
+
+  /**
+   * Insert one already archived row under a fork child while sharing the fixed
+   * asset version. The row is born ready and is never processed again.
+   * @param row - child-scoped row carrying the source version facts.
+   * @returns true when this call inserted the inherited row.
+   */
+  insertInheritedOutbox(row: OutboxRow): boolean {
+    const result = this.database
+      .prepare(
+        "INSERT INTO space_outbox (owner_id, event_key, session_id, seq, item_index, snapshot_id, blob_id, name, mime, size, sha256, folder_id, source, asset_id, version_id, state, attempts, retry_at, lease_until, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, NULL, NULL, NULL, ?, ?) ON CONFLICT (owner_id, event_key) DO NOTHING",
+      )
+      .run(
+        row.ownerId, row.eventKey, row.sessionId, row.seq, row.itemIndex, row.blobId,
+        row.name, row.mime, row.size, row.sha256, row.folderId, row.source,
+        row.assetId, row.versionId, row.createdAt, row.updatedAt,
+      )
+    return result.changes === 1
+  }
+
+  /**
    * Read one delivery row.
    * @param ownerId - owning user.
    * @param eventKey - server-derived event key.

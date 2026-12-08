@@ -719,6 +719,73 @@ export class SpaceService {
   }
 
   /**
+   * Copy the archived resource facts of one conversation prefix to a fork child.
+   *
+   * Only the trusted runtime capability calls this entry. Delivery and chat rows
+   * whose fixed version is ready and whose event is inside the inclusive cut are
+   * re-indexed for the child as born-ready rows sharing the existing asset version;
+   * active conversation grants of the source are re-bound to the child. No bytes
+   * are re-read from any workspace and no new publication event is created.
+   * @param ownerId - user id from the verified capability.
+   * @param childSessionId - fork child conversation id.
+   * @param sourceSessionId - source conversation whose prefix was copied.
+   * @param endSeq - inclusive last event sequence of the copied prefix.
+   * @returns inherited output and source row counts plus re-bound grant count.
+   * @throws {SpaceError} `invalid-request` for identical sessions or an invalid cut.
+   */
+  async inheritSessionResources(ownerId: string, childSessionId: string, sourceSessionId: string, endSeq: number): Promise<{ outputs: number; sources: number; bindings: number }> {
+    this.assertEnabled()
+    if (childSessionId === '' || sourceSessionId === '' || childSessionId === sourceSessionId) {
+      throw new SpaceError('invalid-request', 400, 'A fork child and a different source conversation are required.')
+    }
+    if (!Number.isSafeInteger(endSeq) || endSeq < 0) {
+      throw new SpaceError('invalid-request', 400, 'endSeq must be a non-negative safe integer.')
+    }
+    const now = this.now()
+    let outputs = 0
+    let sources = 0
+    for (const row of this.store.outboxRows(ownerId, sourceSessionId)) {
+      if (row.state !== 'ready' || row.versionId === null || row.seq > endSeq) continue
+      const inserted = this.store.insertInheritedOutbox({
+        ...row,
+        sessionId: childSessionId,
+        eventKey: deliveryEventKey(ownerId, childSessionId, row.seq, row.itemIndex),
+        state: 'ready',
+        snapshotId: '',
+        retryAt: null,
+        leaseUntil: null,
+        lastError: null,
+      })
+      if (!inserted) continue
+      if (row.source === 'delivery') outputs += 1
+      else sources += 1
+    }
+    let bindings = 0
+    const existing = new Set(this.store.listBindings(ownerId, 'session', childSessionId).map(binding => binding.versionId))
+    for (const binding of this.store.listBindings(ownerId, 'session', sourceSessionId)) {
+      if (existing.has(binding.versionId)) continue
+      this.store.bindSession(ownerId, {
+        sessionId: childSessionId,
+        assetId: binding.assetId,
+        versionId: binding.versionId,
+        grantedBy: `fork:${sourceSessionId}`,
+      }, now)
+      bindings += 1
+      sources += 1
+    }
+    this.store.appendEvent({
+      ownerId,
+      actor: `runtime:${ownerId}`,
+      action: 'session.inherit',
+      targetId: childSessionId,
+      requestId: `fork:${sourceSessionId}`,
+      result: 'success',
+      createdAt: now,
+    })
+    return { outputs, sources, bindings }
+  }
+
+  /**
    * List active conversation bindings.
    * @param ownerId - owning user.
    * @param sessionId - conversation id.
