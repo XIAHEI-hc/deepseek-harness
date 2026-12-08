@@ -117,16 +117,16 @@ export function apply(ctx: ClientContext): void {
       if (coordinates === undefined || uiWorkspace === undefined) return
       uiWorkspace.openSession(brandString<SessionId>(coordinates.sessionId))
     },
-    useInNewConversation: async (actionUrl, versionId) => {
+    workspaces: () => Promise.resolve((workspaces?.list.getSnapshot().items ?? []).map(workspace => ({
+      workspaceId: workspace.workspaceId,
+      name: workspace.title,
+    }))),
+    useInNewConversation: async (actionUrl, versionId, workspaceId) => {
       const coordinates = deliveryCoordinates(actionUrl)
       if (coordinates === undefined || uiWorkspace === undefined || workspaces === undefined) return false
-      const source = brandString<SessionId>(coordinates.sessionId)
-      const snapshot = workspaces.list.getSnapshot()
-      const workspace = snapshot.items.find(item => item.sessionIds.includes(source))
-        ?? snapshot.items.find(item => item.personal === true)
-        ?? snapshot.items[0]
-      if (workspace === undefined) return false
-      await uiWorkspace.openWorkspace(workspace.workspaceId, (sessionId) => {
+      const target = workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+      if (target === undefined) return false
+      await uiWorkspace.openWorkspace(target.workspaceId, (sessionId) => {
         void api.addSelections(sessionId, [versionId]).catch(() => undefined)
       })
       return true
@@ -181,6 +181,16 @@ export function apply(ctx: ClientContext): void {
     openAsset: (assetId, versionId) => {
       pendingLaunch = { assetId, versionId }
       ctx.get('layout')?.selectPanel(brandString<MainPanelId>(PANEL_ID))
+    },
+    reuse: async (versionId) => {
+      const items = await api.addSelections(String(sessionId), [versionId])
+      resourceLoader.invalidate(sessionId)
+      return items.length > 0
+    },
+    revoke: async (versionId) => {
+      const result = await api.revokeSessionVersion(String(sessionId), versionId)
+      resourceLoader.invalidate(sessionId)
+      return result
     },
     locate: (origin) => {
       const conversation = ctx.get('uiConversation')

@@ -13,11 +13,14 @@ import css from './SpacePage.module.css'
 
 /** Injected face of the delivery action. */
 export interface DeliverySpaceFace {
-  lookup(actionUrl: string): Promise<SpaceDeliveryStatus | undefined>
-  retry(actionUrl: string): Promise<boolean>
+  lookup(this: void, actionUrl: string): Promise<SpaceDeliveryStatus | undefined>
+  retry(this: void, actionUrl: string): Promise<boolean>
   downloadUrl(versionId: string): string
   openSource(actionUrl: string): void
-  useInNewConversation(actionUrl: string, versionId: string): Promise<boolean>
+  /** Workspaces the reader may open a new conversation in. */
+  workspaces(): Promise<readonly { readonly workspaceId: string; readonly name: string }[]>
+  /** Open the chosen workspace's new conversation with this version staged as a draft. */
+  useInNewConversation(actionUrl: string, versionId: string, workspaceId: string): Promise<boolean>
 }
 
 /** Props of the delivery action. */
@@ -34,6 +37,9 @@ export function DeliverySpaceAction(props: DeliverySpaceProps): ReactNode {
   const t = props.t
   const [status, setStatus] = useState<SpaceDeliveryStatus | 'loading' | undefined>('loading')
   const [retrying, setRetrying] = useState(false)
+  const [workspaceOptions, setWorkspaceOptions] = useState<readonly { readonly workspaceId: string; readonly name: string }[]>([])
+  const [targetWorkspace, setTargetWorkspace] = useState('')
+  const [reuseFailed, setReuseFailed] = useState(false)
   const lookup = useRef(props.lookup)
   const retry = useRef(props.retry)
   lookup.current = props.lookup
@@ -48,13 +54,37 @@ export function DeliverySpaceAction(props: DeliverySpaceProps): ReactNode {
     })
     return () => { cancelled = true }
   }, [actionUrl])
+  useEffect(() => {
+    let cancelled = false
+    void props.workspaces().then((items) => {
+      if (!cancelled) setWorkspaceOptions(items)
+    }, () => {
+      if (!cancelled) setWorkspaceOptions([])
+    })
+    return () => { cancelled = true }
+  }, [props])
   if (status === 'loading' || status === undefined) return null
   if (status.state === 'ready' && status.versionId !== null) {
     return (
       <span className={css.deliveryAction}>
         <a href={props.downloadUrl(status.versionId)} download>{t('openInSpace')}</a>
-        <button type="button" onClick={() => { void props.useInNewConversation(actionUrl, status.versionId ?? '') }}>{t('useInNewConversation')}</button>
+        <select aria-label={t('reuseTargetWorkspace')} value={targetWorkspace} onChange={(event) => { setTargetWorkspace(event.target.value); setReuseFailed(false) }}>
+          <option value="">{t('reuseChooseWorkspace')}</option>
+          {workspaceOptions.map(workspace => (
+            <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.name}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={targetWorkspace === ''}
+          onClick={() => {
+            void props.useInNewConversation(actionUrl, status.versionId ?? '', targetWorkspace).then((opened) => {
+              setReuseFailed(!opened)
+            }, () => { setReuseFailed(true) })
+          }}
+        >{t('useInNewConversation')}</button>
         <button type="button" onClick={() => { props.openSource(actionUrl) }}>{t('returnToSource')}</button>
+        {reuseFailed ? <span>{t('reuseTargetFailed')}</span> : null}
       </span>
     )
   }

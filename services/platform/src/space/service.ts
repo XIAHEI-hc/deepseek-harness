@@ -730,6 +730,23 @@ export class SpaceService {
   }
 
   /**
+   * Revoke every conversation grant of one fixed version and report remaining project grants.
+   * @param actor - authenticated actor.
+   * @param sessionId - conversation the browser named.
+   * @param versionId - fixed version to withdraw from this conversation.
+   * @returns revoked grant count and the number of project grants still in force.
+   * @throws {SpaceError} `not-found` when the conversation or an active grant does not exist.
+   */
+  async revokeSessionVersion(actor: SpaceActor, sessionId: string, versionId: string): Promise<{ revoked: number; projectGrants: number }> {
+    this.assertEnabled()
+    const scope = await this.policy.session(actor.ownerId, sessionId)
+    const revoked = this.store.revokeSessionVersion(actor.ownerId, scope.sessionId, versionId, this.now())
+    if (revoked === 0) throw new SpaceError('not-found', 404, 'The conversation grant does not exist.')
+    this.audit(actor, 'binding.session.remove', versionId, 'success')
+    return { revoked, projectGrants: this.store.projectGrantsForVersion(actor.ownerId, versionId) }
+  }
+
+  /**
    * Prepare one run manifest from the union of project and conversation bindings.
    * @param actor - authenticated actor.
    * @param input - run identity and resolved scope.

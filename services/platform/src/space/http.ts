@@ -455,6 +455,12 @@ export class SpaceHttp {
         return
       }
       if (tail === 'assets' && segments.length === 3) {
+        if (method === 'DELETE') {
+          if (scopeKind !== 'session') throw new SpaceError('invalid-request', 400, 'Only conversation grants can be revoked by version.')
+          const versionId = requiredQuery(url, 'versionId')
+          sendJson(response, 200, await service.revokeSessionVersion(actor, id, versionId), actor.requestId)
+          return
+        }
         if (method === 'GET') {
           const bindings = scopeKind === 'project' ? service.projectBindings(actor.ownerId, id) : service.sessionBindings(actor.ownerId, id)
           sendJson(response, 200, { items: bindings }, actor.requestId)

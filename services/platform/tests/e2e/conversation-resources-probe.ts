@@ -1044,6 +1044,89 @@ async function main(): Promise<void> {
     check(library.fixed && !library.current, 'the library download stays on the fixed version instead of the current one')
     pass('the conversation row opens its exact archived version in the library')
 
+    const resourcesNow = async (): Promise<ResourcesBody> => (await readResources(contextA, resourcesPath)).json() as Promise<ResourcesBody>
+    await pageA.evaluate((id: string) => {
+      const row = document.querySelector(`[data-row-key="session:${id}"]`)
+      if (row instanceof HTMLElement) row.click()
+    }, sessionId)
+    await pageA.waitForSelector('[data-session-panel-toggle]', { timeout: 60_000 })
+    if (await pageA.evaluate(() => document.querySelector('[data-session-panel]') === null)) {
+      await pageA.locator('[data-session-panel-toggle]').first().click()
+    }
+    await pageA.waitForSelector('[data-session-panel-section="space-outputs"]', { timeout: 60_000 })
+    await sleep(1000)
+    await expandSection('space-outputs')
+
+    const beforeReuse = await resourcesNow()
+    await clickSectionRow('space-outputs', 's05-notes.md')
+    await clickPanelButton('Reuse as draft')
+    await waitFor('the fixed version is staged as a draft', async () => (await resourcesNow()).draftSources.items.length === 1, { timeoutMs: 15_000, intervalMs: 500 })
+    const reused = await resourcesNow()
+    check(reused.draftSources.items[0]?.versionId === mdDelivery.versionId, 'the draft keeps the same fixed version id as the output')
+    check(reused.counts.sources === beforeReuse.counts.sources, 'an unsent draft does not become a committed source')
+    await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+    await sleep(1200)
+    await expandSection('space-sources')
+    check(await pageA.evaluate(() => (document.querySelector('[data-session-panel-section="space-sources"]')?.textContent ?? '').includes('s05-notes.md')), 'the draft is visible in the sources list before sending')
+    pass('reusing an output stages the same fixed version as a visible draft')
+
+    const selections = await (await contextA.request.get(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections`)).json() as { items: readonly { id: string }[] }
+    const draftId = selections.items[0]?.id ?? ''
+    check(draftId !== '', 'the draft selection carries its opaque id')
+    const removedDraft = await contextA.request.delete(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/selections/${encodeURIComponent(draftId)}`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: {},
+    })
+    check(removedDraft.status() === 200, 'the unsent selection can be cancelled')
+    await pageA.evaluate(() => { globalThis.dispatchEvent(new Event('focus')) })
+    await sleep(1200)
+    const afterCancel = await resourcesNow()
+    check(afterCancel.draftSources.items.length === 0 && afterCancel.counts.sources === beforeReuse.counts.sources, 'a cancelled draft leaves no source behind')
+    pass('cancelling a draft before sending leaves no committed source')
+
+    await expandSection('space-sources')
+    await clickSectionRow('space-sources', 's05-manual.txt')
+    await clickPanelButton('Revoke conversation grant')
+    await sleep(1500)
+    const afterRevoke = await resourcesNow()
+    check(!afterRevoke.sources.items.some(item => item.name === 's05-manual.txt'), 'the revoked grant is no longer an active source')
+    check(afterRevoke.counts.outputs === beforeReuse.counts.outputs, 'revoking a grant does not remove the archived output history')
+    const historyDownload = await contextA.request.get(`${origin}/api/space/v1/versions/${encodeURIComponent(manualVersion.versionId ?? '')}/download`)
+    check(historyDownload.status() === 200 && createHash('sha256').update(await historyDownload.body()).digest('hex') === manualSha, 'the global archived version survives the revocation')
+    pass('revoking the conversation grant keeps the global archived version')
+
+    const outboxBeforeAttacks = readOutbox(dataDir, userA).length
+    const forgedQuery = new URLSearchParams({ sessionId, seq: '9001', index: '0', name: 'forged.zip', mime: 'application/zip' })
+    const noCapability = await fetch(`${origin}/api/space/internal/deliveries/stage?${forgedQuery.toString()}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: new Blob([Uint8Array.from([1, 2, 3])]),
+    })
+    check(noCapability.status === 401 || noCapability.status === 403, `a browser call without a runtime capability is refused (got ${String(noCapability.status)})`)
+    const forgedCapability = await fetch(`${origin}/api/space/internal/deliveries/stage?${forgedQuery.toString()}`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer forged-token', 'content-type': 'application/octet-stream' },
+      body: new Blob([Uint8Array.from([1, 2, 3])]),
+    })
+    check(forgedCapability.status === 401 || forgedCapability.status === 403, `a forged capability is refused (got ${String(forgedCapability.status)})`)
+    const fakeBind = await contextA.request.post(`${origin}/api/space/v1/sessions/${encodeURIComponent(sessionId)}/assets`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { assetId: 'ast_missing', versionId: 'ver_missing' },
+    })
+    check(fakeBind.status() === 404, 'a browser cannot bind an unknown asset version')
+    const afterAttacks = await resourcesNow()
+    check(readOutbox(dataDir, userA).length === outboxBeforeAttacks && afterAttacks.counts.sources === afterRevoke.counts.sources, 'refused publish attempts create no fake rows')
+    pass('browser-forged publish inputs are refused without new records')
+
+    const capabilitiesBody = await (await readResources(contextA, `${origin}/api/space/v1/capabilities`)).json() as { maxBytes?: number }
+    const oversized = await contextA.request.post(`${origin}/api/space/v1/uploads`, {
+      headers: { 'content-type': 'application/json', origin, 'x-csrf-token': s05Csrf },
+      data: { name: 'too-big.bin', size: (capabilitiesBody.maxBytes ?? 0) + 1, sha256: 'c'.repeat(64), folderId: '' },
+    })
+    check(oversized.status() === 413, `an oversized upload is refused before any row exists (got ${String(oversized.status())})`)
+    check(readOutbox(dataDir, userA).length === outboxBeforeAttacks, 'a refused upload does not touch the archival rows')
+    pass('quota and failure paths refuse without deleting archived originals')
+
     const s04Cookies = await contextA.cookies(origin)
     const s04Csrf = s04Cookies.find(cookie => cookie.name === 'dsh_csrf')?.value ?? ''
     const logout = await contextA.request.post(`${origin}/auth/logout`, { headers: { 'content-type': 'application/json', 'x-csrf-token': s04Csrf, origin }, data: {} })

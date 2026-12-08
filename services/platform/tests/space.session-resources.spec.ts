@@ -242,3 +242,23 @@ describe('conversation resources aggregation', () => {
       .rejects.toMatchObject({ code: 'invalid-request' })
   })
 })
+
+describe('conversation grant revocation', () => {
+  it('revokes every grant of one fixed version while keeping the archived output', async () => {
+    const test = await space()
+    await archive(test, { sessionId: 'ses-1', seq: 1, name: 'granted.zip', source: 'delivery', bytes: Buffer.from('granted') })
+    const before = await viewOf(test)
+    const output = before.outputs.items[0]
+    if (output?.versionId === null || output?.versionId === undefined) throw new Error('missing output version')
+    await test.service.bindSession(actor('user-a'), 'ses-1', output.assetId ?? '', output.versionId)
+    expect((await viewOf(test)).sources.items).toHaveLength(1)
+    const revoked = await test.service.revokeSessionVersion(actor('user-a'), 'ses-1', output.versionId)
+    expect(revoked).toEqual({ revoked: 1, projectGrants: 0 })
+    const after = await viewOf(test)
+    expect(after.sources.items).toHaveLength(0)
+    expect(after.outputs.items).toHaveLength(1)
+    expect(after.outputs.items[0]?.versionId).toBe(output.versionId)
+    await expect(test.service.revokeSessionVersion(actor('user-a'), 'ses-1', output.versionId)).rejects.toMatchObject({ code: 'not-found' })
+    await expect(test.service.revokeSessionVersion(actor('user-b'), 'ses-1', output.versionId)).rejects.toMatchObject({ code: 'not-found' })
+  })
+})

@@ -83,6 +83,8 @@ function renderSection(role: 'output' | 'source', store: TestStore, face?: Parti
     downloadUrl: versionId => `/download/${versionId}`,
     openAsset: () => {},
     locate: () => true,
+    reuse: async () => true,
+    revoke: async () => ({ revoked: 1, projectGrants: 0 }),
     ...face,
   }
   const props = {
@@ -99,6 +101,8 @@ function renderSection(role: 'output' | 'source', store: TestStore, face?: Parti
     downloadUrl: network.downloadUrl,
     openAsset: network.openAsset,
     locate: network.locate,
+    reuse: network.reuse,
+    revoke: network.revoke,
     renderFactorySlot: (name: string, options: { readonly label?: string; readonly name?: string; readonly onToggle?: () => void }) => {
       if (name !== 'conversation.session.panel.fold') return null
       return <button type="button" onClick={options.onToggle}>{options.label}</button> as ReactNode
@@ -294,5 +298,26 @@ describe('conversation resource detail', () => {
     renderSection('output', seeded(view({ outputs: { items: [row({ origin: undefined, actions: { ...row().actions, locate: false } })], nextCursor: null } })))
     fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
     expect((await screen.findAllByText('无法定位到原消息')).length).toBeGreaterThan(0)
+  })
+})
+
+describe('conversation resource source actions', () => {
+  it('stages the fixed version as a draft instead of a committed source', async () => {
+    const reuse = vi.fn(async () => true)
+    const load = vi.fn(async () => {})
+    renderSection('output', seeded(view({ outputs: { items: [row({ versionId: 'ver_reuse', actions: { ...row().actions, reuse: true } })], nextCursor: null } })), { reuse, load })
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    fireEvent.click(await screen.findByRole('button', { name: '复用为草稿' }))
+    expect(reuse).toHaveBeenCalledWith('ver_reuse')
+    expect(await screen.findByText('已加入发送草稿；发送后才会成为来源')).toBeTruthy()
+  })
+
+  it('revokes the conversation grant and states whether a project grant remains', async () => {
+    const revoke = vi.fn(async () => ({ revoked: 1, projectGrants: 2 }))
+    renderSection('source', seeded(view({ sources: { items: [row({ kind: 'selection', versionId: 'ver_grant', assetId: 'ast_grant', actions: { ...row().actions, detach: true } })], nextCursor: null } })), { revoke })
+    fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
+    fireEvent.click(await screen.findByRole('button', { name: '撤销会话授权' }))
+    expect(revoke).toHaveBeenCalledWith('ver_grant')
+    expect(await screen.findByText('已撤销本会话授权；另有 2 个项目授权仍然有效')).toBeTruthy()
   })
 })

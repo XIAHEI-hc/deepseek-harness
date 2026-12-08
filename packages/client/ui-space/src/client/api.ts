@@ -268,6 +268,7 @@ export interface SpaceApi {
   addSelections(sessionId: string, versionIds: readonly string[], draftId?: string): Promise<readonly SpaceSelection[]>
   validateSelections(sessionId: string, versionIds: readonly string[]): Promise<readonly SelectionOutcome[]>
   removeSelection(sessionId: string, selectionId: string): Promise<boolean>
+  revokeSessionVersion(sessionId: string, versionId: string): Promise<{ revoked: number; projectGrants: number }>
   delivery(sessionId: string, seq: number, itemIndex: number): Promise<SpaceDeliveryStatus>
   retryDelivery(sessionId: string, seq: number, itemIndex: number): Promise<boolean>
   upload(file: File, folderId: string): Promise<SpaceCommitResult>
@@ -330,6 +331,7 @@ export function browserSpaceApi(): SpaceApi {
       body: JSON.stringify({ versionIds }),
     }, true)).items,
     removeSelection: async (sessionId, selectionId) => (await request<{ removed: boolean }>(`/sessions/${encodeURIComponent(sessionId)}/selections/${encodeURIComponent(selectionId)}`, { method: 'DELETE' }, true)).removed,
+    revokeSessionVersion: (sessionId, versionId) => request<{ revoked: number; projectGrants: number }>(`/sessions/${encodeURIComponent(sessionId)}/assets?versionId=${encodeURIComponent(versionId)}`, { method: 'DELETE' }, true),
     delivery: (sessionId, seq, itemIndex) => request<SpaceDeliveryStatus>(`/deliveries?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`),
     retryDelivery: async (sessionId, seq, itemIndex) => {
       const result = await request<{ requeued: boolean }>(`/deliveries/retry?${new URLSearchParams({ sessionId, seq: String(seq), index: String(itemIndex) }).toString()}`, { method: 'POST' }, true)

@@ -1509,6 +1509,33 @@ export class SpaceStore {
   }
 
   /**
+   * Revoke every active conversation grant of one fixed version.
+   * @param ownerId - owning user.
+   * @param sessionId - conversation whose grants are revoked.
+   * @param versionId - fixed version named by the browser.
+   * @param now - ISO timestamp.
+   * @returns the number of revoked grants.
+   */
+  revokeSessionVersion(ownerId: string, sessionId: string, versionId: string, now: string): number {
+    return this.database
+      .prepare("UPDATE space_bindings SET revoked_at = ?, revision = revision + 1 WHERE owner_id = ? AND scope_kind = 'session' AND scope_id = ? AND version_id = ? AND revoked_at IS NULL")
+      .run(now, ownerId, sessionId, versionId).changes
+  }
+
+  /**
+   * Count the active project grants of one fixed version.
+   * @param ownerId - owning user.
+   * @param versionId - fixed version.
+   * @returns active project grant count.
+   */
+  projectGrantsForVersion(ownerId: string, versionId: string): number {
+    const row = this.database
+      .prepare("SELECT COUNT(*) AS count FROM space_bindings WHERE owner_id = ? AND scope_kind = 'project' AND version_id = ? AND revoked_at IS NULL")
+      .get(ownerId, versionId)
+    return row === undefined ? 0 : Number(row['count'])
+  }
+
+  /**
    * Insert one pending delivery row.
    * @param row - staged delivery facts.
    * @returns true when this call inserted the row; false when the event key already exists.

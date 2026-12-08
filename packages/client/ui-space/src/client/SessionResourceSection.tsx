@@ -82,7 +82,8 @@ function clockOf(createdAt: string): string {
  * @returns the section body, or null while hidden.
  */
 export function SessionResourceSection({
-  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, useSession, t, preview, downloadUrl, openAsset, locate,
+  role, sessionId, load, retry, loadMore, renderFactorySlot, useStore, useSession, t,
+  preview, downloadUrl, openAsset, locate, reuse, revoke,
 }: SessionResourcesSectionProps & { readonly role: SessionResourcesSectionRole }): ReactNode {
   const state = useStore(snapshot => snapshot)
   const running = useSession(snapshot => snapshot.running)
@@ -210,7 +211,11 @@ export function SessionResourceSection({
             onOpen={() => { setOpenId(openId === item.resourceId ? undefined : item.resourceId) }}
           />
           {openId === item.resourceId ? (
-            <SessionResourceDetail item={item} t={t} face={{ load, retry, loadMore, preview, downloadUrl, openAsset, locate }} />
+            <SessionResourceDetail
+              item={item}
+              t={t}
+              face={{ load, retry, loadMore, preview, downloadUrl, openAsset, locate, reuse, revoke }}
+            />
           ) : null}
         </Fragment>
       ))}

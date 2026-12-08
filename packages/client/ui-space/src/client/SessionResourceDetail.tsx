@@ -27,6 +27,10 @@ export interface SessionResourceSectionFace extends SessionResourcesFace {
   openAsset(this: void, assetId: string, versionId: string): void
   /** Scroll the Chat transcript to the archived event; false when the turn is not loaded. */
   locate(this: void, origin: SessionResourceOriginRef): boolean
+  /** Stage this fixed version as a draft source; it becomes a source only after sending. */
+  reuse(this: void, versionId: string): Promise<boolean>
+  /** Revoke every conversation grant of this fixed version; the archived version stays. */
+  revoke(this: void, versionId: string): Promise<{ revoked: number; projectGrants: number }>
 }
 
 /** Detail copy seat. */
@@ -51,6 +55,7 @@ const LOCATE_POLL_MS = 120
 export function SessionResourceDetail({ item, face, t }: SessionResourceDetailProps): ReactNode {
   const [preview, setPreview] = useState<PreviewState>({ kind: 'idle' })
   const [locate, setLocate] = useState<LocateState>('idle')
+  const [notice, setNotice] = useState<string | undefined>(undefined)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
 
@@ -118,7 +123,28 @@ export function SessionResourceDetail({ item, face, t }: SessionResourceDetailPr
         ) : (
           <span className={css.detailHint}>{t('resourcesLocateUnavailable')}</span>
         )}
+        {item.actions.reuse && versionId !== null ? (
+          <button type="button" className={css.detailButton} onClick={() => {
+            void face.reuse(versionId).then((added) => {
+              if (!mounted.current) return
+              setNotice(added ? t('resourcesReuseAdded') : t('resourcesReuseFailed'))
+              if (added) void face.load()
+            }, () => { if (mounted.current) setNotice(t('resourcesReuseFailed')) })
+          }}>{t('resourcesReuse')}</button>
+        ) : null}
+        {item.actions.detach && versionId !== null ? (
+          <button type="button" className={css.detailButton} onClick={() => {
+            void face.revoke(versionId).then((result) => {
+              if (!mounted.current) return
+              setNotice(result.projectGrants > 0
+                ? t('resourcesRevokedWithProjects', { count: result.projectGrants })
+                : t('resourcesRevoked'))
+              void face.load()
+            }, () => { if (mounted.current) setNotice(t('resourcesRevokeFailed')) })
+          }}>{t('resourcesRevoke')}</button>
+        ) : null}
       </div>
+      {notice === undefined ? null : <p className={css.detailHint}>{notice}</p>}
       {locate === 'located' ? <p className={css.detailHint}>{t('resourcesLocated')}</p> : null}
       {locate === 'unavailable' ? <p className={css.detailHint}>{t('resourcesLocateUnavailable')}</p> : null}
       {preview.kind === 'loading' ? <p className={css.detailHint}>{t('resourcesLoading')}</p> : null}
