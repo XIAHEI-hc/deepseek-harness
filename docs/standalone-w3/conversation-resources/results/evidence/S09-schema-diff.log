@@ -1,0 +1,13 @@
+# Schema and storage diff against the baseline
+
+Command:
+
+    git diff --name-only efd890cbf43d6efe716620343b724cbf7a799a04..HEAD -- services/platform/src/space/migrations.ts services/platform/src/storage
+
+Result: empty (0 files). SPACE_SCHEMA_VERSION remains 5; no migration or storage format change is part of this feature, so disabling or reverting the feature performs no data migration.
+
+Related evidence:
+
+- `S09-change-manifest.log` lists every commit since the baseline and the changed-file statistics.
+- `S09-rollback-drill.log` shows the same archived fixed version and bytes after the feature is turned off and back on.
+- `S07-probe.log` / `S07-platform-tests.log` cover restart persistence and the migration ledger.

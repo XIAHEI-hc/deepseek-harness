@@ -13,7 +13,7 @@
 | S06 | PASS | `1ba1bba176` | T042–T050 | `reports/S06.md`、`results/evidence/S06-*` | 无 |
 | S07 | PASS | `8e59850dda` | T051–T058 | `reports/S07.md`、`results/evidence/S07-*` | 无 |
 | S08 | PASS | `8bd952a8a8` | T059–T069 | `reports/S08.md`、`results/evidence/S08-*` | Postgres 未在本环境验证 |
-| S09 | NOT_RUN | — | T070–T074 | — | — |
+| S09 | PASS | `35fc8a7d81` | T070–T074 | `reports/S09.md`、`SIGNOFF.md`、`API.md`、`results/evidence/S09-*` | Postgres 未在本环境验证 |
 
 ## 2026-12-08 · S00 基线
 
@@ -100,6 +100,16 @@
 - 已知限制：Postgres 无连接环境，相关用例按条件跳过；性能为本机 SQLite 合成数据。
 - 下一阶段是 S09。
 
+## 2026-12-08 · S09 测试环境交付、回滚与最终签收
+
+- 实现在 `feat/w3-conversation-resources` 的 S09 提交（父 `1c8e7adca7`）。
+- 全链路：测试环境平台 + 双 runtime + 真实浏览器探针 186 断言 exit 0；platform 54 files / 478 tests exit 0；UI 7 files / 93 tests exit 0。
+- 重启：平台数据库关闭重开、feature off→on、runtime 退出恢复后，归档固定版本/SHA/字节均不变。
+- 关闭开关：平台 503、bridge 缺 capability 变量禁用、个人 bundle 默认禁用 ui-space、面板分区渲染 null；原登录/资料空间不受影响。
+- 回滚：`space.rollback.spec.ts` 关闭/重开数据零丢失；迁移与 storage diff 为 0，代码回退或关闭开关都不会触发迁移。
+- 交付材料：`SIGNOFF.md`（V1.0 结论与限制）、`API.md`、S00–S09 报告、74 项矩阵全 PASS、变更清单/回填统计/性能/截图/日志。
+- 结论：74/74 必选项 PASS，无 P0/P1；已知限制（Postgres 未验证、本机 SQLite 性能、Windows symlink flake）已在签收文档声明。本会话未 push、未部署生产。
+
 ## 下一阶段
 
-S09：测试环境全链路、feature 开关关闭回归、备份/回滚演练、变更清单/commit/截图/日志打包与逐项 PASS/FAIL/BLOCKED 汇总（T070–T074）。不得未经许可推送或部署生产。
+无。V1.0 签收依据见 `SIGNOFF.md`；后续若部署到 Postgres/生产，先在目标环境复跑迁移、集成与性能套件。

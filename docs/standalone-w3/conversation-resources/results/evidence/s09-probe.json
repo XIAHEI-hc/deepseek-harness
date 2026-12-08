@@ -1,0 +1,182 @@
+{
+  "accounts": {
+    "a": "dc70fa0e-1902-4546-852a-638ff84c120e",
+    "b": "ded23b65-53ed-4068-8c68-88ba69d30972"
+  },
+  "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+  "model": "deepseek-official/deepseek-flash",
+  "chat": {
+    "assetId": "ast_3ec65a67f982d5f9a0287627eba1c6c5",
+    "versionId": "ver_51a4a834d709de22c93a0aebbebda0ea",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "delivery": {
+    "assetId": "ast_bf1e8d4008847f47e951a722b2917684",
+    "versionId": "ver_e5b5fa1cc44d308552b511065c783047",
+    "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+  },
+  "outbox": [
+    {
+      "eventKey": "96b48daaee372bb4d09bf7c273e496d2",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 27,
+      "itemIndex": 0,
+      "name": "sample.zip",
+      "source": "chat",
+      "state": "ready",
+      "assetId": "ast_3ec65a67f982d5f9a0287627eba1c6c5",
+      "versionId": "ver_51a4a834d709de22c93a0aebbebda0ea",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "8cf8bfa2538db9c6e1d5bc9dc475365d",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 0,
+      "name": "result.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_bf1e8d4008847f47e951a722b2917684",
+      "versionId": "ver_e5b5fa1cc44d308552b511065c783047",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "f3973aaf2d897e8971ef56f2a6e40f30",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 1,
+      "name": "WaferProbe_Exact_1.3.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_e49e43b8b90dffb8b869acf883cc3f83",
+      "versionId": "ver_fac43dc6cd805f529d57eb0db299b56f",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "266f4f8abe1201d440ed56a36537440c",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 2,
+      "name": "Wafer47_6Site_Comparison.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_6d771bcd7d7766349f48ce019769d762",
+      "versionId": "ver_81eb220fb7b62783669223433a2d57c9",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "e1318e9088f7ff22deff523111e7e7eb",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 3,
+      "name": "WaferProbe_Exact_1.2.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_fae06136fbcb9b8887820c9d931a423e",
+      "versionId": "ver_3caa2c1fcaf998c8e1b5c7dc88e996ef",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "68b8d55e3e747f7bb6f988cbe706ba88",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 4,
+      "name": "Wafer_OOW_Study.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_1679bf3dd81dc5fbcbc448681b0baf9d",
+      "versionId": "ver_4a05a956ed4025eba35cedf68d1fb10d",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "37711d4c229aa0549976889ba367ba48",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 5,
+      "name": "WaferProbe_Exact_1.1.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_404d7ca7b45003fc97f5e32e8ae0139c",
+      "versionId": "ver_dd81e7bee74022a0c371be57006ee0da",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "a18ffa45a12e9a6823f9d8355392eb33",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 6,
+      "name": "wafer-map-long-name-for-tooltip-2026-12-08.zip",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_f8522382bc336435e7874bf03604dfd9",
+      "versionId": "ver_b3e63eff7acb8845a2fa40ec2164cd0f",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    },
+    {
+      "eventKey": "ef15450899fefc81cc7474871fc7377a",
+      "sessionId": "session-bd4c5b85-6c96-4ca9-ab62-8d2670282803",
+      "seq": 40,
+      "itemIndex": 7,
+      "name": "summary.md",
+      "source": "delivery",
+      "state": "ready",
+      "assetId": "ast_0950cc2445008e43bdd3ca482ca7d504",
+      "versionId": "ver_d38466a4e6a83b94b2bf49182ae129f7",
+      "sha256": "14251978f9fa5c3081275ec4c7ca7e9cf578fef00077ac02ee522dad98b04f7d"
+    }
+  ],
+  "resources": {
+    "valid": 200,
+    "unknown": 404,
+    "crossUser": 404,
+    "unauthenticated": 401,
+    "badQuery": 400,
+    "writeMethod": 403,
+    "chatSourceVersion": "ver_51a4a834d709de22c93a0aebbebda0ea",
+    "deliveryOutputVersion": "ver_e5b5fa1cc44d308552b511065c783047",
+    "dualRoleSources": 2,
+    "draftCount": 1
+  },
+  "s04": {
+    "refreshLatencyMs": 39,
+    "pollingStopped": true,
+    "logoutClean": true
+  },
+  "s03": {
+    "wideTitles": [
+      "Environment",
+      "Outputs",
+      "Sources",
+      "Subagents",
+      "Shared tasks",
+      "Background jobs"
+    ],
+    "outputRows": 5,
+    "sourceRows": 2,
+    "environment": true,
+    "grips": true,
+    "expandedOutputs": 5,
+    "overlay": true,
+    "escapeClosed": true,
+    "focusReturned": true,
+    "darkVisible": true,
+    "chineseTitles": [
+      "环境",
+      "输出",
+      "来源",
+      "子智能体",
+      "共享任务",
+      "后台任务"
+    ]
+  },
+  "checks": [
+    "two identities",
+    "two runtimes",
+    "chat turn",
+    "chat archive",
+    "delivery archive",
+    "fixed version download",
+    "origin resolution",
+    "identity isolation"
+  ]
+}
