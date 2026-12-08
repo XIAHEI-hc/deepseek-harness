@@ -11,4 +11,4 @@
 
 export { createIdentityService } from './http.ts'
 export type { CreateIdentityServiceOptions } from './http.ts'
-export { findPlatformUserById, findPlatformUserBySubject } from './lookup.ts'
+export { findPlatformUserById, findPlatformUserBySubject, findPlatformUserStateBySubject } from './lookup.ts'

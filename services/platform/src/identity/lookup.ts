@@ -57,6 +57,20 @@ export interface PlatformUserState {
 }
 
 /**
+ * Resolve an active platform user and its permission version by stable W3 subject.
+ * @param config - identity configuration.
+ * @param subject - stable W3 subject (`uuid`/`sub`).
+ * @returns the user state, or undefined when no active user has that subject.
+ */
+export function findPlatformUserStateBySubject(config: IdentityConfig, subject: string): PlatformUserState | undefined {
+  return withIdentityStore(config, (store) => {
+    const row = store.findUserBySubject(subject)
+    if (row === undefined || row.status !== 'active') return undefined
+    return { user: toPlatformUser(row), permissionVersion: row.permissionVersion }
+  })
+}
+
+/**
  * Resolve an active platform user and its permission version by internal id.
  * @param config - identity configuration.
  * @param userId - internal user id.

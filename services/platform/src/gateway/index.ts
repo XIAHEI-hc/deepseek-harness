@@ -20,6 +20,7 @@ import type { Duplex } from 'node:stream'
 import { ensureGatewayKeyPair, type PlatformConfig } from '../config.ts'
 import { renderEmbedShell, type EmbedShellMode } from '../embed/page.ts'
 import type { EmbedRuntime } from '../embed/runtime.ts'
+import { findPlatformUserStateBySubject } from '../identity/lookup.ts'
 import type {
   IdentityService,
   IntegrationService,
@@ -243,8 +244,25 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
    * @param request - incoming request.
    * @returns the session lookup result.
    */
-  const authenticate = (request: IncomingMessage): Promise<SessionLookup> =>
-    deps.identity.authenticate(requestCookies(request)[facts.sessionCookieName])
+  const authenticate = async (request: IncomingMessage): Promise<SessionLookup> => {
+    const cookies = requestCookies(request)
+    const platform = await deps.identity.authenticate(cookies[facts.sessionCookieName])
+    if (platform.ok || deps.embed === undefined) return platform
+    const embed = deps.embed.resolve(cookies[config.embed.sessionCookieName])
+    if (embed === undefined) return platform
+    const state = findPlatformUserStateBySubject(config.identity, embed.subject)
+    if (state === undefined) return { ok: false, code: 'session-invalid' }
+    return {
+      ok: true,
+      session: {
+        user: state.user,
+        sessionId: `embed:${embed.embedSessionRef}`,
+        permissionVersion: state.permissionVersion,
+        expiresAt: embed.expiresAt,
+        absoluteExpiresAt: embed.expiresAt,
+      },
+    }
+  }
 
   /** Render the login page for one request. */
   const sendLoginPage = (request: IncomingMessage, response: ServerResponse, url: URL): void => {
@@ -274,7 +292,7 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     const cookies = requestCookies(request)
     let lookup: SessionLookup
     try {
-      lookup = await deps.identity.authenticate(cookies[facts.sessionCookieName])
+      lookup = await authenticate(request)
     } catch (error) {
       void error
       log({ code: 'identity-unavailable' })
@@ -349,7 +367,7 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     let logoutUserId: string | undefined
     if (logoutPath) {
       try {
-        const lookup = await deps.identity.authenticate(cookies[facts.sessionCookieName])
+        const lookup = await authenticate(request)
         if (lookup.ok) logoutUserId = lookup.session.user.id
       } catch (error) {
         void error

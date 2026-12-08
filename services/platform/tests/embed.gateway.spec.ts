@@ -53,10 +53,11 @@ describe('embed shell route', () => {
     expect(csp).toContain('frame-ancestors http://127.0.0.1:5173')
     expect(csp).toContain("default-src 'none'")
     const body = await response.text()
-    expect(body).toContain("type !== 'HELLO'")
+    expect(body).toContain("message.type === 'HELLO'")
+    expect(body).toContain("message.type !== 'AUTH'")
     expect(body).not.toContain('/api/v1/')
     expect(body).not.toContain('document.cookie')
-    expect(body).not.toContain('fetch(')
+    expect(body).toContain("fetch('/api/embed/v1/redeem'")
   })
 
   it('serves the assistant shell and rejects non-GET requests', async () => {

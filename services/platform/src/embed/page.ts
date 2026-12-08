@@ -37,7 +37,7 @@ export function renderEmbedShell(config: EmbedConfig, mode: EmbedShellMode): Emb
     `script-src 'nonce-${nonce}'`,
     "style-src 'unsafe-inline'",
     "img-src 'none'",
-    "connect-src 'none'",
+    "connect-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${frameAncestors}`,
@@ -96,6 +96,7 @@ small { color: #748198; font-size: 12px; }
   }
   let channelId = '';
   let parentOrigin = '';
+  let nonce = '';
   let replySeq = 1;
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent) return;
@@ -104,20 +105,53 @@ small { color: #748198; font-size: 12px; }
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
     if (message === null || typeof message !== 'object' || Array.isArray(message)) return;
-    if (message.protocol !== PROTOCOL || message.version !== VERSION || message.type !== 'HELLO') return;
+    if (message.protocol !== PROTOCOL || message.version !== VERSION) return;
     if (typeof message.channelId !== 'string' || message.channelId.length < 8) return;
     if (typeof message.requestId !== 'string' || message.requestId.length < 8) return;
-    if (message.seq !== 1 || message.revision !== 0) return;
+    if (message.type === 'HELLO') {
+      if (message.seq !== 1 || message.revision !== 0) return;
+      const payload = message.payload;
+      if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return;
+      if (payload.mode !== MODE) return;
+      if (accepted) return;
+      accepted = true;
+      channelId = message.channelId;
+      parentOrigin = event.origin;
+      nonce = crypto.randomUUID();
+      reply('READY', message.requestId, { frameNonce: nonce });
+      status.textContent = '已连接，等待授权';
+      detail.textContent = '未登录的空壳不会加载任何资料。';
+      return;
+    }
+    if (message.type !== 'AUTH' || !accepted) return;
+    if (message.channelId !== channelId || message.seq !== 2) return;
     const payload = message.payload;
     if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return;
-    if (payload.mode !== MODE) return;
-    if (accepted) return;
-    accepted = true;
-    channelId = message.channelId;
-    parentOrigin = event.origin;
-    reply('READY', message.requestId, { frameNonce: crypto.randomUUID() });
-    status.textContent = '已连接，等待授权';
-    detail.textContent = '未登录的空壳不会加载任何资料。';
+    if (payload.frameNonce !== nonce) return;
+    if (typeof payload.code !== 'string' || payload.code.length < 32 || payload.code.length > 512) return;
+    const code = payload.code;
+    status.textContent = '正在校验授权';
+    fetch('/api/embed/v1/redeem', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, channelId, frameNonce: nonce, parentOrigin })
+    }).then((response) => response.json().then((body) => ({ response, body }))).then(({ response, body }) => {
+      if (!response.ok) {
+        const errorCode = body && body.error && typeof body.error.code === 'string' ? body.error.code : 'REDEEM_FAILED';
+        reply('ERROR', message.requestId, { replyTo: message.requestId, code: errorCode, retryable: response.status === 410 || response.status === 503 });
+        status.textContent = '授权失败';
+        detail.textContent = errorCode;
+        return;
+      }
+      reply('AUTH_OK', message.requestId, {});
+      status.textContent = '授权成功，正在加载工作台';
+      detail.textContent = '';
+      window.setTimeout(() => { window.location.replace('/'); }, 120);
+    }).catch(() => {
+      reply('ERROR', message.requestId, { replyTo: message.requestId, code: 'REDEEM_UNAVAILABLE', retryable: true });
+      status.textContent = '授权服务不可用';
+    });
   });
 })();
 </script>

@@ -85,6 +85,7 @@ export class EmbedHost {
   private resolveReady: ((ready: EmbedReady) => void) | undefined
   private rejectReady: ((error: Error) => void) | undefined
   private revision = 0
+  private frameNonce = ''
 
   /** Create a host; no listener is attached until {@link mount}. */
   constructor(options: EmbedHostOptions) {
@@ -140,6 +141,16 @@ export class EmbedHost {
     | 'OPEN_LIBRARY' | 'THEME_CHANGED' | 'LOGOUT', payload: Readonly<Record<string, unknown>> = {}): void {
     if (this.state !== 'ready') throw new EmbedProtocolError('NOT_READY')
     this.post({ type, payload })
+  }
+
+  /**
+   * Send the one-time code to the shell after READY.
+   * @param code - short-lived code returned by the PixLab launch endpoint.
+   */
+  authorize(code: string): void {
+    if (this.state !== 'ready') throw new EmbedProtocolError('NOT_READY')
+    if (this.frameNonce === '') throw new EmbedProtocolError('FRAME_NONCE_MISSING')
+    this.post({ type: 'AUTH', payload: { code, frameNonce: this.frameNonce } })
   }
 
   /** Remove the listener and timer; idempotent. */
@@ -220,6 +231,7 @@ export class EmbedHost {
         this.timer = undefined
       }
       this.state = 'ready'
+      this.frameNonce = frameNonce
       this.resolveReady?.({ frameNonce, channelId: this.channelId, revision: envelope.revision })
       this.resolveReady = undefined
       this.rejectReady = undefined
