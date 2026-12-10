@@ -120,6 +120,7 @@
     "verify-concrete-terms": "tsx scripts/verify-concrete-terms.ts",
     "verify-no-unknown-casts": "tsx scripts/verify-no-unknown-casts.ts",
     "verify-empty-catch": "tsx scripts/verify-empty-catch.ts",
+    "verify-secure-context-crypto": "tsx scripts/verify-secure-context-crypto.ts",
     "verify-css-selectors": "tsx scripts/verify-css-selectors.ts",
     "verify-theme-attributes": "tsx scripts/verify-theme-attributes.ts",
     "verify-cordis-root": "tsx scripts/verify-cordis-root.ts",
