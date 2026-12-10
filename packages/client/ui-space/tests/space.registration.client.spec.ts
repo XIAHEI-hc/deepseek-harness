@@ -66,7 +66,7 @@ describe('asset-space plugin registrations', () => {
   it('lets both sections share one store and one network face', async () => {
     const { slots } = await mount()
     const sections = slots.entries('conversation.session.panel.section' as never) as StoredEntry[]
-    const stores = new Set(sections.map(section => section.options.store))
+    const stores = new Set(sections.map(section => section.store))
     expect(stores.size).toBe(1)
     for (const section of sections) {
       const injectFace = section.inject as ((...args: [string, object]) => Record<string, unknown>) | undefined

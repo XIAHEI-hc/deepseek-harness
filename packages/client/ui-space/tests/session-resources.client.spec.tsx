@@ -295,7 +295,7 @@ describe('conversation resource detail', () => {
     expect(locate).toHaveBeenCalledWith({ sessionId: 'ses-1', eventSeq: 42, itemIndex: 0 })
     expect(await screen.findByText('已定位到原消息')).toBeTruthy()
     cleanup()
-    renderSection('output', seeded(view({ outputs: { items: [row({ origin: undefined, actions: { ...row().actions, locate: false } })], nextCursor: null } })))
+    renderSection('output', seeded(view({ outputs: { items: [row({ actions: { ...row().actions, locate: false } })], nextCursor: null } })))
     fireEvent.click(screen.getByText('WaferProbe_Exact_1.3.zip'))
     expect((await screen.findAllByText('无法定位到原消息')).length).toBeGreaterThan(0)
   })

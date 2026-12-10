@@ -8,7 +8,7 @@
  *
  * @module @deepseek-ai/dsh-client-ui-space/tests/session-resource-loader
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import { SpaceApiError, type SessionResourcesView } from '../src/client/api.ts'
 import { SessionResourceLoader, type SessionResourcesActions } from '../src/client/session-resource-loader.ts'
 
@@ -47,12 +47,13 @@ function view(sessionId: string, outputNames: readonly string[] = []): SessionRe
   }
 }
 
-/** Recording store actions with the spies the assertions read. */
-interface RecordingActions extends SessionResourcesActions {
-  readonly loaded: ReturnType<typeof vi.fn>
-  readonly failed: ReturnType<typeof vi.fn>
-  readonly disabled: ReturnType<typeof vi.fn>
-}
+/**
+ * Recording store actions with the spies the assertions read.
+ *
+ * Each member keeps the signature the store declares, so passing the recorder
+ * where `SessionResourcesActions` is expected stays type-checked.
+ */
+type RecordingActions = { readonly [K in keyof SessionResourcesActions]: Mock<SessionResourcesActions[K]> }
 
 /**
  * Build one recording action set.
