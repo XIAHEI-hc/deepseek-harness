@@ -191,11 +191,31 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('button', { name: '新建项目' }))
     fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '项目一' } })
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
-    await waitFor(() => expect(b.props.createManagedProject).toHaveBeenCalledOnce())
+    await waitFor(() => { expect(b.props.createManagedProject).toHaveBeenCalledOnce() })
     const request = vi.mocked(b.props.createManagedProject).mock.calls[0]![0]
     expect(request.title).toBe('项目一')
     expect(request.requestId).toMatch(/^[0-9a-f-]{36}$/u)
-    await waitFor(() => expect(b.props.startSession).toHaveBeenCalledWith('managed', { clearPreviousDraft: false }))
+    await waitFor(() => { expect(b.props.startSession).toHaveBeenCalledWith('managed', { clearPreviousDraft: false }) })
+  })
+
+  it('opens the create-project dialog when the page lacks secure-context randomUUID', async () => {
+    const secureCrypto = globalThis.crypto
+    // A plain-HTTP LAN page exposes only getRandomValues; the dialog must still open and mint an id.
+    vi.stubGlobal('crypto', { getRandomValues: secureCrypto.getRandomValues.bind(secureCrypto) })
+    try {
+      const b = mount({
+        useManagedProjects: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
+      })
+      fireEvent.click(screen.getByRole('button', { name: '新建项目' }))
+      expect(screen.getByLabelText('项目名称')).toBeTruthy()
+      fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '项目二' } })
+      fireEvent.click(screen.getByRole('button', { name: '创建' }))
+      await waitFor(() => { expect(b.props.createManagedProject).toHaveBeenCalledOnce() })
+      const request = vi.mocked(b.props.createManagedProject).mock.calls[0]![0]
+      expect(request.requestId).toMatch(/^[0-9a-f-]{36}$/u)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each(['workspace', 'flat', 'ungrouped'] as const)('passes the standard menu factory through the %s list', (mode) => {

@@ -1,10 +1,13 @@
 /**
  * Name-only project creation for a managed platform runtime. One dialog
  * opening mints one request id; a failed submit retries that same id, so a
- * lost response can never create a second project.
+ * lost response can never create a second project. The id comes from
+ * `@deepseek-ai/dsh-util-crypto`, because `crypto.randomUUID` is absent on
+ * plain-HTTP LAN pages.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import css from './WorkspaceBrowser.module.css'
@@ -45,7 +48,7 @@ export function NewProjectDialog({ open, t, createProject, onCreated, onClose }:
 
   useEffect(() => {
     if (!open) return
-    requestId.current = globalThis.crypto.randomUUID()
+    requestId.current = randomUUID()
     setTitle('')
     setError(null)
     setBusy(false)
