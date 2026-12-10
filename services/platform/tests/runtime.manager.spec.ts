@@ -186,6 +186,7 @@ interface HarnessOptions {
   readonly idleSeconds?: number
   readonly reapIntervalMs?: number
   readonly inspectIntervalMs?: number
+  readonly failedRetrySeconds?: number
   readonly backend?: FakeBackend
   readonly clock?: TestClock
   readonly maxConcurrentStarts?: number
@@ -223,6 +224,7 @@ async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
       reapIntervalMs: options.reapIntervalMs ?? 60_000,
       startTimeoutMs: 500,
       maxConcurrentStarts: options.maxConcurrentStarts ?? 4,
+      failedRetrySeconds: options.failedRetrySeconds ?? 60,
       processCommand: ['node', 'bin.ts'],
       patchFile: join(platformDataDir, 'platform-runtime.patch.yml'),
       image: 'registry.example/dsh-runtime@sha256:deadbeef',
@@ -468,6 +470,57 @@ describe('runtime manager generation and failure', () => {
       retryable: true,
       errorCode: 'RUNTIME_START_TIMEOUT',
     })
+  })
+
+  it('keeps a failed runtime inside its cooldown on plain ensure even while it is touched', async () => {
+    const harness = await makeHarness({ failedRetrySeconds: 60 })
+    harness.backend.startBehavior = 'fail'
+    expect((await harness.manager.ensure(USER_A)).state).toBe('FAILED')
+    // Gateway traffic records activity between page refreshes; it must not restart the cooldown.
+    harness.manager.touch(USER_A)
+    harness.clock.advance(59_000)
+    const again = await harness.manager.ensure(USER_A)
+    expect(again.state).toBe('FAILED')
+    expect(again.errorCode).toBe('RUNTIME_START_TIMEOUT')
+    expect(harness.backend.startCalls).toHaveLength(1)
+  })
+
+  it('restarts a failed runtime on plain ensure once the cooldown elapses', async () => {
+    const harness = await makeHarness({ failedRetrySeconds: 60 })
+    harness.backend.startBehavior = 'fail'
+    await harness.manager.ensure(USER_A)
+    harness.backend.startBehavior = 'success'
+    harness.clock.advance(60_000)
+    expectReady(await harness.manager.ensure(USER_A), 2)
+    expect(harness.backend.startCalls).toHaveLength(2)
+  })
+
+  it('re-arms the cooldown when the cooldown restart fails again', async () => {
+    const harness = await makeHarness({ failedRetrySeconds: 60 })
+    harness.backend.startBehavior = 'fail'
+    await harness.manager.ensure(USER_A)
+    harness.clock.advance(60_000)
+    expect((await harness.manager.ensure(USER_A)).state).toBe('FAILED')
+    expect(harness.backend.startCalls).toHaveLength(2)
+    harness.clock.advance(30_000)
+    expect((await harness.manager.ensure(USER_A)).state).toBe('FAILED')
+    expect(harness.backend.startCalls).toHaveLength(2)
+  })
+
+  it('retries a failed record that carries no failure timestamp', async () => {
+    const harness = await makeHarness()
+    expectReady(await harness.manager.ensure(USER_A), 1)
+    // An operator edit or a row written before the failed_at migration has no timestamp.
+    const registry = RuntimeRegistry.open(join(harness.runtimeDataDir, 'runtime.sqlite'))
+    try {
+      const record = registry.find(REALM, USER_A)
+      if (record === undefined) throw new Error('expected a persisted record')
+      registry.update(record.id, { state: 'FAILED', lastErrorCode: 'RUNTIME_EXITED' })
+    } finally {
+      registry.close()
+    }
+    expectReady(await harness.manager.ensure(USER_A), 2)
+    expect(harness.backend.startCalls).toHaveLength(2)
   })
 
   it('starts a new generation on explicit retry and grows generation across restarts', async () => {

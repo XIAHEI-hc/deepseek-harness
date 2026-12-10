@@ -198,6 +198,9 @@ function validateManagerConfig(config: RuntimeManagerConfig): void {
   if (!Number.isFinite(config.startTimeoutMs) || config.startTimeoutMs <= 0) invalid('start timeout must be positive')
   if (!Number.isFinite(config.idleSeconds) || config.idleSeconds < 0) invalid('idle seconds must not be negative')
   if (!Number.isFinite(config.reapIntervalMs) || config.reapIntervalMs < 0) invalid('reap interval must not be negative')
+  if (!Number.isFinite(config.failedRetrySeconds) || config.failedRetrySeconds < 0) {
+    invalid('failed retry seconds must not be negative')
+  }
 }
 
 /** Per-user runtime manager; obtain one through {@link createRuntimeManager}. */
@@ -291,11 +294,7 @@ class PlatformRuntimeManager implements RuntimeManager {
           await this.backend.stop(record.runtimeId)
         } catch (error) {
           const code = runtimeErrorCode(error)
-          const failed = this.registry.update(record.id, {
-            state: 'FAILED',
-            lastErrorCode: code,
-            updatedAt: this.now(),
-          })
+          const failed = this.markFailed(record, code)
           this.logEvent('runtime.restart_stop_failed', userId, code, record.generation)
           return this.failedResult(failed)
         }
@@ -308,6 +307,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         desiredState: 'RUNNING',
         runtimeId: null,
         lastErrorCode: null,
+        failedAt: null,
         updatedAt: this.now(),
       })
       return await this.startRuntime(stopped, space)
@@ -371,6 +371,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         desiredState: 'STOPPED',
         runtimeId: null,
         lastErrorCode: null,
+        failedAt: null,
         updatedAt: this.now(),
       })
     }
@@ -444,9 +445,17 @@ class PlatformRuntimeManager implements RuntimeManager {
     switch (record.state) {
       case 'READY':
         return await this.ensureReady(record)
-      case 'FAILED':
-        if (!explicitRetry) return this.failedResult(record)
+      case 'FAILED': {
+        if (explicitRetry) return await this.startRuntime(record, space)
+        // A plain ensure waits out the cooldown; otherwise every auto-refresh
+        // would cold-start the runtime again. A record without a failure
+        // timestamp (written before this column existed, or by an operator)
+        // retries at once so the page can still recover.
+        const cooldownMs = this.config.failedRetrySeconds * 1000
+        if (record.failedAt !== null && nowMs - record.failedAt < cooldownMs) return this.failedResult(record)
+        this.logEvent('runtime.failed_retry', userId, record.lastErrorCode ?? undefined, record.generation)
         return await this.startRuntime(record, space)
+      }
       case 'UNALLOCATED':
       case 'PROVISIONING':
       case 'STARTING':
@@ -534,11 +543,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         await this.reclaimPrevious(record)
       } catch (error) {
         const code = runtimeErrorCode(error)
-        const failed = this.registry.update(record.id, {
-          state: 'FAILED',
-          lastErrorCode: code,
-          updatedAt: this.now(),
-        })
+        const failed = this.markFailed(record, code)
         this.logEvent('runtime.reclaim_failed', record.userId, code, record.generation)
         this.auditEvent('runtime.failed', 'failure', record.userId, record.generation, code)
         return this.failedResult(failed)
@@ -548,6 +553,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         state: 'PROVISIONING',
         desiredState: 'RUNNING',
         lastErrorCode: null,
+        failedAt: null,
         updatedAt: this.now(),
       })
       const generation = provisioning.generation + 1
@@ -564,11 +570,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         spec = this.buildStartSpec(starting, space)
       } catch (error) {
         const code = runtimeErrorCode(error)
-        const failed = this.registry.update(starting.id, {
-          state: 'FAILED',
-          lastErrorCode: code,
-          updatedAt: this.now(),
-        })
+        const failed = this.markFailed(starting, code)
         this.logEvent('runtime.start_failed', starting.userId, code, generation)
         this.auditEvent('runtime.failed', 'failure', starting.userId, generation, code)
         return this.failedResult(failed)
@@ -578,11 +580,7 @@ class PlatformRuntimeManager implements RuntimeManager {
         instance = await this.backend.start(spec)
       } catch (error) {
         const code = runtimeErrorCode(error)
-        const failed = this.registry.update(starting.id, {
-          state: 'FAILED',
-          lastErrorCode: code,
-          updatedAt: this.now(),
-        })
+        const failed = this.markFailed(starting, code)
         this.logEvent('runtime.start_failed', starting.userId, code, generation)
         this.auditEvent('runtime.failed', 'failure', starting.userId, generation, code)
         return this.failedResult(failed)
@@ -691,7 +689,7 @@ class PlatformRuntimeManager implements RuntimeManager {
       if (record.runtimeId !== null) await this.backend.stop(record.runtimeId)
     } catch (error) {
       const code = runtimeErrorCode(error)
-      this.registry.update(record.id, { state: 'FAILED', lastErrorCode: code, updatedAt: this.now() })
+      this.markFailed(record, code)
       this.logEvent('runtime.idle_stop_failed', record.userId, code, record.generation)
       return
     }
@@ -700,6 +698,7 @@ class PlatformRuntimeManager implements RuntimeManager {
       desiredState: 'STOPPED',
       runtimeId: null,
       lastErrorCode: null,
+      failedAt: null,
       updatedAt: this.now(),
     })
     this.targets.delete(record.userId)
@@ -790,10 +789,12 @@ class PlatformRuntimeManager implements RuntimeManager {
   private markFailed(record: RuntimeRecord, code: RuntimeErrorCode): RuntimeRecord {
     this.targets.delete(record.userId)
     this.inspectedAt.delete(record.userId)
+    const failedAt = this.now()
     return this.registry.update(record.id, {
       state: 'FAILED',
       lastErrorCode: code,
-      updatedAt: this.now(),
+      failedAt,
+      updatedAt: failedAt,
     })
   }
 

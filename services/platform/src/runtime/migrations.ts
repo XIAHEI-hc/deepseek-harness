@@ -22,7 +22,7 @@ export interface RuntimeSchemaMigration {
 }
 
 /** Current registry schema version. */
-export const RUNTIME_SCHEMA_VERSION = 1
+export const RUNTIME_SCHEMA_VERSION = 2
 
 /**
  * Ordered registry migrations, per the development pack's `dsh_runtime_instances`
@@ -51,6 +51,15 @@ export const RUNTIME_SCHEMA_MIGRATIONS: readonly RuntimeSchemaMigration[] = [
       )`,
       'CREATE INDEX IF NOT EXISTS idx_dsh_runtime_instances_state ON dsh_runtime_instances (state)',
       'CREATE INDEX IF NOT EXISTS idx_dsh_runtime_instances_runtime_id ON dsh_runtime_instances (runtime_id)',
+    ],
+  },
+  {
+    version: 2,
+    name: 'add_runtime_failed_at',
+    // The failure timestamp survives activity touches, so a plain ensure can
+    // wait out the retry cooldown instead of restarting on every refresh.
+    statements: [
+      'ALTER TABLE dsh_runtime_instances ADD COLUMN failed_at INTEGER',
     ],
   },
 ]

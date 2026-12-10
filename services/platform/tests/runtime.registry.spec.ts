@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  RUNTIME_SCHEMA_MIGRATIONS,
   RUNTIME_SCHEMA_VERSION,
   RuntimeRegistry,
   migrateRuntimeRegistry,
@@ -64,6 +65,7 @@ describe('runtime registry schema', () => {
         [
           'created_at',
           'desired_state',
+          'failed_at',
           'generation',
           'id',
           'image_digest',
@@ -78,9 +80,9 @@ describe('runtime registry schema', () => {
         ].sort(),
       )
       const migrations = database.prepare('SELECT version, name FROM schema_migrations ORDER BY version').all()
-      expect(migrations).toHaveLength(1)
-      expect(migrations[0]?.version).toBe(RUNTIME_SCHEMA_VERSION)
-      expect(typeof migrations[0]?.name).toBe('string')
+      expect(migrations.map(migration => migration.version)).toEqual([1, RUNTIME_SCHEMA_VERSION])
+      expect(migrations.at(-1)?.version).toBe(RUNTIME_SCHEMA_VERSION)
+      expect(typeof migrations.at(-1)?.name).toBe('string')
     } finally {
       database.close()
     }
@@ -94,12 +96,44 @@ describe('runtime registry schema', () => {
       expect(migrateRuntimeRegistry(first)).toBe(RUNTIME_SCHEMA_VERSION)
       expect(migrateRuntimeRegistry(first)).toBe(RUNTIME_SCHEMA_VERSION)
       const rows = first.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()
-      expect(rows?.count).toBe(1)
+      expect(rows?.count).toBe(RUNTIME_SCHEMA_MIGRATIONS.length)
     } finally {
       first.close()
     }
     const reopened = RuntimeRegistry.open(file)
     reopened.close()
+  })
+
+  it('adds the failure timestamp column to a version-one database', async () => {
+    const directory = await makeTemporaryDirectory()
+    const file = join(directory, 'runtime.sqlite')
+    const first = RUNTIME_SCHEMA_MIGRATIONS[0]
+    if (first === undefined) throw new Error('expected a first migration')
+    const legacy = new DatabaseSync(file)
+    try {
+      legacy.exec(
+        'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)',
+      )
+      for (const statement of first.statements) legacy.exec(statement)
+      legacy
+        .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, ?, 1)')
+        .run(first.name)
+      legacy
+        .prepare(
+          `INSERT INTO dsh_runtime_instances
+            (id, realm, user_id, space_key, generation, state, desired_state, created_at, updated_at)
+           VALUES ('row-1', ?, 'user-a', ?, 1, 'FAILED', 'RUNNING', 1, 2)`,
+        )
+        .run(RELEM, 'a'.repeat(64))
+    } finally {
+      legacy.close()
+    }
+    const registry = RuntimeRegistry.open(file)
+    try {
+      expect(registry.find(RELEM, 'user-a')).toMatchObject({ state: 'FAILED', failedAt: null })
+    } finally {
+      registry.close()
+    }
   })
 })
 
@@ -118,6 +152,7 @@ describe('runtime registry records', () => {
       imageDigest: null,
       lastErrorCode: null,
       lastActivityAt: null,
+      failedAt: null,
       createdAt: 4_242,
       updatedAt: 4_242,
     })
@@ -164,7 +199,12 @@ describe('runtime registry records', () => {
   it('persists records across a reopen', async () => {
     const first = await makeRegistry()
     const created = first.registry.create({ realm: RELEM, userId: 'user-a', spaceKey: 'a'.repeat(64), now: 1 })
-    first.registry.update(created.id, { state: 'FAILED', lastErrorCode: 'RUNTIME_EXITED', generation: 2 })
+    first.registry.update(created.id, {
+      state: 'FAILED',
+      lastErrorCode: 'RUNTIME_EXITED',
+      generation: 2,
+      failedAt: 8_000,
+    })
     first.registry.close()
     const reopened = RuntimeRegistry.open(first.file)
     expect(reopened.list()).toHaveLength(1)
@@ -172,6 +212,7 @@ describe('runtime registry records', () => {
       state: 'FAILED',
       lastErrorCode: 'RUNTIME_EXITED',
       generation: 2,
+      failedAt: 8_000,
     })
     reopened.close()
   })

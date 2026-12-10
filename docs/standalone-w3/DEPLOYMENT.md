@@ -146,6 +146,7 @@ bash deploy/scripts/rollback.sh <backup-label>
 | Runtime 状态 | `admin runtime status (--user|--subject|--all)`：state/generation/runtimeId/错误码 |
 | 强制重启 Runtime | `admin runtime restart (--user|--subject) --confirm`：仅容器后端；停止旧实例并启动新 generation。容器化部署在 platform 容器内执行：`docker exec dsh-platform-platform-1 node services/platform/src/main.ts admin runtime restart --user <id> --confirm` |
 | 清理空闲 Runtime | 自动：`DSH_RUNTIME_IDLE_SECONDS`（默认 1800s），仅在无 WebSocket/lease 时停止，数据保留 |
+| Runtime 失败自愈 | 记录进入 `FAILED` 后，普通 `ensure`（失败页每 3s 自动刷新走的就是它）在 `DSH_RUNTIME_FAILED_RETRY_SECONDS`（默认 60s）冷却后自动重启新 generation；冷却期内仍拒绝以防刷新风暴，显式 `admin runtime restart` 或 `/api/runtime/retry` 立即生效 |
 
 ## 9. 本地开发与容器隔离验证（Windows/Linux）
 

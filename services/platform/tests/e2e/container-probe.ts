@@ -190,6 +190,7 @@ function probeConfig(dataDir: string): { config: RuntimeConfig & { dataDir: stri
       memoryLimitMb: 512,
       pidsLimit: 256,
       maxConcurrentStarts: 2,
+      failedRetrySeconds: 60,
       urlBasePath: '',
       dataDir,
       realm: REALM,

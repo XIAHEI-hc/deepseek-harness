@@ -50,6 +50,19 @@ describe('loadPlatformConfig', () => {
     expect(config.runtime.publicAuthority).toBe('127.0.0.1:8080')
     expect(config.gateway.generateKeyPairIfMissing).toBe(true)
     expect(config.identity.internalApiKey).toBe('')
+    expect(config.runtime.failedRetrySeconds).toBe(60)
+  })
+
+  it('reads the failed-runtime retry cooldown from the environment', () => {
+    const config = loadPlatformConfig({
+      APP_ENV: 'development',
+      AUTH_MODE: 'mock',
+      DSH_PLATFORM_DATA_DIR: 'C:/tmp/dsh-platform',
+      DSH_PLATFORM_REPO_ROOT: 'C:/tmp/repo',
+      DSH_GATEWAY_PUBLIC_URL: 'http://127.0.0.1:8080',
+      DSH_RUNTIME_FAILED_RETRY_SECONDS: '120',
+    })
+    expect(config.runtime.failedRetrySeconds).toBe(120)
   })
 
   it('refuses Mock authentication in production', () => {

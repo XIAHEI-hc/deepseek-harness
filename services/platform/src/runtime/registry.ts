@@ -42,6 +42,8 @@ export interface RuntimeRecord {
   readonly lastErrorCode: string | null
   /** Epoch milliseconds of the last recorded user activity. */
   readonly lastActivityAt: number | null
+  /** Epoch milliseconds when the record entered FAILED; null in every other state. */
+  readonly failedAt: number | null
   /** Epoch milliseconds of first allocation. */
   readonly createdAt: number
   /** Epoch milliseconds of the last registry write. */
@@ -57,6 +59,7 @@ export interface RuntimeRecordPatch {
   readonly imageDigest?: string | null | undefined
   readonly lastErrorCode?: string | null | undefined
   readonly lastActivityAt?: number | null | undefined
+  readonly failedAt?: number | null | undefined
   readonly updatedAt?: number | undefined
 }
 
@@ -175,6 +178,7 @@ function toRecord(row: Record<string, unknown>): RuntimeRecord {
     imageDigest: readNullableText(row, 'image_digest'),
     lastErrorCode: readNullableText(row, 'last_error_code'),
     lastActivityAt: readNullableInteger(row, 'last_activity_at'),
+    failedAt: readNullableInteger(row, 'failed_at'),
     createdAt: readInteger(row, 'created_at'),
     updatedAt: readInteger(row, 'updated_at'),
   }
@@ -291,13 +295,14 @@ export class RuntimeRegistry {
       imageDigest: pick(patch.imageDigest, current.imageDigest),
       lastErrorCode: pick(patch.lastErrorCode, current.lastErrorCode),
       lastActivityAt: pick(patch.lastActivityAt, current.lastActivityAt),
+      failedAt: pick(patch.failedAt, current.failedAt),
       updatedAt: pick(patch.updatedAt, this.now()),
     }
     this.database
       .prepare(
         `UPDATE dsh_runtime_instances SET
           generation = ?, state = ?, desired_state = ?, runtime_id = ?, image_digest = ?,
-          last_error_code = ?, last_activity_at = ?, updated_at = ?
+          last_error_code = ?, last_activity_at = ?, failed_at = ?, updated_at = ?
          WHERE id = ?`,
       )
       .run(
@@ -308,6 +313,7 @@ export class RuntimeRegistry {
         next.imageDigest,
         next.lastErrorCode,
         next.lastActivityAt,
+        next.failedAt,
         next.updatedAt,
         next.id,
       )

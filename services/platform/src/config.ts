@@ -140,6 +140,8 @@ export interface RuntimeConfig {
   readonly pidsLimit: number
   /** Longest concurrent starts the supervisor performs at once. */
   readonly maxConcurrentStarts: number
+  /** Seconds a FAILED record rests before a plain `ensure` restarts it; 0 retries immediately. */
+  readonly failedRetrySeconds: number
   /** URL path prefix on the runtime that the gateway serves; empty means the whole origin. */
   readonly urlBasePath: string
 }
@@ -537,6 +539,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv = process.env): Platfo
       memoryLimitMb: parseInteger(readEnv(env, 'DSH_RUNTIME_MEMORY_MB', ''), 'DSH_RUNTIME_MEMORY_MB', 2048),
       pidsLimit: parseInteger(readEnv(env, 'DSH_RUNTIME_PIDS_LIMIT', ''), 'DSH_RUNTIME_PIDS_LIMIT', 512),
       maxConcurrentStarts: parseInteger(readEnv(env, 'DSH_RUNTIME_MAX_CONCURRENT_STARTS', ''), 'DSH_RUNTIME_MAX_CONCURRENT_STARTS', 4),
+      failedRetrySeconds: parseInteger(readEnv(env, 'DSH_RUNTIME_FAILED_RETRY_SECONDS', ''), 'DSH_RUNTIME_FAILED_RETRY_SECONDS', 60),
       urlBasePath: readEnv(env, 'DSH_RUNTIME_URL_BASE_PATH', ''),
     },
     gateway: {
