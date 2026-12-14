@@ -215,6 +215,25 @@ export class EmbedRuntime {
   }
 
   /**
+   * Report whether one subject holds a live embed session.
+   *
+   * Runtime capability calls carry no browser cookie, so the space surface uses
+   * this to tell an embed login apart from a signed but abandoned token.
+   * @param subject - W3 subject of the embed login.
+   * @param nowMs - current epoch milliseconds.
+   * @returns true when at least one session is unexpired and not revoked.
+   */
+  hasLiveSessionFor(subject: string, nowMs: number = Date.now()): boolean {
+    for (const session of this.sessions.values()) {
+      if (session.subject !== subject) continue
+      if (session.revokedAt !== undefined) continue
+      if (session.expiresAt <= nowMs) continue
+      return true
+    }
+    return false
+  }
+
+  /**
    * Revoke every grant and session for one PixLab auth session.
    * @param sessionRef - PixLab auth session reference.
    * @param reason - stable audit reason; not returned to the browser.

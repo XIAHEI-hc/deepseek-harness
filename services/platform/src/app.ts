@@ -105,6 +105,12 @@ export async function createPlatformApp(
         const state = findPlatformUserStateById(config.identity, userId)
         if (state === undefined) return {}
         const environment: Record<string, string> = {}
+        // Forward the deployment's model credential so a user runtime reaches the
+        // real provider instead of a mock stream.
+        const deepseekApiKey = process.env.DEEPSEEK_API_KEY
+        if (deepseekApiKey !== undefined && deepseekApiKey !== '') {
+          environment.DEEPSEEK_API_KEY = deepseekApiKey
+        }
         if (integrationReady && integration !== undefined) {
           environment.DSH_INTEGRATION_API_URL = runtimeApiUrl
           environment.DSH_INTEGRATION_CAPABILITY_TOKEN = integration.mintRuntimeToken(state.user, state.permissionVersion)

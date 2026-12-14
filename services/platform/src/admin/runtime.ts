@@ -13,9 +13,10 @@
 import { join } from 'node:path'
 import type { GatewayConfig, IdentityConfig, RuntimeConfig } from '../config.ts'
 import { ensureGatewayKeyPair } from '../config.ts'
-import { findPlatformUserById, findPlatformUserBySubject } from '../identity/lookup.ts'
+import { findPlatformUserById, findPlatformUserBySubject, findPlatformUserStateById } from '../identity/lookup.ts'
 import { createRuntimeManager } from '../runtime/manager.ts'
 import { RuntimeRegistry, type RuntimeRecord } from '../runtime/registry.ts'
+import { SpaceRuntimeCapability } from '../space/capability.ts'
 
 /** One runtime-status request. */
 export interface RuntimeStatusRequest {
@@ -163,6 +164,23 @@ export async function restartRuntime(request: RuntimeRestartRequest): Promise<Ru
   }
   const userId = selectedUserId({ ...request, all: false })
   if (userId === undefined) throw new Error('a user selector is required')
+  // Mirror the platform's per-user environment so an operator restart produces
+  // the same runtime the supervisor would: asset-space capability plus the
+  // deployment model credential.
+  const spaceCapability = new SpaceRuntimeCapability(request.runtime.spaceKeySecret)
+  const envForUser = (targetUserId: string): Readonly<Record<string, string>> => {
+    const state = findPlatformUserStateById(request.identity, targetUserId)
+    if (state === undefined) return {}
+    const environment: Record<string, string> = {
+      DSH_SPACE_API_URL: 'http://platform:8080',
+      DSH_SPACE_CAPABILITY_TOKEN: spaceCapability.mint(state.user, state.permissionVersion),
+    }
+    const deepseekApiKey = process.env.DEEPSEEK_API_KEY
+    if (deepseekApiKey !== undefined && deepseekApiKey !== '') {
+      environment.DEEPSEEK_API_KEY = deepseekApiKey
+    }
+    return environment
+  }
   const keys = ensureGatewayKeyPair(request.gateway)
   const manager = await createRuntimeManager(
     { ...request.runtime, dataDir: request.dataDir, realm: request.realm },
@@ -178,6 +196,7 @@ export async function restartRuntime(request: RuntimeRestartRequest): Promise<Ru
       publicOrigin: request.gateway.publicOrigin,
       publicAuthority: request.runtime.publicAuthority,
       dataDir: join(request.dataDir, 'runtime'),
+      envForUser,
     },
   )
   try {

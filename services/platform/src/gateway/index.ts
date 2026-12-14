@@ -619,7 +619,15 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
       sendApiError(response, 401, 'session-invalid')
       return
     }
-    if (!deps.identity.isSessionActive(`runtime:${claims.userId}`, claims.userId, claims.permissionVersion)) {
+    let live = deps.identity.isSessionActive(`runtime:${claims.userId}`, claims.userId, claims.permissionVersion)
+      || (deps.embed !== undefined && deps.embed.hasLiveSessionFor(claims.subject))
+    if (!live && config.embed.enabled) {
+      // Embedded deployments sign the user in through the parent app, and that
+      // embed session lives only in platform memory. A READY runtime is the
+      // durable signal that this user still expects work to run; logout stops it.
+      live = (await deps.runtime.status(claims.userId)).state === 'READY'
+    }
+    if (!live) {
       sendApiError(response, 401, 'session-invalid')
       return
     }
