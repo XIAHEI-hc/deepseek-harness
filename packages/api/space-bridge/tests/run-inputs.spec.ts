@@ -27,12 +27,13 @@ function item(alias: string, versionId: string, bytes: Buffer): RunInputManifest
 
 /** Fetch implementation serving one fixed body per version. */
 function fetcher(bodies: Record<string, Buffer>): typeof fetch {
-  return (async (input: string | URL | Request) => {
-    const versionId = String(input).split('/versions/')[1]?.split('/')[0] ?? ''
+  return async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const versionId = url.split('/versions/')[1]?.split('/')[0] ?? ''
     const body = bodies[versionId]
     if (body === undefined) return new Response('missing', { status: 404 })
     return new Response(new Uint8Array(body).buffer, { status: 200 })
-  }) as typeof fetch
+  }
 }
 
 describe('run input materialization', () => {
@@ -47,6 +48,18 @@ describe('run input materialization', () => {
     expect((await readFile(join(root, '.dsh-space-inputs/a02/spec.txt'))).toString()).toBe('beta')
     const info = await stat(join(root, '.dsh-space-inputs/a01/spec.txt'))
     expect(info.mode & 0o200).toBe(0)
+  })
+
+  it('replaces a previous read-only copy when the same alias is materialized again', async () => {
+    const root = await workspace()
+    const first = Buffer.from('alpha')
+    const second = Buffer.from('beta')
+    await materializeRunInputs(root, [item('a01', 'ver-1', first)], target, fetcher({ 'ver-1': first }))
+    expect((await stat(join(root, '.dsh-space-inputs/a01/spec.txt'))).mode & 0o200).toBe(0)
+    const copies = await materializeRunInputs(root, [item('a01', 'ver-2', second)], target, fetcher({ 'ver-2': second }))
+    expect(copies).toHaveLength(1)
+    expect((await readFile(join(root, '.dsh-space-inputs/a01/spec.txt'))).toString()).toBe('beta')
+    expect((await stat(join(root, '.dsh-space-inputs/a01/spec.txt'))).mode & 0o200).toBe(0)
   })
 
   it('refuses a digest mismatch before writing the copy', async () => {

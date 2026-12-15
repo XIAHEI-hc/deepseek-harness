@@ -96,6 +96,13 @@ interface StoredSession {
   revokedAt: number | undefined
 }
 
+interface StoredThreadRef {
+  readonly subject: string
+  readonly sessionRef: string
+  readonly sessionId: string
+  readonly expiresAt: number
+}
+
 /** Constructor budgets; all positive and bounded by the config loader. */
 export interface EmbedRuntimeOptions {
   readonly grantTtlMs: number
@@ -106,6 +113,10 @@ export interface EmbedRuntimeOptions {
 export class EmbedRuntime {
   private readonly grants = new Map<string, StoredGrant>()
   private readonly sessions = new Map<string, StoredSession>()
+  /** Opaque thread references the trusted inner app minted for one embed subject. */
+  private readonly threadRefs = new Map<string, StoredThreadRef>()
+  /** Stable reference per subject and Session so repeated reports do not mint duplicates. */
+  private readonly threadRefBySession = new Map<string, string>()
   private readonly grantTtlMs: number
   private readonly sessionTtlMs: number
   private revision = 0
@@ -201,9 +212,8 @@ export class EmbedRuntime {
    * @returns the session view, or undefined when absent, expired, or revoked.
    */
   resolve(token: string | undefined): EmbedSessionView | undefined {
-    if (token === undefined || token === '') return undefined
-    const session = this.sessions.get(hash(token))
-    if (session === undefined || session.revokedAt !== undefined || session.expiresAt <= Date.now()) return undefined
+    const session = this.liveSession(token)
+    if (session === undefined) return undefined
     return {
       embedSessionRef: session.embedSessionRef,
       subject: session.subject,
@@ -212,6 +222,54 @@ export class EmbedRuntime {
       revision: session.revision,
       expiresAt: session.expiresAt,
     }
+  }
+
+  /** @param token - raw embed session cookie. @returns the live stored session. */
+  private liveSession(token: string | undefined): StoredSession | undefined {
+    if (token === undefined || token === '') return undefined
+    const session = this.sessions.get(hash(token))
+    if (session === undefined || session.revokedAt !== undefined || session.expiresAt <= Date.now()) return undefined
+    return session
+  }
+
+  /**
+   * Mint or reuse an opaque thread reference for one Session of the live embed subject.
+   * @param token - raw embed session cookie.
+   * @param sessionId - Session the trusted inner app currently shows.
+   * @returns the opaque reference, or undefined without a live embed session.
+   */
+  mintThreadRef(token: string | undefined, sessionId: string): string | undefined {
+    const session = this.liveSession(token)
+    if (session === undefined) return undefined
+    const key = `${session.subject}\u0000${sessionId}`
+    const existing = this.threadRefBySession.get(key)
+    const stored = existing === undefined ? undefined : this.threadRefs.get(existing)
+    if (existing !== undefined && stored !== undefined && stored.expiresAt > Date.now()) return existing
+    const ref = randomToken()
+    this.threadRefs.set(ref, {
+      subject: session.subject,
+      sessionRef: session.sessionRef,
+      sessionId,
+      expiresAt: session.expiresAt,
+    })
+    this.threadRefBySession.set(key, ref)
+    return ref
+  }
+
+  /**
+   * Resolve an opaque thread reference for the live embed subject.
+   * @param token - raw embed session cookie.
+   * @param ref - opaque reference a parent sent back.
+   * @returns the Session id, or undefined for an unknown, foreign, expired, or revoked reference.
+   */
+  resolveThreadRef(token: string | undefined, ref: string): string | undefined {
+    const session = this.liveSession(token)
+    if (session === undefined) return undefined
+    const stored = this.threadRefs.get(ref)
+    if (stored === undefined) return undefined
+    if (stored.subject !== session.subject) return undefined
+    if (stored.expiresAt <= Date.now()) return undefined
+    return stored.sessionId
   }
 
   /**
@@ -256,6 +314,7 @@ export class EmbedRuntime {
         sessions += 1
       }
     }
+    this.dropThreadRefs(entry => entry.sessionRef === sessionRef)
     return { grants, sessions }
   }
 
@@ -277,7 +336,17 @@ export class EmbedRuntime {
         sessions += 1
       }
     }
+    this.dropThreadRefs(entry => entry.subject === subject)
     return { grants, sessions }
+  }
+
+  /** Remove thread references selected by one revocation, plus their per-Session lookup entries. */
+  private dropThreadRefs(selected: (entry: StoredThreadRef) => boolean): void {
+    for (const [ref, entry] of this.threadRefs) {
+      if (!selected(entry)) continue
+      this.threadRefs.delete(ref)
+      this.threadRefBySession.delete(`${entry.subject}\u0000${entry.sessionId}`)
+    }
   }
 
   /** Remove expired grants and sessions; safe to call on every request. */
@@ -288,6 +357,12 @@ export class EmbedRuntime {
     }
     for (const [key, session] of this.sessions) {
       if (session.expiresAt + 60_000 < now) this.sessions.delete(key)
+    }
+    for (const [ref, entry] of this.threadRefs) {
+      if (entry.expiresAt + 60_000 < now) {
+        this.threadRefs.delete(ref)
+        this.threadRefBySession.delete(`${entry.subject}\u0000${entry.sessionId}`)
+      }
     }
   }
 

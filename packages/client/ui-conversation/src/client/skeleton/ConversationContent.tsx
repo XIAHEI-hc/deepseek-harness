@@ -176,10 +176,15 @@ export function ConversationContent(props: ConversationContentProps) {
         : hero ? { placeholder: t('placeholder.hero') } : {}),
   })
 
+  const heroFallback = (
+    <>
+      <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} previewBadge={previewBadge} />
+      {heroWorkspaceRow}
+    </>
+  )
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
-      {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} previewBadge={previewBadge} />}
-      {hero && heroWorkspaceRow}
+      {hero && renderSlot('conversation.hero.home', {}, { fallback: heroFallback })}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
     </div>

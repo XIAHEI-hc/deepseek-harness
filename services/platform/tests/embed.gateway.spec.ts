@@ -53,11 +53,17 @@ describe('embed shell route', () => {
     expect(csp).toContain('frame-ancestors http://127.0.0.1:5173')
     expect(csp).toContain("default-src 'none'")
     const body = await response.text()
-    expect(body).toContain("message.type === 'HELLO'")
-    expect(body).toContain("message.type !== 'AUTH'")
+    expect(body).toContain("frame.type !== 'HELLO'")
+    expect(body).toContain("authState = 'pending'")
+    // The assistant must not rediscover the native app by matching its UI copy.
+    expect(body).not.toContain('clickNewChat')
+    expect(body).not.toContain('新建会话')
+    expect(body).not.toContain('querySelectorAll')
     expect(body).not.toContain('/api/v1/')
     expect(body).not.toContain('document.cookie')
     expect(body).toContain("fetch('/api/embed/v1/redeem'")
+    expect(body).toContain("fetch('/api/embed/v1/resolve'")
+    expect(body).toContain('dsh-embed-inner=')
   })
 
   it('serves the assistant shell and rejects non-GET requests', async () => {

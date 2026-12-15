@@ -5,6 +5,12 @@
   width: 100%;
 }
 
+/* The rail stacks the account trigger above Settings; the root takes one
+   control box so it cannot widen the shared footer flex container. */
+.rootRail {
+  width: 36px;
+}
+
 .anchor {
   display: block;
   width: 100%;

@@ -83,7 +83,7 @@ export function PlatformLauncher({
     </button>
   )
   return (
-    <div className={css.root} data-platform-identity-launcher>
+    <div className={clsx(css.root, !wide && css.rootRail)} data-platform-identity-launcher>
       {logoutFailures > 0 && (
         <Toast key={`logout-${String(logoutFailures)}`} text={t('error.logoutFailed')} onDone={() => { setLogoutFailures(0) }} />
       )}

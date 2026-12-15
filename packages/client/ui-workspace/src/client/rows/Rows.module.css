@@ -224,6 +224,25 @@
   margin-inline-end: -1px;
 }
 
+/* Equal titles in different scopes carry a short owning-project chip; the
+   row title attribute keeps both full names for hover and assistive reading. */
+.context {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38%;
+  margin-right: 8px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pinIndicator {
   display: inline-flex;
   flex: none;

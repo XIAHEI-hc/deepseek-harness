@@ -23,8 +23,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
   FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
-  IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
-  Tooltip, useModalLayer, writeClipboard,
+  IconPanelLeftOutlineRegular, IconPinFillRegular, Menu, MenuItemButton, ShortcutKeys, Toast,
+  Tooltip, focusWithoutRing, isBehindModal, isDarwinDesktop, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
@@ -37,6 +37,8 @@ import css from './SidebarRoot.module.css'
 
 /** Wide-content unmount delay; matches the 150ms wide-content fade-out. */
 const COLLAPSE_SETTLE_MS = 150
+/** Global panel that stays in the V2 navigation row; every other panel lives under More. */
+const W3_TOP_PANEL_ID = 'space'
 
 /** Format complete-build metadata for the local brand badge. */
 function localBuildVersion(): string | undefined {
@@ -139,6 +141,69 @@ function PanelMoreMenu({ wide, label, entries, onOpen, onPinnedChange, trackEntr
   )
 }
 
+type W3PanelMoreMenuProps = {
+  readonly wide: boolean
+  readonly label: string
+  readonly panels: readonly SidebarPanelMetadata[]
+  readonly activePanelId: SidebarPanelMetadata['id'] | null
+  readonly onOpen: (id: string) => void
+  readonly onPinnedChange: (id: string, pinned: boolean) => void
+  readonly onDismiss: () => void
+  readonly trackEntryClick: InjectFace<SidebarRootInjected>['trackEntryClick']
+  readonly renderSlot: SidebarRootComponentProps['renderSlot']
+  readonly renderFactorySlot: SidebarRootComponentProps['renderFactorySlot']
+}
+
+/** W3 More launcher: every non-top panel row is rendered directly, while the existing action slot contributes install/create rows. */
+function W3PanelMoreMenu({
+  wide, label, panels, activePanelId, onOpen, onPinnedChange, onDismiss, trackEntryClick, renderSlot, renderFactorySlot,
+}: W3PanelMoreMenuProps) {
+  const [open, setOpen] = useState(false)
+  const dismiss = (): void => {
+    setOpen(false)
+    onDismiss()
+  }
+  return (
+    <Menu open={open} onClose={() => { setOpen(false) }} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
+      anchor={(
+        <Tooltip label={label} delayMs={500} disabled={wide}>
+          <button type="button" className={css.panelRow} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+            onClick={() => {
+              trackEntryClick({ menu_name: 'more', position: 'sidebar' })
+              setOpen(value => !value)
+            }}>
+            <span className={css.panelGlyph} aria-hidden="true"><IconAppsAddOutlineRegular size={wide ? 16 : 18} /></span>
+            {wide && <span className={clsx(css.panelTitle, css.wide)}>{label}</span>}
+          </button>
+        </Tooltip>
+      )}>
+      {panels.map(panel => (
+        <MenuItemButton
+          key={panel.id}
+          current={panel.id === activePanelId}
+          icon={(
+            <span className={css.panelGlyph} aria-hidden="true">
+              {renderFactorySlot('sidebar.panel.icon', { id: panel.id, size: 16, active: panel.id === activePanelId })}
+            </span>
+          )}
+          onSelect={() => {
+            dismiss()
+            onOpen(panel.id)
+          }}
+        >
+          {panel.label}
+        </MenuItemButton>
+      ))}
+      {renderSlot('sidebar.panellist.actions', {
+        entries: [],
+        onOpen: (id) => { dismiss(); onOpen(id) },
+        onPinnedChange,
+        onDismiss: dismiss,
+      })}
+    </Menu>
+  )
+}
+
 /**
  * Render the sidebar column shell.
  * @param props - composed slot props (runtime share + injected callbacks, contract/slots.ts).
@@ -160,6 +225,7 @@ export function SidebarRoot({
   useEntryActions,
   useShortcuts,
   usePanelInfo,
+  useW3WebV2,
   t,
   renderSlot,
   renderFactorySlot,
@@ -168,6 +234,7 @@ export function SidebarRoot({
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
   const hasEntryActions = useEntryActions(registered => registered)
+  const w3WebV2 = useW3WebV2(value => value)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   // A page whose access snapshot excludes starting a Session offers no New Session affordance.
@@ -192,6 +259,13 @@ export function SidebarRoot({
   const openNewSession = (): void => {
     trackEntryClick({ menu_name: 'new_session', position: windowsTitlebar && collapsed ? 'titlebar' : 'sidebar' })
     startSession()
+  }
+  const spacePanel = panels.find(panel => panel.id === W3_TOP_PANEL_ID)
+  const openMorePanel = (id: string): void => {
+    const entry = officialEntry(id)
+    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
+    const panel = panels.find(candidate => candidate.id === id)
+    if (panel !== undefined) selectPanel(panel.id)
   }
   // The Windows caption menus occupy the strip to the right of these controls
   // (that is what --dsh-windows-menu-start reserves), so a right-side bubble
@@ -384,7 +458,42 @@ export function SidebarRoot({
           className={css.scrollArea}
           data-sidebar-scrollport={wide ? '' : undefined}
         >
-          {panels.length > 0 && (
+          {w3WebV2 ? (
+            <nav className={css.panelList} aria-label={t('panels.label')}>
+              {renderSlot('sidebar.w3.nav.before', { wide })}
+              {spacePanel !== undefined && (
+                <PanelRow
+                  key={spacePanel.id}
+                  id={spacePanel.id}
+                  label={spacePanel.label}
+                  wide={wide}
+                  unpinLabel={t('panels.unpin', { name: spacePanel.label })}
+                  unpinTooltip={t('panels.unpinTooltip')}
+                  canUnpin={false}
+                  setPinned={setPinned}
+                  usePanelInfo={usePanelInfo}
+                  selectPanel={selectPanel}
+                  trackEntryClick={trackEntryClick}
+                  renderFactorySlot={renderFactorySlot}
+                />
+              )}
+              {renderSlot('sidebar.w3.nav.after', { wide })}
+              {(panels.length > 0 || hasEntryActions) && (
+                <W3PanelMoreMenu
+                  wide={wide}
+                  label={t('panels.more')}
+                  panels={panels.filter(panel => panel.id !== W3_TOP_PANEL_ID)}
+                  activePanelId={activePanelId}
+                  onOpen={openMorePanel}
+                  onPinnedChange={setPinned}
+                  onDismiss={() => {}}
+                  trackEntryClick={trackEntryClick}
+                  renderSlot={renderSlot}
+                  renderFactorySlot={renderFactorySlot}
+                />
+              )}
+            </nav>
+          ) : panels.length > 0 && (
             <nav className={css.panelList} aria-label={t('panels.label')}>
               {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
                 <PanelRow
@@ -408,12 +517,7 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={(id) => {
-                    const entry = officialEntry(id)
-                    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
-                    const panel = panels.find(candidate => candidate.id === id)
-                    if (panel !== undefined) selectPanel(panel.id)
-                  }}
+                  onOpen={openMorePanel}
                   onPinnedChange={setPinned}
                   trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}

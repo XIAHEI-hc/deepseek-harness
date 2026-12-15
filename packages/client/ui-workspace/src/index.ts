@@ -13,6 +13,9 @@ export type Config = WorkspaceNavigationConfig
 /** Live Workspace navigation preferences projected to the browser. */
 export const Config = z.object({
   recentViewLimit: z.natural().default(10).volatile(),
+  // W3 Web V2 presentation is opt-in; the platform overlay sets it for W3
+  // runtimes only, so personal Web and every other surface keep the old UI.
+  w3WebV2: z.boolean().default(false).volatile(),
 })
 
 /** Register the browser plugin without Host behavior. */

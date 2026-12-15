@@ -29,7 +29,7 @@ export type { ArchiveOutcome, ArchiveTarget, PresentedEvent, PresentedFileRef } 
 export const name = 'space-bridge'
 
 /** No Cordis service is required; the bridge listens on the session event bus. */
-export const inject = ['workspaceRegistry'] as const
+export const inject = ['workspaceRegistry']
 
 /** Platform connection and delivery limits. */
 export interface Config {

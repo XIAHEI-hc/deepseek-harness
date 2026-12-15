@@ -29,7 +29,7 @@ The plugin requires the `slots` and `locale` services. It contributes `settings.
 
 ### The platform entry
 
-The entry renders only while the platform user is signed in. It shows the W3 display name, the work id as `W3 · <uid>`, and a generated initial avatar; no third-party image source is read. The collapsed rail keeps the avatar alone with the user's name and work id as its accessible name.
+The entry renders only while the platform user is signed in. It shows the W3 display name, the work id as `W3 · <uid>`, and a generated initial avatar; no third-party image source is read. The collapsed rail keeps the avatar alone with the user's name and work id as its accessible name. Its root narrows to a single 36px control box in the rail so it stacks with the settings launcher inside the 56px column instead of widening the shared footer.
 
 The menu has four entries:
 

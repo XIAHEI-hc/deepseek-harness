@@ -24,7 +24,11 @@ const row = (id: string, main = false): SessionSummary => ({
   id: sid(id), title: id, displayTitle: id, cwd: `/workspace/${id}`, blank: false,
   running: false, updatedAt: 0, retainedBy: main ? { mainView: 1 } : {},
 })
-async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutPlatform = 'macos') {
+async function bench(
+  runtime: 'web' | 'desktop' = 'desktop',
+  platform: ShortcutPlatform = 'macos',
+  w3: { readonly openW3Search?: () => void; readonly w3SearchWeb?: boolean } = {},
+) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   const registry = new ShortcutRegistry(runtime, platform)
@@ -64,7 +68,8 @@ async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutP
   const markSession = vi.fn()
   const fiber = ctx.plugin((scoped) => {
     installWorkspaceShortcuts(scoped, navigation, controls,
-      (id) => { void navigation.archiveSession(id) }, reportForkFailure, markSession)
+      (id) => { void navigation.archiveSession(id) }, reportForkFailure, markSession,
+      w3.openW3Search, w3.w3SearchWeb ?? false)
   })
   await fiber.await()
   const select = (id: string) => { list.set({ ...list.getSnapshot(), byId: {
@@ -96,6 +101,19 @@ describe('workspace shortcut ownership', () => {
     expect(b.registry.dispatch(gesture, { ...context, modal: 'settings' }, vi.fn()).status).toBe('blocked')
     expect(b.registry.dispatch(gesture, { ...context, modal: 'sidebar' }, vi.fn()).status).toBe('handled')
     expect(b.commands.get(id)!.modals).toContain('sidebar')
+  })
+
+  it('binds the V2 Web search to the primary K and opens the W3 dialog from the legacy request', async () => {
+    const openW3Search = vi.fn()
+    const b = await bench('web', 'windows', { openW3Search, w3SearchWeb: true })
+    const search = b.registry.catalog.getSnapshot().find(row => row.id === 'session.search')
+    expect(search?.aria).toBe('Control+K')
+    const consume = vi.fn()
+    expect(b.registry.dispatch(key('KeyK', { control: true, meta: false }), context, consume).status).toBe('handled')
+    expect(openW3Search).toHaveBeenCalledOnce()
+    expect(b.controls.state.getSnapshot().searchRequest).toBe(1)
+    // The personal Web default stays on the three-key combination for callers that do not enable V2.
+    expect(b.registry.dispatch(key('KeyK', { control: true, meta: false, alt: true }), context, consume).status).toBe('pass')
   })
 
   it('registers commands with Desktop and Web defaults and removes registrations with the plugin', async () => {

@@ -23,6 +23,13 @@ import {
   type SessionResourceRecordPage,
   type SessionResourceStatus,
 } from './session-resources.ts'
+import {
+  encodeProjectOutputCursor,
+  type ProjectOutputCursor,
+  type ProjectOutputPosition,
+  type ProjectOutputRecord,
+  type ProjectOutputRecordPage,
+} from './project-outputs.ts'
 import type {
   AssetStatus,
   BindingScope,
@@ -965,6 +972,56 @@ export class SpaceStore {
       )
       .all(ownerId, sessionId, after?.createdAt ?? null, after?.createdAt ?? '', after?.createdAt ?? '', after?.key ?? '', limit + 1)
     return this.sessionRecordPage(rows, limit, ownerId, sessionId, 'output', row => mapSessionOutput(row, sessionId))
+  }
+
+  /**
+   * List formal outputs of the conversations accounted to one trusted project,
+   * newest archival event first.
+   *
+   * The caller resolves the project and its current conversation ids guardedly;
+   * this query only reads rows whose owner and session both pass that resolution.
+   * @param ownerId - owning user.
+   * @param projectId - trusted project identity encoded into the continuation cursor.
+   * @param sessionIds - conversations the Host currently accounts to the project.
+   * @param limit - largest page.
+   * @param after - last row of the previous page, or undefined for the first page.
+   * @returns one project-output page and its opaque continuation cursor.
+   */
+  projectOutputs(
+    ownerId: string,
+    projectId: string,
+    sessionIds: readonly string[],
+    limit: number,
+    after: ProjectOutputPosition | undefined,
+  ): ProjectOutputRecordPage {
+    if (sessionIds.length === 0) return { items: [], nextCursor: null }
+    const placeholders = sessionIds.map(() => '?').join(', ')
+    const rows = this.database
+      .prepare(
+        `SELECT o.session_id, o.event_key AS resource_key, o.event_key, o.seq, o.item_index, o.name, o.mime, o.size, o.sha256, o.state,
+                o.asset_id, o.version_id, o.created_at, a.status AS asset_status
+         FROM space_outbox o
+         LEFT JOIN space_assets a ON a.owner_id = o.owner_id AND a.id = o.asset_id
+         WHERE o.owner_id = ? AND o.source = 'delivery' AND o.session_id IN (${placeholders})
+           AND (? IS NULL OR o.created_at < ? OR (o.created_at = ? AND o.event_key < ?))
+         ORDER BY o.created_at DESC, o.event_key DESC
+         LIMIT ?`,
+      )
+      .all(
+        ownerId,
+        ...sessionIds,
+        after?.createdAt ?? null, after?.createdAt ?? '', after?.createdAt ?? '', after?.key ?? '',
+        limit + 1,
+      )
+    const page = rows.slice(0, limit)
+    const items: ProjectOutputRecord[] = page.map(row => {
+      const sessionId = text(row, 'session_id')
+      return { ...mapSessionOutput(row, sessionId), sessionId }
+    })
+    const last = items[items.length - 1]
+    if (rows.length <= limit || last === undefined) return { items, nextCursor: null }
+    const cursor: ProjectOutputCursor = { ownerId, projectId, createdAt: last.createdAt, key: last.resourceKey }
+    return { items, nextCursor: encodeProjectOutputCursor(cursor) }
   }
 
   /**

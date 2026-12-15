@@ -294,6 +294,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.hero.frame': { kind: 'hoc'; scope: 'root'; owner: HeroFrameOwnerProps }
     /** Brand mark shown before the blank-session headline. */
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
+    /**
+     * Full replacement for the blank-session hero chrome (brand headline and workspace row);
+     * an occupant owns the home content while the composer stays mounted below it.
+     */
+    'conversation.hero.home': { kind: 'single'; scope: 'session-maybe' }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
@@ -385,6 +390,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
+        'conversation.hero.home': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
       }

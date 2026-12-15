@@ -104,6 +104,20 @@ export interface IWorkspaces {
    */
   readProjectFile(workspaceId: WorkspaceId, fileId: string): Promise<ProjectFileContentValue>
   /**
+   * Read the Host-persisted project instructions for one Workspace before a save
+   * decides whether another window changed them.
+   * @param workspaceId - target Workspace.
+   * @returns current instructions and revision.
+   */
+  readProjectInstructions(workspaceId: WorkspaceId): Promise<{ readonly instructions: string; readonly revision: number }>
+  /**
+   * Replace one Workspace's project instructions.
+   * @param workspaceId - target Workspace.
+   * @param instructions - new project instructions; empty clears them.
+   * @returns the committed Workspace.
+   */
+  setInstructions(workspaceId: WorkspaceId, instructions: string): Promise<WorkspaceView>
+  /**
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
    * @param title - new display title.
@@ -217,6 +231,23 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.readProjectFile({ workspaceId, fileId })
     if (!result.ok) throw commandError('project file read', result.error)
     return result.value
+  }
+
+  async readProjectInstructions(workspaceId: WorkspaceId): Promise<{ readonly instructions: string; readonly revision: number }> {
+    const result = await this.model.refresh()
+    if (!result.ok) throw commandError('instructions read', result.error)
+    const workspace = result.value.items.find(item => item.workspaceId === workspaceId)
+    if (workspace === undefined) throw new Error('workspace instructions read failed: workspace/not-found')
+    return {
+      instructions: workspace.instructions ?? '',
+      revision: workspace.instructionsRevision ?? 0,
+    }
+  }
+
+  async setInstructions(workspaceId: WorkspaceId, instructions: string): Promise<WorkspaceView> {
+    const result = await this.model.setInstructions(workspaceId, instructions)
+    if (!result.ok) throw commandError('instructions', result.error)
+    return result.value.workspace
   }
 
   async rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView> {

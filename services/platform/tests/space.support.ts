@@ -59,7 +59,7 @@ export class FakeScopeResolver implements SpaceScopeResolver {
     const registered = this.projects.get(input.projectId)
     if (registered !== undefined) return registered
     if (this.strict) return undefined
-    return { ownerId: input.ownerId, projectId: input.projectId, workspaceId: 'ws-1', state: 'active' }
+    return { ownerId: input.ownerId, projectId: input.projectId, workspaceId: 'ws-1', sessionIds: [], state: 'active' }
   }
 }
 

@@ -31,6 +31,8 @@ export interface TrustedProjectScope {
   readonly ownerId: string
   readonly projectId: string
   readonly workspaceId: string
+  /** Conversation ids the Host currently accounts to this project. */
+  readonly sessionIds: readonly string[]
   readonly state: 'active' | 'archived' | 'deleted'
 }
 

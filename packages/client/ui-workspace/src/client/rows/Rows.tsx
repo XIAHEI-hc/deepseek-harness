@@ -518,7 +518,7 @@ export function SearchResultItem({
  */
 export function SessionNodeItem({
   node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener,
-  useContextMenu, onReveal, drag, home, useSessionAccess, t,
+  useContextMenu, onReveal, drag, home, contextLabel, showContextLabel = false, useSessionAccess, t,
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
   renderFactorySlot: WorkspaceBrowserProps['renderFactorySlot']
@@ -535,6 +535,10 @@ export function SessionNodeItem({
   drag?: RowDragProps | undefined
   /** Host account home; POSIX home-rooted hover paths display as `~`. */
   home?: string | undefined
+  /** Short owning project or personal label exposed as the row's full-name tooltip. */
+  contextLabel?: string | undefined
+  /** Also show the short context label inside the row when equal titles appear in different scopes. */
+  showContextLabel?: boolean | undefined
   t: RowTranslate
 } & Pick<WorkspaceBrowserProps, 'useSessionAccess'> & PropsRenderSlots<
   | 'sidebar.workspaces.session.row.action'
@@ -586,6 +590,7 @@ export function SessionNodeItem({
       role="treeitem"
       aria-selected={selected}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
+      title={contextLabel === undefined ? undefined : `${title} · ${contextLabel}`}
       tabIndex={0}
 
       onClick={() => { onOpen(node.id) }}
@@ -656,6 +661,9 @@ export function SessionNodeItem({
       >
         {title}
       </MarqueeText>
+      {showContextLabel && contextLabel !== undefined && (
+        <span className={css.context} title={contextLabel}>{contextLabel}</span>
+      )}
       {/* Blank rows have no first prompt, so neither trailing details nor
           actions for existing content are available. */}
       {!row.blank && (

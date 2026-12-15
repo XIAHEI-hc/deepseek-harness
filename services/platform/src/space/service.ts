@@ -23,6 +23,13 @@ import { SpacePolicy, type SpaceScopeResolver } from './policy.ts'
 import { SpaceOutboxWorker, deliveryEventKey, type StageDeliveryInput, type StageDeliveryResult } from './outbox.ts'
 import { SpaceStore, type AssetListFilter, type RunInputRow, type SpaceSelectionRow } from './store.ts'
 import { decodeSessionResourceCursor, projectSessionResourcePage, type SessionResourcesQuery, type SessionResourcesView } from './session-resources.ts'
+import {
+  decodeProjectOutputCursor,
+  projectProjectOutput,
+  type ProjectOutputPosition,
+  type ProjectOutputsQuery,
+  type ProjectOutputsView,
+} from './project-outputs.ts'
 import type { SpaceOriginView } from './types.ts'
 import type {
   SpaceAssetView,
@@ -296,6 +303,48 @@ export class SpaceService {
       draftSources,
       counts: this.store.sessionResourceCounts(actor.ownerId, scope.sessionId, now),
     }
+  }
+
+  /**
+   * List the formal outputs of the conversations a trusted project currently accounts.
+   *
+   * The Host resolves the project and its member conversations from the owning
+   * runtime before any archive row is read. Rows keep their fixed version and
+   * origin; pagination is newest first and the cursor is bound to the owner and
+   * project, so it cannot be replayed against another listing.
+   * @param actor - authenticated actor.
+   * @param projectId - project id claimed by the browser.
+   * @param query - validated page size and optional continuation cursor.
+   * @returns the project-output page and its next cursor.
+   * @throws {SpaceError} `not-found` for an unknown or foreign project, `bridge-unavailable` when the runtime cannot answer,
+   * `invalid-request` for a cursor minted for another owner or project.
+   */
+  async projectOutputs(actor: SpaceActor, projectId: string, query: ProjectOutputsQuery): Promise<ProjectOutputsView> {
+    this.assertEnabled()
+    const scope = await this.policy.project(actor.ownerId, projectId)
+    const after = query.cursor === undefined ? undefined : this.projectOutputCursor(actor, scope.projectId, query.cursor)
+    const page = this.store.projectOutputs(actor.ownerId, scope.projectId, scope.sessionIds, query.limit, after)
+    return {
+      projectId: scope.projectId,
+      items: page.items.map(projectProjectOutput),
+      nextCursor: page.nextCursor,
+    }
+  }
+
+  /**
+   * Decode one project-output cursor and refuse a token minted for another owner or project.
+   * @param actor - authenticated actor.
+   * @param projectId - trusted project id.
+   * @param raw - browser cursor token.
+   * @returns the keyset position.
+   * @throws {SpaceError} `invalid-request` for an unrecognized or mismatched cursor.
+   */
+  private projectOutputCursor(actor: SpaceActor, projectId: string, raw: string): ProjectOutputPosition {
+    const decoded = decodeProjectOutputCursor(raw)
+    if (decoded === undefined || decoded.ownerId !== actor.ownerId || decoded.projectId !== projectId) {
+      throw new SpaceError('invalid-request', 400, 'The cursor is not valid for this listing.')
+    }
+    return { createdAt: decoded.createdAt, key: decoded.key }
   }
 
   /**

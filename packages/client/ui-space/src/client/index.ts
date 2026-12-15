@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { W3AssetSearchProvider } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -24,6 +24,7 @@ import { DeliverySpaceAction, type DeliverySpaceFace } from './DeliverySpaceActi
 import { ComposerSpacePicker, type ComposerSpacePickerFace } from './ComposerSpacePicker.tsx'
 import { SessionOutputs } from './SessionOutputs.tsx'
 import { SessionSources } from './SessionSources.tsx'
+import { ProjectOutputs, type ProjectOutputsFace } from './ProjectOutputs.tsx'
 import type { SessionResourceSectionFace } from './SessionResourceDetail.tsx'
 import { createSessionResourcesStore } from './session-resource-store.ts'
 import { SessionResourceLoader } from './session-resource-loader.ts'
@@ -87,6 +88,23 @@ export function apply(ctx: ClientContext): void {
     sessionResources: (sessionId, query) => api.sessionResources(brandString<SessionId>(sessionId), query),
   })
   ctx.effect(() => () => { resourceLoader.dispose() }, 'ui-space: conversation resources loader')
+  const assetSearchProvider: W3AssetSearchProvider = {
+    search: async (query, limit, signal) => {
+      const capabilities = await api.capabilities()
+      signal.throwIfAborted()
+      if (!capabilities.enabled) return { items: [], unavailable: true }
+      const page = await api.assets({ q: query, status: 'ready', limit }, undefined)
+      signal.throwIfAborted()
+      return {
+        items: page.items.map(asset => ({ assetId: asset.id, versionId: asset.version.id, name: asset.name })),
+      }
+    },
+    openAsset: (assetId, versionId) => {
+      pendingLaunch = { assetId, versionId }
+      ctx.get('layout')?.selectPanel(brandString<MainPanelId>(PANEL_ID))
+    },
+  }
+  ctx.provide('w3AssetSearch', assetSearchProvider)
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
     id: PANEL_ID,
@@ -167,6 +185,58 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: face,
   }, SpacePage))
+  /** Locate one event's turn in the currently open conversation, if its chat is loaded. */
+  const locateTurn = (origin: { readonly sessionId: string; readonly eventSeq: number }): boolean => {
+    const conversation = ctx.get('uiConversation')
+    if (conversation === undefined) return false
+    try {
+      const binding = conversation.binding(brandString<SessionId>(origin.sessionId))
+      const snapshot = binding.target('chat').getSnapshot()
+      if (snapshot === undefined) return false
+      let target: number | undefined
+      for (const key of snapshot.order) {
+        const node = snapshot.nodes.get(key)
+        if (node === undefined) continue
+        const location = node.location
+        if (location.kind !== 'turn' && location.kind !== 'step') continue
+        const start = location.turn.start
+        const end = location.turn.end
+        if (start === undefined) continue
+        if (start.seq <= origin.eventSeq && (end === undefined || origin.eventSeq <= end.seq)) {
+          target = location.turn.turn
+          break
+        }
+      }
+      if (target === undefined) return false
+      const turnElements = [...document.querySelectorAll(`[data-chat-turn="${String(target)}"]`)]
+      if (turnElements.length === 0) return false
+      // Attach artifacts live on the Turn's tail card; prefer that source message
+      // over highlighting every context and process row in the Turn.
+      const tails = turnElements.filter(element => element.getAttribute('data-chat-flow-kind') === 'turn-tail')
+      const messages = turnElements.filter((element) => {
+        const kind = element.getAttribute('data-chat-flow-kind')
+        return kind === 'tool-call' || kind === 'assistant-step' || kind === 'user'
+      })
+      const targets = tails.length > 0 ? tails : messages.length > 0 ? [messages[messages.length - 1] as Element] : []
+      if (targets.length === 0) return false
+      for (const element of targets) {
+        element.scrollIntoView({ block: 'center' })
+        if (element instanceof HTMLElement) {
+          element.dataset.chatLocated = ''
+          element.animate(
+            [{ backgroundColor: 'transparent' }, { backgroundColor: 'var(--dsw-alias-bg-accent, transparent)' }, { backgroundColor: 'transparent' }],
+            { duration: 1600 },
+          )
+          window.setTimeout(() => { delete element.dataset.chatLocated }, 4500)
+        }
+      }
+      return true
+    } catch (error) {
+      void error
+      return false
+    }
+  }
+
   /**
    * Build the full face of one section: guarded loading plus the fixed-version
    * actions and the Conversation-shell locate seat.
@@ -192,48 +262,42 @@ export function apply(ctx: ClientContext): void {
       resourceLoader.invalidate(sessionId)
       return result
     },
-    locate: (origin) => {
-      const conversation = ctx.get('uiConversation')
-      if (conversation === undefined) return false
+    locate: origin => locateTurn(origin),
+  })
+  const projectOutputsFace = (): ProjectOutputsFace => ({
+    load: (workspaceId, cursor) => api.projectOutputs(workspaceId, cursor),
+    downloadUrl: versionId => api.downloadUrl(versionId),
+    locate: async (sessionId, eventSeq) => {
+      const deadline = Date.now() + 8_000
+      while (Date.now() < deadline) {
+        if (locateTurn({ sessionId, eventSeq })) return true
+        await new Promise(resolve => setTimeout(resolve, 150))
+      }
+      return false
+    },
+    reuse: async (versionId, workspaceId) => {
+      // ui-space can activate before the workspace controller and navigation
+      // services; read them at the action, not at plugin apply.
+      const navigation = uiWorkspace ?? ctx.get('uiWorkspace')
+      const controller = workspaces ?? ctx.get('workspaces')
+      if (navigation === undefined || controller === undefined) return false
+      const target = controller.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+      if (target === undefined) return false
       try {
-        const binding = conversation.binding(brandString<SessionId>(origin.sessionId))
-        const snapshot = binding.target('chat').getSnapshot()
-        if (snapshot === undefined) return false
-        let target: number | undefined
-        for (const key of snapshot.order) {
-          const node = snapshot.nodes.get(key)
-          if (node === undefined) continue
-          const location = node.location
-          if (location.kind !== 'turn' && location.kind !== 'step') continue
-          const start = location.turn.start
-          const end = location.turn.end
-          if (start === undefined) continue
-          if (start.seq <= origin.eventSeq && (end === undefined || origin.eventSeq <= end.seq)) {
-            target = location.turn.turn
-            break
-          }
-        }
-        if (target === undefined) return false
-        const elements = [...document.querySelectorAll(`[data-chat-turn="${String(target)}"]`)]
-        if (elements.length === 0) return false
-        for (const element of elements) {
-          element.scrollIntoView({ block: 'center' })
-          if (element instanceof HTMLElement) {
-            element.dataset.chatLocated = ''
-            element.animate(
-              [{ backgroundColor: 'transparent' }, { backgroundColor: 'var(--dsw-alias-bg-accent, transparent)' }, { backgroundColor: 'transparent' }],
-              { duration: 1600 },
-            )
-            window.setTimeout(() => { delete element.dataset.chatLocated }, 4500)
-          }
-        }
+        await navigation.openWorkspace(target.workspaceId, (sessionId) => {
+          void api.addSelections(sessionId, [versionId]).catch(() => undefined)
+        })
         return true
-      } catch (error) {
-        void error
+      } catch {
         return false
       }
     },
   })
+  ctx.slots.inject('w3.project.outputs', () => ctx.slots.register({
+    name: 'w3.project.outputs',
+    locale: NS,
+    inject: projectOutputsFace,
+  }, ProjectOutputs))
   ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
     name: 'conversation.session.panel.section',
     id: 'space-outputs',

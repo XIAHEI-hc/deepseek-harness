@@ -196,6 +196,45 @@ export class TestWorkspaces implements IWorkspaces {
   }
 
   /**
+   * Read a Workspace's instructions from the test snapshot (recorded).
+   * @param workspaceId - target workspace.
+   * @returns the snapshot's instructions and revision.
+   */
+  async readProjectInstructions(workspaceId: WorkspaceId): Promise<{ readonly instructions: string; readonly revision: number }> {
+    this.calls.push({ method: 'readProjectInstructions', args: [workspaceId] })
+    const stub = this.stubs.get('readProjectInstructions')
+    if (stub !== undefined) {
+      return await (stub(workspaceId) as Promise<{ readonly instructions: string; readonly revision: number }>)
+    }
+    const workspace = this.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+    return {
+      instructions: workspace?.instructions ?? '',
+      revision: workspace?.instructionsRevision ?? 0,
+    }
+  }
+
+  /**
+   * Replace a Workspace's project instructions (recorded). The default echoes a minimal view.
+   * @param workspaceId - target workspace.
+   * @param instructions - new project instructions.
+   * @returns the updated view.
+   */
+  async setInstructions(workspaceId: WorkspaceId, instructions: string): Promise<WorkspaceView> {
+    this.calls.push({ method: 'setInstructions', args: [workspaceId, instructions] })
+    const stub = this.stubs.get('setInstructions')
+    if (stub !== undefined) return await (stub(workspaceId, instructions) as Promise<WorkspaceView>)
+    return {
+      workspaceId,
+      title: '',
+      path: '',
+      instructions,
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+  }
+
+  /**
    * Rename a Workspace (recorded). The default echoes a minimal view.
    * @param workspaceId - target workspace.
    * @param title - new title.
