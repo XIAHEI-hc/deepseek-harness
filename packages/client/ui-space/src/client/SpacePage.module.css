@@ -177,8 +177,11 @@
 
 .deliveryAction {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  max-width: 100%;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-s-14);
 }

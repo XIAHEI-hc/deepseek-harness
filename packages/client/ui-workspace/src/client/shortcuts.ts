@@ -55,6 +55,8 @@ export function createWorkspaceShortcutControls(): WorkspaceShortcutControls {
  * @param archiveSession - shared archive action, including running-work confirmation and notices.
  * @param reportForkFailure - publish a classified failure through the frame-wide notice channel.
  * @param markSession - shared reading action; only failed writes raise a notice.
+ * @param openW3Search - optional V2 search opener; called beside the legacy request only while V2 is active.
+ * @param w3SearchWeb - whether the boot-time V2 composition binds search to Ctrl/Cmd+K on Web.
  */
 export function installWorkspaceShortcuts(
   ctx: Context,
@@ -63,6 +65,8 @@ export function installWorkspaceShortcuts(
   archiveSession: (sessionId: SessionId) => void,
   reportForkFailure: (reason: 'unavailable' | 'failed') => void,
   markSession: (sessionId: SessionId, unread: boolean) => void,
+  openW3Search?: () => void,
+  w3SearchWeb = false,
 ): void {
   const t = ctx.locale.bind('workspace')
   const current = () => Object.values(ctx.sessions.list.getSnapshot().byId)
@@ -82,8 +86,9 @@ export function installWorkspaceShortcuts(
   }
   register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary'], ['primary', 'alt'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
-  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary', 'alt'],
-    () => ({ status: 'handled', run: controls.search }))
+  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'],
+    w3SearchWeb ? ['primary'] : ['primary', 'alt'],
+    () => ({ status: 'handled', run: () => { controls.search(); openW3Search?.() } }))
   register('workspace.add', () => t('workspace.add'), ['add workspace', 'open folder'], 'KeyO', ['primary'], ['primary', 'alt'],
     () => {
       const reason = addReason()

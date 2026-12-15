@@ -69,7 +69,26 @@ PixLab 是**父页面**（trusted parent），DSH 是**被嵌入的子页面**�
 `AUTH_OK` 之后的两种收尾（`page.ts`）：
 
 - **workspace 模式**：120ms 后 `location.replace('/')`，进入 DSH 原生界面，后续请求带 `dsh_embed_session`。
-- **assistant 模式**：在壳内再嵌一个 `/` 的 iframe，并轮询点击「新建会话」，供右侧助手面板使用。
+- **assistant 模式**：在壳内再嵌一个 `/` 的 iframe，并在 URL fragment 中写入只属于这一层同源信道的随机 channel：`/#dsh-embed-inner=<channel>`。内层 DSH 客户端在身份快照与 Workspace/Session 列表就绪后向壳发送 `INNER_READY`；壳随后才转发导航，不再查找或点击任何中文按钮。
+
+同源内层信道（`dsh.embed.inner`，v1）只接受壳与本页 iframe 之间通过 `event.source`、`event.origin` 与 channel 精确匹配的消息：
+
+| 方向 | 消息 | 行为 |
+|---|---|---|
+| 壳 → 内层 | `NAVIGATE {requestId, action: "open", sessionId}` | 内层用当前已授权的 Session 快照校验 `sessionId`，已归档或无权限都返回 `SESSION_UNAVAILABLE`/`SESSION_ARCHIVED`，不导航 |
+| 壳 → 内层 | `NAVIGATE {requestId, action: "new", workspaceId?}` | 带 `workspaceId` 时先校验 Workspace 存在；缺省时在当前上下文新建（个人空间经现有 managed 能力解析） |
+| 内层 → 壳 | `INNER_READY` | 身份与列表就绪；壳隐藏加载层、刷新排队命令、启动旧宿主默认动作计时器 |
+| 内层 → 壳 | `THREAD_CHANGED {threadRef}` | 当前选中 Session 的不透明引用，由平台按主体与 embed 会话签发 |
+| 内层 → 壳 | `NAV_RESULT {requestId, ok, code?}` | 壳据此向外部父页面回 `ACK`（`replyTo` 原请求）或 `ERROR` |
+
+外层父页面只提交 `OPEN_THREAD {threadRef}` / `NEW_CHAT {contextRef}`。壳在 `POST /api/embed/v1/resolve` 由平台按当前 embed 主体解析引用，再把解析后的 `sessionId` 经同源内层信道交给 DSH；父页面从不提交裸 Session id。解析失败返回 `REF_NOT_FOUND` 类错误且不会隐式新建。壳对排队导航只保留最新有效意图，相同 `requestId` 的重复包按传输序列拒绝。旧宿主只发握手时，内层就绪后经过 `DSH_EMBED_DEFAULT_ACTION_DELAY_MS`（默认 800ms）且期间没有任何显式导航时才触发一次默认个人新建；迟到显式命令复用同一空白草稿。内层超时（`DSH_EMBED_INNER_TIMEOUT_MS`，默认 15s）显示可重试状态；重试只重建 iframe，不重新挂接 window 监听。
+
+相关同源端点（均需 embed cookie，POST 要求同源 `Origin`）：
+
+| 端点 | 请求 | 返回 |
+|---|---|---|
+| `POST /api/embed/v1/refs` | `{kind: "thread", sessionId}` | `{ok: true, kind: "thread", ref}`；同一主体同一 Session 复用引用 |
+| `POST /api/embed/v1/resolve` | `{threadRef}` 或 `{contextRef}` | thread：`{ok, kind: "thread", sessionId}`；context：`{ok, kind: "context"}`（必须等于当前 embed 会话的 `contextRef`） |
 
 一次性码的失败语义（`embed/runtime.ts`）：
 
@@ -117,6 +136,8 @@ PixLab 是**父页面**（trusted parent），DSH 是**被嵌入的子页面**�
 | `DSH_EMBED_SESSION_COOKIE_NAME` | `dsh_embed_session` | `^[A-Za-z0-9_-]{1,64}$` | `dsh_embed_session` |
 | `DSH_EMBED_MAX_MESSAGE_BYTES` | `16384` | 1024–262144 | 默认 |
 | `DSH_EMBED_HANDSHAKE_TIMEOUT_MS` | `10000` | 1000–120000 | 默认 |
+| `DSH_EMBED_INNER_TIMEOUT_MS` | `15000` | 1000–120000 | 默认 |
+| `DSH_EMBED_DEFAULT_ACTION_DELAY_MS` | `800` | 0–60000 | 默认 |
 
 与嵌入体验直接相关、但不属于 `DSH_EMBED_*` 的运行时变量：
 
@@ -379,5 +400,5 @@ bash platform.sh rollback dsh <backup-dir>
 1. **两边的 `.env.example` 都没有 embed 段**：DSH `deploy/.env.example` 77 个键里无 `DSH_EMBED_*`，
    PixLab `deploy/pixlab.env.example` 与 `.env.example` 也无 `AI_EMBED_*` / `DSH_EMBED_*`。   本文 4.4 的片段是目前唯一的完整清单，建议回填到两个 example 文件。
 2. 本机 `AUTH_MODE=mock`、`DSH_PLATFORM_STORAGE=sqlite`，生产要求的 W3 + Postgres 形态**未在本机验证**。
-3. `verify-integration.sh` 只覆盖 workspace 模式；assistant 模式（壳内二次 iframe + 点击「新建会话」）没有自动探针。
+3. `verify-integration.sh` 只覆盖 workspace 模式；assistant 模式的同源内层信道已有受控壳测试（`services/platform/tests/embed.shell.spec.ts`、`packages/client/ui-workspace/tests/w3-embed-inner.client.spec.ts`），真实 PixLab 父页面联调仍需另做验证。
 4. `LINK_ENABLED=1` 的融合网络路径（R03/R06）尚未启用，两个 `compose/*.link.yaml` 仍是预留。

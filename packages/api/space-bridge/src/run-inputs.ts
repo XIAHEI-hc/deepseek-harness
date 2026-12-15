@@ -118,6 +118,10 @@ export async function materializeRunInputs(
     const bytes = await fetchVersionBytes(target, item.versionId, item.sha256, fetchImpl)
     if (bytes.length !== item.size) throw new Error('size-mismatch')
     const directory = join(root, item.alias)
+    // Earlier turns leave read-only copies behind; clear the alias directory
+    // before writing so a later turn can materialize a new version at the
+    // same path instead of failing to overwrite a 0400 file.
+    await rm(directory, { recursive: true, force: true })
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const path = join(directory, name)
     await writeFile(path, bytes, { mode: 0o400 })

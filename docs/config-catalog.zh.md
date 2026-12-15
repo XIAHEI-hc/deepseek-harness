@@ -305,6 +305,31 @@ export interface SettingsControllerInternals {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-settings-controller -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-space-bridge -->
+<a id="deepseek-aidsh-api-space-bridge"></a>
+
+## `@deepseek-ai/dsh-api-space-bridge`
+
+- `inject`: `workspaceRegistry`
+- `source`: [`packages/api/space-bridge/src/index.ts:35`](../packages/api/space-bridge/src/index.ts)
+
+```ts config-catalog
+/** Platform connection and delivery limits. */
+export interface Config {
+  /** Platform gateway origin, for example `http://platform:8080`. */
+  apiUrl: string
+  /** Short-lived runtime capability token. */
+  capability: string
+  /** Largest delivery the bridge will snapshot, in bytes. */
+  maxFileBytes: number
+  /** Longest one staging request may take, in milliseconds. */
+  timeoutMs: number
+  /** Runtime generation stamped on this process. */
+  generation: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-space-bridge -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-terminal-controller -->
 <a id="deepseek-aidsh-api-terminal-controller"></a>
 
@@ -6338,6 +6363,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-skill-plaza` | — | [`packages/client/ui-skill-plaza/src/index.ts`](../packages/client/ui-skill-plaza/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-slots` | — | [`packages/client/ui-slots/src/index.js`](../packages/client/ui-slots/src/index.js) |
+| `@deepseek-ai/dsh-client-ui-space` | — | [`packages/client/ui-space/src/index.ts`](../packages/client/ui-space/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-subagent` | — | [`packages/client/ui-subagent/src/index.ts`](../packages/client/ui-subagent/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-tool` | — | [`packages/client/ui-tool/src/index.ts`](../packages/client/ui-tool/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-user-questions` | — | [`packages/client/ui-user-questions/src/index.ts`](../packages/client/ui-user-questions/src/index.ts) |

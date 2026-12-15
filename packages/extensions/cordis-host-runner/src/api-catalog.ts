@@ -6746,6 +6746,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
   },
   {
+    name: 'session/forked',
+    mode: 'emit',
+    signature: '\'session/forked\'(sourceSessionId: SessionId, childSessionId: SessionId, endSeq: number): void',
+    summary: 'A fork child was created from a source Session over an inclusive prefix.',
+    description: 'A fork child was created from a source Session over an inclusive prefix. Consumers may inherit durable facts recorded for the copied prefix.',
+    parameters: [{ name: 'sourceSessionId', description: 'source Session identity.' }, { name: 'childSessionId', description: 'created child Session identity.' }, { name: 'endSeq', description: 'inclusive event sequence of the copied prefix.' }],
+  },
+  {
     name: 'settings/document-updated',
     mode: 'emit',
     signature: '\'settings/document-updated\'(ns: SettingsNamespace, revision: number): void',

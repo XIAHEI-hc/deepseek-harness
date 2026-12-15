@@ -19,6 +19,7 @@ import type {
   WorkspaceManagedCreateRequest,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
+  WorkspaceListValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
@@ -128,6 +129,23 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   }
 
   /**
+   * Read the Host's current Workspace rows and merge them into the snapshot.
+   *
+   * A caller that needs an authoritative value before a mutation uses this
+   * refresh instead of trusting the last streamed row. Rows the Host no longer
+   * returns stay absent only after the stream removes them; the follow stream
+   * remains the authority for removal and order.
+   * @returns the generated Remote result with the complete row list.
+   */
+  async refresh(): Promise<RemoteResult<WorkspaceListValue>> {
+    const result = await this.remote.list()
+    if (result.ok) {
+      for (const workspace of result.value.items) this.upsert(workspace)
+    }
+    return result
+  }
+
+  /**
    * Resolve the personal Workspace of a managed runtime and merge its row.
    * @returns generated Remote result.
    */
@@ -173,6 +191,18 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
    */
   async readProjectFile(request: ReadProjectFileRequest): Promise<RemoteResult<ProjectFileContentValue>> {
     return await this.remote.readProjectFile(request)
+  }
+
+  /**
+   * Replace a Workspace's project instructions and merge the committed row.
+   * @param workspaceId - target Workspace.
+   * @param instructions - new project instructions; empty clears them.
+   * @returns generated Remote result.
+   */
+  async setInstructions(workspaceId: WorkspaceId, instructions: string): Promise<RemoteResult<WorkspaceValue>> {
+    const result = await this.remote.setInstructions({ workspaceId, instructions })
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
   }
 
   /**

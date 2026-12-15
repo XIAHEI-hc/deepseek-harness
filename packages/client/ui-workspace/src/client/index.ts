@@ -21,6 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -48,13 +49,14 @@ import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
-  type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
-  type ProjectFilesInjected, type ProjectFilesRequest,
+  type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspaceBrowserRootInjected,
+  type WorkspacePickerInjected, type ProjectFilesInjected, type ProjectFilesRequest,
 } from './contract/slots.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
-import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
+import { WorkspaceBrowserRoot } from './rows/WorkspaceBrowserRoot.tsx'
+import { createW3ViewStore } from './rows/w3/store.ts'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { registerSessionMenus } from './session-actions/context-menus.tsx'
@@ -65,16 +67,27 @@ import { registerToasts } from './toast/register.ts'
 import { ProjectFilesDialog } from './rows/ProjectFilesDialog.tsx'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
+import { installEmbedInnerBridge } from './rows/w3/embed-inner.ts'
+import { W3ActivityPage, W3_ACTIVITY_PANEL, type W3ActivityInjected } from './rows/w3/W3Activity.tsx'
+import { W3Home, type W3HomeInjected } from './rows/w3/W3Home.tsx'
+import { W3OwnerDock } from './rows/w3/W3OwnerDock.tsx'
+import { W3ConnectionNotice, type W3ConnectionNoticeInjected } from './rows/w3/W3ConnectionNotice.tsx'
+import { W3SearchDialog, type W3SearchInjected } from './rows/w3/W3SearchDialog.tsx'
+import { W3PendingNav, W3SearchNav, type W3PendingNavInjected, type W3SearchNavInjected } from './rows/w3/W3Nav.tsx'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionDragType, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,
+  WorkspaceBrowserRootInjected,
   SessionRowScheduleOwnerProps,
-  WorkspaceBrowserProps,
+  WorkspaceBrowserProps, WorkspaceBrowserRootProps,
   WorkspacePickerInjected, WorkspacePickerInput, WorkspacePickerProps,
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
+export type { W3AssetSearchHit, W3AssetSearchResult, W3AssetSearchProvider } from './contract/w3.ts'
 
 /** Localized follow-up text for the existing archive notice. */
 export interface ArchiveNotice {
@@ -170,15 +183,37 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const viewHandle = createWorkspaceViewStore()
   const viewInstance = viewHandle.create()
   const viewStore: typeof viewHandle = { ...viewHandle, create: () => viewInstance }
+  // W3 Web V2 presentation state is memory-only: its expansion keys hold
+  // Workspace identities, so it must not survive a principal change.
+  const w3Handle = createW3ViewStore()
+  const w3Instance = w3Handle.create()
+  const w3Store: typeof w3Handle = { ...w3Handle, create: () => w3Instance }
   const rowToast = createSnapshotStore<RowToastState | null>(null)
   let toastSeq = 0
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
-  // A boot that composes this plugin without a synced configuration still gets
-  // the Host schema's default, so Workspace navigation never fails on startup.
-  const recentViewLimit = config?.recentViewLimit ?? createSnapshotStore<number | undefined>(10)
+  // The Client Config contract supplies these refs; their snapshots may carry
+  // undefined until the Host sends a value, which navigation treats as legacy.
+  const recentViewLimit = config.recentViewLimit
+  // Host-synced W3 Web V2 switch; an absent or not-yet-synced value keeps the legacy UI.
+  const w3WebV2 = derive(config.w3WebV2, value => value === true)
   const uiWorkspace = new UiWorkspaceService(
-    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, recentViewLimit,
+    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, recentViewLimit, w3WebV2,
   )
+  // The embed shell hosts this page in its same-origin inner iframe for the
+  // assistant surface. Outside that hash-addressed channel the bridge is inert.
+  if (typeof window !== 'undefined') {
+    ctx.effect(() => {
+      const bridge = installEmbedInnerBridge({
+        windowRef: window,
+        fetchImpl: globalThis.fetch.bind(globalThis),
+        sessions: sessions.list,
+        workspaces: workspaces.list,
+        openSession: (sessionId) => { uiWorkspace.openSession(sessionId) },
+        startSession: (workspaceId) => { uiWorkspace.startSession(workspaceId) },
+      })
+      return () => { bridge.dispose() }
+    }, 'ui-workspace: embed inner bridge')
+  }
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },
     keyedHooks: {
@@ -284,7 +319,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     unarchiveSession,
   })
   installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession,
-    (reason) => { notify({ kind: 'shortcutForkFailed', reason }) }, markSession)
+    (reason) => { notify({ kind: 'shortcutForkFailed', reason }) }, markSession,
+    () => { if (w3WebV2.getSnapshot()) w3Instance.actions.openSearch() }, w3WebV2.getSnapshot())
   const archiveConfirmInjected = (): SessionArchiveConfirmInjected => ({
     hooks: { archiveRequest },
     settleSessionArchive: () => { archiveRequest.set(null) },
@@ -319,7 +355,14 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   const toastActions = {
     undoArchive: unarchiveSession,
-    showArchived: () => { viewInstance.actions.setArchivedFilter('show') },
+    showArchived: () => {
+      if (w3WebV2.getSnapshot()) {
+        w3Instance.actions.openSearch()
+        w3Instance.actions.setSearchFilter('archived')
+        return
+      }
+      viewInstance.actions.setArchivedFilter('show')
+    },
     openForkSource: (sessionId: SessionId) => {
       if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
         notify({ kind: 'archivedNotOpenable' })
@@ -377,7 +420,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       ? [{ id: 'delete', label: ctx.locale.bind(NS)('delete.workspace'), icon: { key: 'workspace.delete' }, danger: true, separatorBefore: true,
         run: () => { requestWorkspaceAction(workspaceId, displayTitle, 'delete') } }] : [],
   }), 'workspace: delete menu action')
-  const browserInjected = (): WorkspaceBrowserInjected => ({
+  const browserInjected = (): WorkspaceBrowserRootInjected => ({
+    w3Actions: w3Instance.actions,
     settleWorkspaceAction: () => { workspaceActionRequest.set(null) },
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
@@ -400,7 +444,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { workspaceActionRequest, contextMenuOpener: ctx.contextMenus.opener, directoryFlow: browserFlowSource, hostInfo,
-      managedProjects, workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+      managedProjects, workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog,
+      w3WebV2, w3View: w3Instance },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
@@ -422,7 +467,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       inject: browserInjected,
       locale: NS,
     },
-    WorkspaceBrowser,
+    WorkspaceBrowserRoot,
   ))
   ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
     name: 'contextMenu.content', key: 'session',
@@ -473,6 +518,142 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     inject: pickerInjected(factoryFlowSource),
     locale: NS,
   }, WorkspacePickerFactory)
+  const searchProjectMaterials = async (
+    query: string,
+    scope: WorkspaceId | undefined,
+    signal: AbortSignal,
+  ): Promise<readonly { workspaceId: WorkspaceId; fileId: string; name: string }[]> => {
+    const lowered = query.toLocaleLowerCase()
+    const targets = workspaces.list.getSnapshot().items
+      .filter(item => item.personal !== true && (scope === undefined || item.workspaceId === scope))
+    const hits: { workspaceId: WorkspaceId; fileId: string; name: string }[] = []
+    for (const target of targets) {
+      signal.throwIfAborted()
+      const files = await workspaces.projectFiles(target.workspaceId)
+      signal.throwIfAborted()
+      const seen = new Set<string>()
+      for (const file of files) {
+        if (seen.has(file.name)) continue
+        seen.add(file.name)
+        if (file.name.toLocaleLowerCase().includes(lowered)) {
+          hits.push({ workspaceId: target.workspaceId, fileId: file.fileId, name: file.name })
+        }
+      }
+    }
+    return hits
+  }
+  const w3SearchInjected = (): W3SearchInjected => ({
+    searchSessions,
+    searchProjectMaterials,
+    searchAssets: async (query, signal) => {
+      const provider = ctx.get('w3AssetSearch')
+      if (provider === undefined) return { items: [], unavailable: true }
+      return await provider.search(query, sessions.searchResultLimit, signal)
+    },
+    searchResultLimit: sessions.searchResultLimit,
+    openSession: (sessionId) => {
+      w3Instance.actions.closeProjectHome()
+      uiWorkspace.openSession(sessionId)
+    },
+    openProjectHome: (workspaceId) => {
+      w3Instance.actions.openProjectHome(workspaceId, 'conversations')
+      uiWorkspace.startSession(workspaceId, { clearPreviousDraft: false })
+    },
+    openProjectFiles: (workspaceId) => {
+      w3Instance.actions.openProjectHome(workspaceId, 'files')
+      uiWorkspace.startSession(workspaceId, { clearPreviousDraft: false })
+    },
+    openAsset: (assetId, versionId) => { ctx.get('w3AssetSearch')?.openAsset(assetId, versionId) },
+    unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
+  })
+  const noConnectionState: ConnectionHandle['state'] = {
+    getSnapshot: () => undefined,
+    subscribe: () => () => undefined,
+  }
+  // Resolve lazily: V2 unit harnesses can mount without the connection service.
+  const connectionState = (): ConnectionHandle['state'] =>
+    (ctx.get('connection') as ConnectionHandle | undefined)?.state ?? noConnectionState
+  const w3ActivityInjected = (): W3ActivityInjected => ({
+    hooks: { connectionState: connectionState() },
+    openSession: (sessionId) => {
+      w3Instance.actions.closeProjectHome()
+      uiWorkspace.openSession(sessionId)
+    },
+    closePanel: () => { ctx.layout.selectPanel(null) },
+  })
+  const w3SearchNavInjected = (): W3SearchNavInjected => ({
+    openSearch: () => { w3Instance.actions.openSearch() },
+  })
+  const w3ConnectionNoticeInjected = (): W3ConnectionNoticeInjected => ({
+    hooks: { connectionState: connectionState() },
+  })
+  const w3PendingNavInjected = (): W3PendingNavInjected => ({
+    hooks: { connectionState: connectionState() },
+    openActivity: () => { ctx.layout.selectPanel(brandString<MainPanelId>(W3_ACTIVITY_PANEL)) },
+  })
+  const w3HomeInjected = (): W3HomeInjected => ({
+    hooks: { w3View: w3Instance },
+    w3Actions: w3Instance.actions,
+    openSession: (sessionId) => {
+      w3Instance.actions.closeProjectHome()
+      uiWorkspace.openSession(sessionId)
+    },
+    startSession: (workspaceId) => {
+      w3Instance.actions.closeProjectHome()
+      uiWorkspace.startSession(workspaceId, { clearPreviousDraft: false })
+    },
+    setInstructions: async (workspaceId, instructions) => {
+      await workspaces.setInstructions(workspaceId, instructions)
+    },
+    readInstructions: async workspaceId => (await workspaces.readProjectInstructions(workspaceId)).instructions,
+    projectFiles: async workspaceId => await workspaces.projectFiles(workspaceId),
+    addProjectFile: async input => await workspaces.addProjectFile(input),
+    readProjectFile: async (workspaceId, fileId) => await workspaces.readProjectFile(workspaceId, fileId),
+  })
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'w3-search', locale: NS, store: w3Store, inject: w3SearchInjected,
+  }, W3SearchDialog))
+  ctx.slots.inject('sidebar.w3.nav.before', () => ctx.slots.register({
+    name: 'sidebar.w3.nav.before', id: 'search', order: 10, locale: NS, inject: w3SearchNavInjected,
+  }, W3SearchNav))
+  ctx.slots.inject('sidebar.w3.nav.after', () => ctx.slots.register({
+    name: 'sidebar.w3.nav.after', id: 'pending', order: 10, locale: NS, inject: w3PendingNavInjected,
+  }, W3PendingNav))
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: W3_ACTIVITY_PANEL, locale: NS, inject: w3ActivityInjected,
+  }, W3ActivityPage))
+  // V2-only occupancies follow the live switch: removing an entry restores the
+  // legacy hero and composer chrome, so config changes need no page reload.
+  const registerWhileV2 = (register: () => () => void): () => void => {
+    let dispose: (() => void) | undefined
+    const sync = (): void => {
+      if (w3WebV2.getSnapshot()) {
+        if (dispose !== undefined) return
+        dispose = register()
+        return
+      }
+      if (dispose === undefined) return
+      dispose()
+      dispose = undefined
+    }
+    const stop = w3WebV2.subscribe(sync)
+    sync()
+    return () => {
+      stop()
+      dispose?.()
+      dispose = undefined
+    }
+  }
+  ctx.slots.inject('conversation.hero.home', () => registerWhileV2(() => ctx.slots.register({
+    name: 'conversation.hero.home', locale: NS, inject: w3HomeInjected,
+    children: { 'w3.project.outputs': { kind: 'single', scope: 'root' } },
+  }, W3Home)))
+  ctx.slots.inject('conversation.input.dock', () => registerWhileV2(() => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'w3-owner', order: -10, locale: NS,
+  }, W3OwnerDock)))
+  ctx.slots.inject('shell.overlay', () => registerWhileV2(() => ctx.slots.register({
+    name: 'shell.overlay', id: 'w3-connection', locale: NS, inject: w3ConnectionNoticeInjected,
+  }, W3ConnectionNotice)))
 }
 
 /**

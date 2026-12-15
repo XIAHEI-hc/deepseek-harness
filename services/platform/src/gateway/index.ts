@@ -87,6 +87,10 @@ const EMBED_CONTROL_PREFIX = '/embed-control'
 const EMBED_REDEEM_PATH = '/api/embed/v1/redeem'
 /** Bound embed-session status. */
 const EMBED_STATUS_PATH = '/api/embed/v1/status'
+/** Opaque thread references minted by the trusted inner page. */
+const EMBED_REFS_PATH = '/api/embed/v1/refs'
+/** Server-side resolution of opaque thread and context references. */
+const EMBED_RESOLVE_PATH = '/api/embed/v1/resolve'
 /** SSE connection that closes when the bound grant is revoked. */
 const EMBED_EVENTS_PATH = '/api/embed/v1/events'
 
@@ -814,6 +818,95 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     sendEmbedJson(response, 200, { ok: true, ...view })
   }
 
+  /**
+   * Parse an embed-session browser POST with its same-origin and cookie checks.
+   * @param request - incoming request.
+   * @param response - browser response; gets the failure directly.
+   * @returns the raw cookie token and parsed record, or undefined after answering.
+   */
+  const readEmbedPost = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<{ readonly token: string | undefined; readonly record: Record<string, unknown> } | undefined> => {
+    if (deps.embed === undefined || !config.embed.enabled) {
+      sendApiError(response, 404, 'not-found')
+      return undefined
+    }
+    if ((request.method ?? 'GET').toUpperCase() !== 'POST') {
+      sendApiError(response, 405, 'method-not-allowed')
+      return undefined
+    }
+    if (!isSameOrigin(headerValue(request.headers, 'origin'), facts.publicOrigin)) {
+      sendApiError(response, 403, 'origin-rejected')
+      return undefined
+    }
+    const cookies = parseCookieHeader(headerValue(request.headers, 'cookie'))
+    const token = cookies[config.embed.sessionCookieName]
+    if (deps.embed.resolve(token) === undefined) {
+      sendEmbedJson(response, 401, { error: { code: 'EMBED_SESSION_REQUIRED' } }, clearEmbedCookie())
+      return undefined
+    }
+    let body: unknown
+    try {
+      const raw = await readRequestBody(request, config.gateway.maxBodyBytes)
+      body = raw === undefined ? undefined : JSON.parse(raw)
+    } catch {
+      sendEmbedJson(response, 413, { error: { code: 'BODY_REJECTED' } })
+      return undefined
+    }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      sendEmbedJson(response, 422, { error: { code: 'REQUEST_INVALID' } })
+      return undefined
+    }
+    return { token, record: body as Record<string, unknown> }
+  }
+
+  const handleEmbedRefs = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const parsed = await readEmbedPost(request, response)
+    if (parsed === undefined) return
+    const { token, record } = parsed
+    if (record.kind !== 'thread' || typeof record.sessionId !== 'string'
+      || record.sessionId.length < 1 || record.sessionId.length > 256) {
+      sendEmbedJson(response, 422, { error: { code: 'REQUEST_INVALID' } })
+      return
+    }
+    const ref = deps.embed?.mintThreadRef(token, record.sessionId)
+    if (ref === undefined) {
+      sendEmbedJson(response, 401, { error: { code: 'EMBED_SESSION_REQUIRED' } }, clearEmbedCookie())
+      return
+    }
+    sendEmbedJson(response, 200, { ok: true, kind: 'thread', ref })
+  }
+
+  const handleEmbedResolve = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const parsed = await readEmbedPost(request, response)
+    if (parsed === undefined) return
+    const { token, record } = parsed
+    if (typeof record.threadRef === 'string' && record.threadRef.length >= 1 && record.threadRef.length <= 256) {
+      const sessionId = deps.embed?.resolveThreadRef(token, record.threadRef)
+      if (sessionId === undefined) {
+        sendEmbedJson(response, 404, { error: { code: 'REF_NOT_FOUND', retryable: false } })
+        return
+      }
+      sendEmbedJson(response, 200, { ok: true, kind: 'thread', sessionId })
+      return
+    }
+    if (typeof record.contextRef === 'string' && record.contextRef.length >= 1 && record.contextRef.length <= 512) {
+      const view = deps.embed?.resolve(token)
+      if (view === undefined) {
+        sendEmbedJson(response, 401, { error: { code: 'EMBED_SESSION_REQUIRED' } }, clearEmbedCookie())
+        return
+      }
+      if (view.contextRef !== record.contextRef) {
+        sendEmbedJson(response, 404, { error: { code: 'REF_NOT_FOUND', retryable: false } })
+        return
+      }
+      sendEmbedJson(response, 200, { ok: true, kind: 'context' })
+      return
+    }
+    sendEmbedJson(response, 422, { error: { code: 'REQUEST_INVALID' } })
+  }
+
   const handleEmbedEvents = (request: IncomingMessage, response: ServerResponse): void => {
     if (deps.embed === undefined || !config.embed.enabled) {
       sendApiError(response, 404, 'not-found')
@@ -871,6 +964,14 @@ export async function createGateway(config: PlatformConfig, deps: GatewayDeps): 
     }
     if (pathname === EMBED_STATUS_PATH) {
       handleEmbedStatus(request, response)
+      return
+    }
+    if (pathname === EMBED_REFS_PATH) {
+      await handleEmbedRefs(request, response)
+      return
+    }
+    if (pathname === EMBED_RESOLVE_PATH) {
+      await handleEmbedResolve(request, response)
       return
     }
     if (pathname === EMBED_EVENTS_PATH) {

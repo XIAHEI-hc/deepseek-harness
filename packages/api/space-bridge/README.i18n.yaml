@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/api/space-bridge/README.md
+/:
+  en: 4b9a15b3e1b7e89b
+  zh: 43d5800e8082c438
+/deepseek-ai-dsh-api-space-bridge:
+  en: 8ab96448cfd5ec1d
+  zh: 357b6415ce1f1dac
+/deepseek-ai-dsh-api-space-bridge/summary:
+  en: b979a98a979a8a65
+  zh: 3ed4c376d4aedcb4
+/deepseek-ai-dsh-api-space-bridge/table-of-contents:
+  en: 4e53164159b5ce41
+  zh: 89582dc0294d0776
+/deepseek-ai-dsh-api-space-bridge/use-this-package:
+  en: 5e859943918cda71
+  zh: 0065351bceaa2eb9
+/deepseek-ai-dsh-api-space-bridge/use-this-package/surfaces:
+  en: 1be0799697198377
+  zh: 88ec5001dd9a4a96
+/deepseek-ai-dsh-api-space-bridge/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-api-space-bridge/model-experience/run-inputs:
+  en: 202940359ac20516
+  zh: 5e4e4321ea78cc2c
+/deepseek-ai-dsh-api-space-bridge/model-experience/run-inputs/what-the-model-sees:
+  en: 94ec72765643b738
+  zh: 966a28b7a6952d04
+/deepseek-ai-dsh-api-space-bridge/model-experience/run-inputs/token-effect:
+  en: a24392de06c2a8d3
+  zh: 1b2a43803f4e5ca8
+/deepseek-ai-dsh-api-space-bridge/model-experience/run-inputs/kv-cache-effect:
+  en: ac50564b0acbbcad
+  zh: 0ee784582774cef1
+/deepseek-ai-dsh-api-space-bridge/known-limitations-and-deferred-work:
+  en: c8fb211fecd41e8f
+  zh: 17d0371af3f48451
+/deepseek-ai-dsh-api-space-bridge/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

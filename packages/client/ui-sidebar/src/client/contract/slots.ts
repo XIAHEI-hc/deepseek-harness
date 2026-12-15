@@ -61,6 +61,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'sidebar.panellist.trailing': { kind: 'list'; scope: 'root'; inline: true; owner: SidebarPanelTrailingOwnerProps }
     /** Rows of the panel list's More menu; the sidebar shows More only while this list has registrations. */
     'sidebar.panellist.actions': { kind: 'list'; scope: 'root'; owner: SidebarPanelActionsOwnerProps }
+    /** W3 Web V2 navigation rows rendered before the pinned Space panel. */
+    'sidebar.w3.nav.before': { kind: 'list'; scope: 'root'; owner: SidebarW3NavOwnerProps }
+    /** W3 Web V2 navigation rows rendered after the pinned Space panel. */
+    'sidebar.w3.nav.after': { kind: 'list'; scope: 'root'; owner: SidebarW3NavOwnerProps }
     /**
      * The workspace/session browsing region: section header, search, the
      * grouped/flat session list, and every workspace dialog. Declared by this
@@ -148,6 +152,12 @@ export interface SidebarPanelActionEntry {
   readonly pinned: boolean
   /** Whether this panel is selected, independently of its pin state. */
   readonly active?: boolean
+}
+
+/** Owner share of one W3 Web V2 navigation row. */
+export interface SidebarW3NavOwnerProps {
+  /** Whether the sidebar renders the full label or the compact rail. */
+  readonly wide: boolean
 }
 
 /** Owner share of the panel list's More menu rows. */
@@ -258,6 +268,8 @@ export type SidebarRootInjected = {
     entryPins: ObservableSnapshot<readonly string[]>
     /** Whether `sidebar.panellist.actions` has registrations. */
     entryActions: ObservableSnapshot<boolean>
+    /** Live W3 Web V2 switch; false keeps the legacy panel navigation. */
+    w3WebV2: ObservableSnapshot<boolean>
   }
 }
 
@@ -273,6 +285,8 @@ export type SidebarRootComponentProps =
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
+    | 'sidebar.w3.nav.before'
+    | 'sidebar.w3.nav.after'
     | 'sidebar.workspaces'
     | 'sidebar.settings'
     | 'sidebar.footer.action'

@@ -183,6 +183,48 @@ describe('embed grants', () => {
     expect(dead.status).toBe(401)
   })
 
+  it('mints and resolves opaque refs only for the embed subject', async () => {
+    const first = await redeem((await issue({ contextRef: 'context-a' })).code)
+    expect(first.status).toBe(200)
+    const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+    const post = async (path: string, body: unknown, cookieHeader: string, origin = TEST_PUBLIC_ORIGIN): Promise<Response> => {
+      const headers: Record<string, string> = { origin, 'content-type': 'application/json' }
+      if (cookieHeader !== '') headers.cookie = cookieHeader
+      return await fetch(`${gateway.url}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+    }
+    const minted = await post('/api/embed/v1/refs', { kind: 'thread', sessionId: 'sess-1' }, cookie)
+    expect(minted.status).toBe(200)
+    const mintedBody = await minted.json() as { ok: boolean; ref: string }
+    expect(mintedBody.ok).toBe(true)
+    expect(mintedBody.ref.length).toBeGreaterThan(16)
+    const reused = await post('/api/embed/v1/refs', { kind: 'thread', sessionId: 'sess-1' }, cookie)
+    expect(await reused.json()).toMatchObject({ ok: true, ref: mintedBody.ref })
+    expect((await post('/api/embed/v1/resolve', { threadRef: mintedBody.ref }, cookie)).status).toBe(200)
+    expect(await (await post('/api/embed/v1/resolve', { threadRef: mintedBody.ref }, cookie)).json())
+      .toEqual({ ok: true, kind: 'thread', sessionId: 'sess-1' })
+    expect(await (await post('/api/embed/v1/resolve', { contextRef: 'context-a' }, cookie)).json())
+      .toEqual({ ok: true, kind: 'context' })
+    expect((await post('/api/embed/v1/resolve', { contextRef: 'context-b' }, cookie)).status).toBe(404)
+    expect((await post('/api/embed/v1/resolve', { threadRef: 'unknown-ref-0000' }, cookie)).status).toBe(404)
+    expect((await post('/api/embed/v1/resolve', {}, cookie)).status).toBe(422)
+    expect((await post('/api/embed/v1/refs', { kind: 'context', sessionId: 'sess-1' }, cookie)).status).toBe(422)
+    expect((await post('/api/embed/v1/refs', { kind: 'thread', sessionId: '' }, cookie)).status).toBe(422)
+    expect((await post('/api/embed/v1/refs', { kind: 'thread', sessionId: 's' }, '')).status).toBe(401)
+    expect((await post('/api/embed/v1/refs', { kind: 'thread', sessionId: 's' }, cookie, 'http://elsewhere.test')).status).toBe(403)
+    expect((await fetch(`${gateway.url}/api/embed/v1/refs`, { headers: { cookie } })).status).toBe(405)
+
+    const second = await redeem((await issue({
+      subject: 'user-b', sessionRef: 'pixlab-session-b', contextRef: 'context-b',
+    })).code)
+    expect(second.status).toBe(200)
+    const cookieB = (second.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+    expect((await post('/api/embed/v1/resolve', { threadRef: mintedBody.ref }, cookieB)).status).toBe(404)
+    expect((await post('/api/embed/v1/resolve', { contextRef: 'context-a' }, cookieB)).status).toBe(404)
+
+    embed.revokeBySubject('user-a', 'test-revoke')
+    expect((await post('/api/embed/v1/resolve', { threadRef: mintedBody.ref }, cookie)).status).toBe(401)
+  })
+
   it('never exposes the private control prefix on the public gateway', async () => {
     const response = await fetch(`${gateway.url}/embed-control/v1/grants`, {
       method: 'POST',

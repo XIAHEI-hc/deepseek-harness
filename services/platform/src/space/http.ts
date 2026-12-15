@@ -16,6 +16,7 @@ import type { ValidatedSession } from '../contracts.ts'
 import { SpaceError, isSpaceError } from './errors.ts'
 import { newRequestId, type SpaceActor, type SpaceService } from './service.ts'
 import type { AssetListFilter } from './store.ts'
+import type { ProjectOutputsQuery } from './project-outputs.ts'
 import type { AssetStatus, BindingScope, SpaceSource } from './types.ts'
 
 /** URL prefix owned by the asset space. */
@@ -430,6 +431,16 @@ export class SpaceHttp {
     }
     if ((head === 'projects' || head === 'sessions') && id !== undefined) {
       const scopeKind: BindingScope = head === 'projects' ? 'project' : 'session'
+      if (head === 'projects' && tail === 'outputs' && segments.length === 3) {
+        expectMethod(method, ['GET'])
+        sendJson(
+          response,
+          200,
+          await service.projectOutputs(actor, id, parseProjectOutputsQuery(url, service.config.listMaxLimit)),
+          actor.requestId,
+        )
+        return
+      }
       if (head === 'sessions' && tail === 'resources' && segments.length === 3) {
         expectMethod(method, ['GET'])
         const query = parseResourcesQuery(url, service.config.listMaxLimit)
@@ -677,6 +688,25 @@ function parseResourcesQuery(url: URL, maxLimit: number): ResourcesQuery {
     ...(outputCursor === null || outputCursor === '' ? {} : { outputCursor }),
     ...(sourceCursor === null || sourceCursor === '' ? {} : { sourceCursor }),
   }
+}
+
+/**
+ * Validate one project-outputs query string.
+ * @param url - parsed request URL.
+ * @param maxLimit - largest page the deployment accepts.
+ * @returns the validated page size and optional continuation cursor.
+ * @throws {SpaceError} `invalid-request` for a malformed or out-of-range limit.
+ */
+function parseProjectOutputsQuery(url: URL, maxLimit: number): ProjectOutputsQuery {
+  const limitRaw = url.searchParams.get('limit')
+  let limit = 20
+  if (limitRaw !== null) {
+    if (!/^\d+$/.test(limitRaw)) throw new SpaceError('invalid-request', 400, 'limit must be a positive integer.')
+    limit = Number(limitRaw)
+    if (limit < 1 || limit > maxLimit) throw new SpaceError('invalid-request', 400, `limit must be between 1 and ${String(maxLimit)}.`)
+  }
+  const cursor = url.searchParams.get('cursor')
+  return { limit, ...(cursor === null || cursor === '' ? {} : { cursor }) }
 }
 
 /** Read one required query parameter. */

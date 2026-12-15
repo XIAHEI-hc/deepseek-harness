@@ -19,7 +19,8 @@
 响应：
 
 ```ts
-{
+type SessionResourceView = Record<string, unknown>
+type SessionResourcesResponse = {
   sessionId: string
   outputs: { items: SessionResourceView[]; nextCursor: string | null }
   sources: { items: SessionResourceView[]; nextCursor: string | null }
@@ -49,6 +50,24 @@
 |---|---|
 | `GET /versions/{versionId}/download` | 始终返回该固定版本字节，`content-disposition: attachment` |
 | `GET /versions/{versionId}/preview` | 仅 text/* 与 png/jpeg/webp/gif 返回内联安全预览；其他类型返回 attachment 字节流 |
+
+### 项目成果分页
+
+`GET /api/space/v1/projects/{workspaceId}/outputs`
+
+查询参数：`limit`（1 至 `DSH_SPACE_LIST_MAX_LIMIT`，默认 20；超出部署上限或非法值返回 400）、`cursor`（上一页返回的不透明 keyset cursor）。平台先通过认证用户自己的运行时解析该项目及其当前会话成员，再只读取这些会话的正式交付（`source = 'delivery'`），按归档时间从新到旧分页；项目未知或不属于该用户返回 404，游标只对同一用户、同一项目有效，跨项目或伪造返回 400。响应：
+
+```ts
+type ProjectResourceView = Record<string, unknown>
+type ProjectOutputView = ProjectResourceView & { sessionId: string }
+type ProjectOutputsResponse = {
+  projectId: string
+  items: ProjectOutputView[] // SessionResourceView + sessionId
+  nextCursor: string | null
+}
+```
+
+每一项保留 `resourceId`、`sessionId`、`assetId`、`versionId`、`name`、`size`、`status`、`origin` 与 `actions`；下载仍使用固定版本接口。项目成果页只渲染该响应的行，并按 `nextCursor` 追加下一页。
 
 ## 运行时内部接口
 

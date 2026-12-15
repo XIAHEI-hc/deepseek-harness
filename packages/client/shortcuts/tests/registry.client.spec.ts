@@ -15,6 +15,13 @@ it.each(['macos', 'windows'] as const)('admits the existing single-modifier Web 
 import type { ShortcutCommand, ShortcutGesture } from '../src/client/types.ts'
 
 const context = { region: 'page', modal: null, target: null } as const
+it('admits the W3 search Ctrl/Cmd+K on every Web platform and still refuses unrelated single primary keys', () => {
+  for (const platform of ['macos', 'windows', 'linux'] as const) {
+    const primary = platform === 'macos' ? 'meta' : 'control'
+    expect(isWebBindingAllowed({ code: 'KeyK', modifiers: [primary] }, platform)).toBe(true)
+    expect(isWebBindingAllowed({ code: 'KeyN', modifiers: [primary] }, platform)).toBe(false)
+  }
+})
 it('admits modified Web combinations and refuses two-key chords', () => {
   expect(isWebBindingAllowed({ code: 'KeyB', modifiers: ['control', 'alt', 'shift'] }, 'windows')).toBe(true)
   expect(isWebBindingAllowed({ code: 'KeyB', secondCode: 'KeyJ', modifiers: [] }, 'macos')).toBe(false)

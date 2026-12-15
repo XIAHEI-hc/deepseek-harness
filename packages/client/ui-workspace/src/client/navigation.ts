@@ -145,6 +145,8 @@ export interface UiWorkspace {
    * @returns idempotent disposer owned by the caller's Cordis fiber.
    */
   whenAccess(workspaceId: WorkspaceId, action: RemoteEndpoint, callback: () => AccessEffect): () => void
+  /** Live W3 Web V2 switch; false preserves the legacy sidebar and conversation presentation. */
+  readonly w3WebV2: ObservableSnapshot<boolean>
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -182,6 +184,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private managedMode: Promise<boolean> | undefined
   /** Synchronous view of the capability probe, used by the click-driven New Session path. */
   private managedKnown = false
+  /** Whether the capability probe has settled, so New Session knows whether a wait is needed. */
+  private managedSettled = false
   /** One shared personal-Workspace resolution, reset after a failure so a retry can succeed. */
   private personalWorkspace: Promise<WorkspaceView> | undefined
 
@@ -203,6 +207,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly view: Pick<WorkspaceViewStoreActions, 'pinSessionOrder' | 'placeForkOrder'>,
     private readonly notify: (toast: RowToast) => void,
     recentViewLimit: ObservableSnapshot<number | undefined>,
+    readonly w3WebV2: ObservableSnapshot<boolean>,
   ) {
     super(ctx, 'uiWorkspace')
     this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
@@ -373,14 +378,36 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
-    // A New Session without an explicit project means the personal conversation
-    // on a managed platform, regardless of the project the user just viewed.
-    // Before the capability probe settles, the personal-product fallback runs.
-    if (workspaceId === undefined && this.managedKnown) {
-      void this.startPersonalSession(options)
+    if (workspaceId !== undefined) {
+      this.startSessionIn(workspaceId, options)
       return
     }
-    this.startSessionIn(workspaceId, options)
+    const legacyBehavior = !this.w3WebV2.getSnapshot() || this.managedSettled
+    if (legacyBehavior) {
+      // A New Session without an explicit project means the personal conversation
+      // on a managed platform, regardless of the project the user just viewed.
+      if (this.managedKnown) {
+        void this.startPersonalSession(options)
+        return
+      }
+      this.startSessionIn(undefined, options)
+      return
+    }
+    // W3 Web V2: before the capability probe settles, wait for that answer instead
+    // of hopping to the current or most recent project. A newer navigation, a
+    // dismissed intent, or a disposal supersedes this request; a failed personal
+    // lookup never falls back to a project.
+    const navigation = this.ctx.layout.beginNavigation()
+    void this.managed().then((managed) => {
+      if (navigation.aborted || this.lifetime.signal.aborted) return
+      if (managed) {
+        void this.startPersonalSession(options)
+        return
+      }
+      this.startSessionIn(undefined, options)
+    }).catch((reason: unknown) => {
+      console.warn('workspace capability probe failed:', reason)
+    })
   }
 
   /** Resolve the managed personal target before a caller started with no Workspace id. */
@@ -570,9 +597,13 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       .then(() => this.workspaces.capabilities())
       .then((capabilities) => {
         this.managedKnown = capabilities.managedProjects
+        this.managedSettled = true
         return this.managedKnown
       })
-      .catch(() => false)
+      .catch(() => {
+        this.managedSettled = true
+        return false
+      })
     return this.managedMode
   }
 

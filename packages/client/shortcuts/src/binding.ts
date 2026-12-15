@@ -88,7 +88,8 @@ export function presentBinding(binding: NormalizedBinding | null, platform: Shor
 }
 
 /**
- * Check Web combinations: Windows and macOS also admit any three or four modifiers; Linux retains the limited set.
+ * Check Web combinations: Windows and macOS also admit any three or four modifiers; Linux otherwise retains the
+ * limited set. Ctrl/Cmd+K is admitted on every Web platform for the W3 search binding.
  * @param binding - normalized candidate.
  * @param platform - receiving device platform.
  * @returns whether this combination is admitted; admission does not guarantee browser or system delivery.
@@ -108,5 +109,6 @@ export function isWebBindingAllowed(binding: NormalizedBinding, platform: Shortc
     { code: 'Slash', modifiers: ['primary'] as const },
     { code: 'Comma', modifiers: ['primary', 'shift'] as const },
     { code: 'Period', modifiers: ['primary', 'shift'] as const },
+    { code: 'KeyK', modifiers: ['primary'] as const },
   ].some(candidate => bindingKey(binding) === bindingKey(normalizeBinding(candidate, platform)))
 }

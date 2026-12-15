@@ -185,6 +185,7 @@ class FakeWorkspaces implements IWorkspaces {
   readonly projectFiles = vi.fn<IWorkspaces['projectFiles']>(async () => [])
   readonly addProjectFile = vi.fn<IWorkspaces['addProjectFile']>()
   readonly readProjectFile = vi.fn<IWorkspaces['readProjectFile']>()
+  readonly readProjectInstructions = vi.fn<IWorkspaces['readProjectInstructions']>(async () => ({ instructions: '', revision: 0 }))
   readonly list: MutableSource<WorkspaceSnapshot>
   readonly archiveCalls: SessionId[] = []
   readonly unarchiveCalls: SessionId[] = []
@@ -203,6 +204,7 @@ class FakeWorkspaces implements IWorkspaces {
   }
 
   declare readonly create: IWorkspaces['create']
+  declare readonly setInstructions: IWorkspaces['setInstructions']
   declare readonly rename: IWorkspaces['rename']
   declare readonly delete: IWorkspaces['delete']
   declare readonly insertBefore: IWorkspaces['insertBefore']
@@ -284,6 +286,7 @@ interface BenchOptions {
   readonly workspaces?: WorkspaceSnapshot
   readonly sessions?: SessionListState
   readonly configureSessions?: (sessions: FakeSessions) => void
+  readonly w3WebV2?: boolean
 }
 
 function bench(options: BenchOptions = {}) {
@@ -320,6 +323,7 @@ function bench(options: BenchOptions = {}) {
     view.actions,
     notify,
     createSnapshotStore<number | undefined>(10),
+    createSnapshotStore(options.w3WebV2 === true),
   )
   return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
 }
@@ -389,6 +393,49 @@ describe('UiWorkspaceService', () => {
     await vi.waitFor(() => {
       expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('personal') })
     })
+  })
+
+  it('waits for the managed capability before starting a global New Session', async () => {
+    const personal = workspace('personal')
+    let resolveCapabilities: (value: { managedProjects: boolean }) => void = () => {}
+    const pending = new Promise<{ managedProjects: boolean }>((resolve) => { resolveCapabilities = resolve })
+    const b = bench({
+      workspaces: workspaceState([workspace('project', [])]),
+      sessions: sessionState(),
+      w3WebV2: true,
+      configureWorkspaces: (workspaces) => {
+        workspaces.capabilities.mockReturnValue(pending)
+        workspaces.ensurePersonal.mockImplementation(async () => {
+          workspaces.list.set(workspaceState([workspace('project', []), personal]))
+          return personal
+        })
+      },
+    })
+    b.uiWorkspace.startSession()
+    await setImmediate()
+    expect(b.workspaces.ensurePersonal).not.toHaveBeenCalled()
+    expect(b.sessions.create).not.toHaveBeenCalledWith({ workspaceId: wid('project') })
+    resolveCapabilities({ managedProjects: true })
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('personal') }) })
+    expect(b.sessions.create).not.toHaveBeenCalledWith({ workspaceId: wid('project') })
+  })
+
+  it('keeps the message when the managed personal lookup fails instead of using a recent project', async () => {
+    let resolveCapabilities: (value: { managedProjects: boolean }) => void = () => {}
+    const pending = new Promise<{ managedProjects: boolean }>((resolve) => { resolveCapabilities = resolve })
+    const b = bench({
+      workspaces: workspaceState([workspace('project', [])]),
+      sessions: sessionState(),
+      w3WebV2: true,
+      configureWorkspaces: (workspaces) => {
+        workspaces.capabilities.mockReturnValue(pending)
+        workspaces.ensurePersonal.mockRejectedValue(new Error('personal unavailable'))
+      },
+    })
+    b.uiWorkspace.startSession()
+    resolveCapabilities({ managedProjects: true })
+    await vi.waitFor(() => { expect(b.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'createFailed' })) })
+    expect(b.sessions.create).not.toHaveBeenCalledWith({ workspaceId: wid('project') })
   })
 
   it('leaves an ineligible empty installation without a Session or failure notice', async () => {
@@ -538,6 +585,7 @@ describe('UiWorkspaceService', () => {
     const uiWorkspace = new UiWorkspaceService(
       owner, b.directoryPicker.remote, b.workspaces, sessions, b.view.actions, b.notify,
       createSnapshotStore<number | undefined>(10),
+      createSnapshotStore(false),
     )
     uiWorkspace.openSession(sid('a'))
     const binding = sessions.binding('a')

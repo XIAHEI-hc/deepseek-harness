@@ -147,8 +147,10 @@ export function createRuntimeScopeResolver(input: RuntimeScopeResolverInput): Sp
    * @throws {SpaceError} `bridge-unavailable` when the list cannot be read.
    */
   const workspaces = async (resolved: ResolvedTarget, ownerId: string): Promise<WorkspaceRow[]> => {
-    const answer = await call(resolved, ownerId, 'workspace/list', { request: {} })
-    if (answer?.result?.ok !== true) return []
+    const answer = await call(resolved, ownerId, 'workspace/list', {})
+    if (answer?.result?.ok !== true) {
+      throw new SpaceError('bridge-unavailable', 503, 'The conversation authority did not list Workspaces.')
+    }
     const value = answer.result.value as { items?: readonly WorkspaceRow[] } | undefined
     return [...(value?.items ?? [])]
   }
@@ -179,7 +181,7 @@ export function createRuntimeScopeResolver(input: RuntimeScopeResolverInput): Sp
       const rows = await workspaces(resolved, ownerId)
       const workspace = rows.find(row => row.workspaceId === projectId && row.personal !== true)
       if (workspace === undefined) return undefined
-      return { ownerId, projectId, workspaceId: projectId, state: 'active' }
+      return { ownerId, projectId, workspaceId: projectId, sessionIds: workspace.sessionIds ?? [], state: 'active' }
     },
   }
 }

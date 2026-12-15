@@ -204,6 +204,19 @@ export interface SessionResourcesView {
   }
 }
 
+/** One output row in the project outputs listing. */
+export interface ProjectOutputView extends SessionResourceView {
+  /** Conversation that produced this fixed version. */
+  readonly sessionId: string
+}
+
+/** One page of a project's outputs. */
+export interface ProjectOutputsPage {
+  readonly projectId: string
+  readonly items: readonly ProjectOutputView[]
+  readonly nextCursor: string | null
+}
+
 /** Query of one conversation resources request. */
 export interface SessionResourcesQuery {
   readonly role?: 'all' | 'output' | 'source'
@@ -265,6 +278,7 @@ export interface SpaceApi {
   downloadUrl(versionId: string): string
   selections(sessionId: string): Promise<readonly SpaceSelection[]>
   sessionResources(sessionId: string, query: SessionResourcesQuery): Promise<SessionResourcesView>
+  projectOutputs(projectId: string, cursor?: string): Promise<ProjectOutputsPage>
   addSelections(sessionId: string, versionIds: readonly string[], draftId?: string): Promise<readonly SpaceSelection[]>
   validateSelections(sessionId: string, versionIds: readonly string[]): Promise<readonly SelectionOutcome[]>
   removeSelection(sessionId: string, selectionId: string): Promise<boolean>
@@ -321,6 +335,12 @@ export function browserSpaceApi(): SpaceApi {
       if (query.sourceCursor !== undefined) params.set('sourceCursor', query.sourceCursor)
       const text = params.toString()
       return request<SessionResourcesView>(`/sessions/${encodeURIComponent(sessionId)}/resources${text === '' ? '' : `?${text}`}`)
+    },
+    projectOutputs: (projectId, cursor) => {
+      const params = new URLSearchParams()
+      if (cursor !== undefined) params.set('cursor', cursor)
+      const text = params.toString()
+      return request<ProjectOutputsPage>(`/projects/${encodeURIComponent(projectId)}/outputs${text === '' ? '' : `?${text}`}`)
     },
     addSelections: async (sessionId, versionIds, draftId) => (await request<{ items: readonly SpaceSelection[] }>(`/sessions/${encodeURIComponent(sessionId)}/selections`, {
       method: 'POST',

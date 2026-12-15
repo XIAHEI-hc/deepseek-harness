@@ -186,19 +186,31 @@ describe('runtime conversation scope', () => {
     const { resolver } = resolverFor([
       workspaceList([
         { workspaceId: 'ws-personal', personal: true, sessionIds: [] },
-        { workspaceId: 'proj-9', sessionIds: [] },
+        { workspaceId: 'proj-9', sessionIds: ['ses-9', 'ses-10'] },
       ]),
       workspaceList([
         { workspaceId: 'ws-personal', personal: true, sessionIds: [] },
-        { workspaceId: 'proj-9', sessionIds: [] },
+        { workspaceId: 'proj-9', sessionIds: ['ses-9', 'ses-10'] },
       ]),
     ], calls)
     await expect(resolver.resolveProject({ ownerId: 'user-a', projectId: 'proj-9' })).resolves.toEqual({
       ownerId: 'user-a',
       projectId: 'proj-9',
       workspaceId: 'proj-9',
+      sessionIds: ['ses-9', 'ses-10'],
       state: 'active',
     })
     await expect(resolver.resolveProject({ ownerId: 'user-a', projectId: 'ws-personal' })).resolves.toBeUndefined()
+  })
+
+  it('fails retryably when the runtime cannot list Workspace membership', async () => {
+    const calls: RecordedCall[] = []
+    const { resolver } = resolverFor([
+      { result: { ok: false, error: { code: 'gateway/service-unavailable', message: 'workspaceController is not active' } } },
+    ], calls)
+    await expect(resolver.resolveProject({ ownerId: 'user-a', projectId: 'proj-9' })).rejects.toMatchObject({
+      code: 'bridge-unavailable',
+      status: 503,
+    })
   })
 })

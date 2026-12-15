@@ -56,6 +56,7 @@ import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
 import type {} from './toast.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
+import type { W3ViewState, W3ViewStoreActions } from './w3.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   interface ContextMenuTargetMap {
@@ -88,6 +89,18 @@ export interface DirectoryFlowOwnerProps {
   onCancel: () => void
   /** The interaction itself failed (chooser missing, listing denied); the owner shows its error surface. */
   onError: (message: string) => void
+}
+
+/** Owner share of the project-outputs content seat in the project home. */
+export interface W3ProjectOutputsOwnerProps {
+  /** Project whose outputs are listed. */
+  readonly workspaceId: string
+  /** Display title of that project. */
+  readonly projectTitle: string
+  /** Open one authorized source conversation, leaving the project home. */
+  readonly openSession: (sessionId: SessionId) => void
+  /** Leave the project home after a reuse action opens a project conversation. */
+  readonly closeProjectHome: () => void
 }
 
 /** Owner share of one Session row action occurrence: the row the action belongs to. */
@@ -155,6 +168,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * "Add workspace…" entry.
      */
     'workspace.picker.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
+    /**
+     * Project-output content under the project home's Outputs tab. The asset
+     * space plugin fills it with fixed-version rows from the trusted project
+     * listing; an unoccupied seat shows the project page's unavailable state.
+     */
+    'w3.project.outputs': { kind: 'single'; scope: 'root'; owner: W3ProjectOutputsOwnerProps }
     /**
      * Leading decoration of one Session row, in the 16px cell before the title
      * that the row's own state dot otherwise occupies. A higher-priority state
@@ -584,6 +603,38 @@ export type WorkspaceBrowserProps =
   & PropsStore<WorkspaceViewStoreHandle>
   & Omit<WorkspaceBrowserInjected, 'hooks'>
   & PropsHooks<WorkspaceBrowserInjected['hooks']>
+  & PropsLocale<'workspace'>
+
+/**
+ * Browser shell injection for the V2 switch: the legacy injected face plus
+ * the memory-only W3 viewing state and its action set. Both the switch and
+ * the state are observables so a synced Config change can swap presentation
+ * without remounting the sidebar shell.
+ */
+export type WorkspaceBrowserRootInjected = Omit<WorkspaceBrowserInjected, 'hooks'> & {
+  w3Actions: W3ViewStoreActions
+  hooks: WorkspaceBrowserInjected['hooks'] & {
+    /** Live W3 Web V2 switch; false keeps the legacy browser. */
+    w3WebV2: HostObservable<boolean>
+    /** Memory-only W3 sidebar/search/project-home viewing state. */
+    w3View: HostObservable<W3ViewState>
+  }
+}
+
+/** Full root props: the legacy browser share plus the V2 switch and viewing state. */
+export type WorkspaceBrowserRootProps =
+  PropsRuntime<'sidebar.workspaces'>
+  & PropsRenderFactories
+  & PropsRenderSlots<
+    | 'sidebar.workspaces.directoryFlow'
+    | 'sidebar.workspaces.session.row.action'
+    | 'sidebar.session.row.trailing'
+    | 'sidebar.session.row.leading'
+    | 'sidebar.session.row.hover'
+  >
+  & PropsStore<WorkspaceViewStoreHandle>
+  & Omit<WorkspaceBrowserRootInjected, 'hooks'>
+  & PropsHooks<WorkspaceBrowserRootInjected['hooks']>
   & PropsLocale<'workspace'>
 
 /**

@@ -877,6 +877,9 @@ describe('workspaces action face', () => {
     expect(created.title).toBe('/tmp/alpha')
     const registered = await ws.create({ path: '/tmp/beta' })
     expect(registered.path).toBe('/tmp/beta')
+    const instructed = await ws.setInstructions('w1' as WorkspaceId, 'Follow the plan')
+    expect(instructed.instructions).toBe('Follow the plan')
+    expect(await ws.readProjectInstructions('w1' as WorkspaceId)).toEqual({ instructions: '', revision: 0 })
     const renamed = await ws.rename('w1' as WorkspaceId, 'Renamed')
     expect(renamed.title).toBe('Renamed')
     await ws.delete('w1' as WorkspaceId)
@@ -892,10 +895,11 @@ describe('workspaces action face', () => {
     await ws.unarchiveSession('s0' as SessionId)
     expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
     expect(ws.calls.map(c => c.method)).toEqual(
-      ['create', 'create', 'rename', 'delete', 'insertBefore', 'insertSessionBefore',
+      ['create', 'create', 'setInstructions', 'readProjectInstructions', 'rename', 'delete', 'insertBefore', 'insertSessionBefore',
         'archiveSession', 'archiveSession', 'unarchiveSession'])
 
     ws.stub('create', () => Promise.resolve({ workspaceId: 'ws-x', title: 'X', path: '/x', sessionIds: [] } as never))
+    ws.stub('setInstructions', () => Promise.resolve({ workspaceId: 'w1', title: 'S', path: '/s', sessionIds: [] } as never))
     ws.stub('rename', () => Promise.resolve({ workspaceId: 'w1', title: 'S', path: '/s', sessionIds: [] } as never))
     ws.stub('delete', () => Promise.resolve())
     const insertBefore = vi.fn(() => Promise.resolve())
@@ -904,6 +908,7 @@ describe('workspaces action face', () => {
     ws.stub('archiveSession', () => Promise.resolve())
     ws.stub('unarchiveSession', () => Promise.resolve())
     expect((await ws.create({ path: '/y' })).title).toBe('X')
+    expect((await ws.setInstructions('w1' as WorkspaceId, 'z')).title).toBe('S')
     expect((await ws.rename('w1' as WorkspaceId, 'z')).title).toBe('S')
     await ws.delete('w1' as WorkspaceId)
     await ws.insertBefore('w2' as WorkspaceId)

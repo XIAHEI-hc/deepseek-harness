@@ -88,3 +88,12 @@
 # W3 personal asset space: the sidebar and panel are present only in platform mode.
 - id: ui-space
   disabled: false
+
+# W3 Web V2 presentation: the two-region W3 sidebar, project home, unified
+# search, and activity views. This overlay is the only place that turns it on;
+# personal Web, desktop, CLI, and TUI compositions retain the default `false`.
+# Roll back by removing this row (or setting `w3WebV2: false`) and restarting
+# the affected runtimes; no data migration or volume change is involved.
+- id: ui-workspace
+  config:
+    w3WebV2: true

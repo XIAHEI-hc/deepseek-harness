@@ -56,4 +56,40 @@ describe('EmbedRuntime', () => {
     expect(revoked.sessions).toBe(1)
     if (success.ok) expect(runtime.resolve(success.session.token)).toBeUndefined()
   })
+
+  it('mints thread refs bound to one subject and clears them on revocation', () => {
+    const runtime = new EmbedRuntime({ grantTtlMs: 5000, sessionTtlMs: 60_000 })
+    const first = redeem(runtime, runtime.issue(request).code)
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    const ref = runtime.mintThreadRef(first.session.token, 'sess-1')
+    expect(ref).toBeDefined()
+    expect(runtime.mintThreadRef(first.session.token, 'sess-1')).toBe(ref)
+    expect(runtime.resolveThreadRef(first.session.token, ref ?? '')).toBe('sess-1')
+    expect(runtime.mintThreadRef(undefined, 'sess-1')).toBeUndefined()
+    expect(runtime.resolveThreadRef(undefined, ref ?? '')).toBeUndefined()
+    expect(runtime.resolveThreadRef(first.session.token, 'missing-ref')).toBeUndefined()
+
+    const second = redeem(runtime, runtime.issue({
+      ...request, subject: 'user-b', sessionRef: 'session-b', contextRef: 'context:b',
+    }).code)
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(runtime.resolveThreadRef(second.session.token, ref ?? '')).toBeUndefined()
+
+    runtime.revokeBySessionRef('session-a', 'logout')
+    expect(runtime.resolveThreadRef(first.session.token, ref ?? '')).toBeUndefined()
+  })
+
+  it('clears thread refs by subject', () => {
+    const runtime = new EmbedRuntime({ grantTtlMs: 5000, sessionTtlMs: 60_000 })
+    const first = redeem(runtime, runtime.issue(request).code)
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    const ref = runtime.mintThreadRef(first.session.token, 'sess-1')
+    expect(ref).toBeDefined()
+    runtime.revokeBySubject('user-a', 'admin')
+    expect(runtime.resolveThreadRef(first.session.token, ref ?? '')).toBeUndefined()
+    runtime.sweep()
+  })
 })

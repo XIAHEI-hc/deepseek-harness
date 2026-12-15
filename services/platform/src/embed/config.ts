@@ -23,6 +23,10 @@ export interface EmbedConfig {
   readonly maxMessageBytes: number
   /** Time allowed from HELLO to READY before the shell reports a timeout. */
   readonly handshakeTimeoutMs: number
+  /** Time allowed for the inner native page to report UI readiness before the shell offers retry. */
+  readonly innerReadyTimeoutMs: number
+  /** Delay after inner readiness before an old host with no navigation command gets the default new chat. */
+  readonly defaultActionDelayMs: number
   /** Private control listener host; must not be a public gateway bind. */
   readonly controlHost: string
   /** Private control listener port. */
@@ -51,6 +55,8 @@ export function loadEmbedConfig(
     : rawOrigins.split(',').map((item) => item.trim()).filter((item) => item !== '')
   const maxMessageBytes = readInteger(env, 'DSH_EMBED_MAX_MESSAGE_BYTES', 16 * 1024)
   const handshakeTimeoutMs = readInteger(env, 'DSH_EMBED_HANDSHAKE_TIMEOUT_MS', 10_000)
+  const innerReadyTimeoutMs = readInteger(env, 'DSH_EMBED_INNER_TIMEOUT_MS', 15_000)
+  const defaultActionDelayMs = readInteger(env, 'DSH_EMBED_DEFAULT_ACTION_DELAY_MS', 800)
   const controlHost = readString(env, 'DSH_EMBED_CONTROL_HOST', '127.0.0.1')
   const controlPort = readInteger(env, 'DSH_EMBED_CONTROL_PORT', 8091)
   const controlSecret = readString(env, 'DSH_EMBED_CONTROL_SECRET', '')
@@ -76,6 +82,12 @@ export function loadEmbedConfig(
     if (handshakeTimeoutMs < 1000 || handshakeTimeoutMs > 120_000) {
       throw new Error('DSH_EMBED_HANDSHAKE_TIMEOUT_MS must be between 1000 and 120000')
     }
+    if (innerReadyTimeoutMs < 1000 || innerReadyTimeoutMs > 120_000) {
+      throw new Error('DSH_EMBED_INNER_TIMEOUT_MS must be between 1000 and 120000')
+    }
+    if (defaultActionDelayMs < 0 || defaultActionDelayMs > 60_000) {
+      throw new Error('DSH_EMBED_DEFAULT_ACTION_DELAY_MS must be between 0 and 60000')
+    }
     if (controlSecret.length < 32) {
       throw new Error('DSH_EMBED_CONTROL_SECRET (>=32 characters) is required when embedding is enabled')
     }
@@ -94,6 +106,7 @@ export function loadEmbedConfig(
   }
   return {
     enabled, instanceId, issuer, parentOrigins, maxMessageBytes, handshakeTimeoutMs,
+    innerReadyTimeoutMs, defaultActionDelayMs,
     controlHost, controlPort, controlSecret, grantTtlMs, sessionTtlMs, sessionCookieName,
   }
 }

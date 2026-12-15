@@ -89,7 +89,7 @@ describe('run scope policy', () => {
   it('refuses a project that does not match the conversation workspace', async () => {
     const resolver = new FakeScopeResolver()
     resolver.addSession({ ownerId: 'user-a', sessionId: 'ses-1', workspaceId: 'ws-1', projectId: 'proj-1', generation: 1, state: 'active' })
-    resolver.addProject({ ownerId: 'user-a', projectId: 'proj-2', workspaceId: 'ws-2', state: 'active' })
+    resolver.addProject({ ownerId: 'user-a', projectId: 'proj-2', workspaceId: 'ws-2', sessionIds: [], state: 'active' })
     const test = await space(resolver)
     await expect(test.service.prepareRun(actor('user-a'), {
       runId: 'run-project-mismatch',
@@ -105,7 +105,7 @@ describe('run scope policy', () => {
     resolver.addSession({ ownerId: 'user-a', sessionId: 'ses-1', workspaceId: 'ws-1', projectId: 'proj-1', generation: 1, state: 'active' })
     const test = await space(resolver)
     resolver.addSession({ ownerId: 'user-a', sessionId: 'ses-1', workspaceId: 'ws-2', projectId: 'proj-2', generation: 1, state: 'active' })
-    resolver.addProject({ ownerId: 'user-a', projectId: 'proj-2', workspaceId: 'ws-2', state: 'active' })
+    resolver.addProject({ ownerId: 'user-a', projectId: 'proj-2', workspaceId: 'ws-2', sessionIds: [], state: 'active' })
     const inputs = await test.service.prepareRun(actor('user-a'), {
       runId: 'run-switched',
       sessionId: 'ses-1',
@@ -162,7 +162,7 @@ describe('binding scope policy', () => {
   it('refuses a project that the host does not resolve for this owner', async () => {
     const resolver = new FakeScopeResolver()
     resolver.strict = true
-    resolver.addProject({ ownerId: 'user-b', projectId: 'proj-b', workspaceId: 'ws-b', state: 'active' })
+    resolver.addProject({ ownerId: 'user-b', projectId: 'proj-b', workspaceId: 'ws-b', sessionIds: [], state: 'active' })
     const test = await space(resolver)
     const item = await upload(test.service, 'user-a', 'project.txt', Buffer.from('project'))
     await expect(test.service.bindProject(actor('user-a'), 'proj-b', item.assetId, item.versionId)).rejects.toMatchObject({ code: 'not-found' })

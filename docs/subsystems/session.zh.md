@@ -1464,6 +1464,28 @@ Types: [Scoped](scope.zh.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
 
+<a id="sessionforked--emit"></a>
+
+#### `session/forked` — emit
+
+A fork child was created from a source Session over an inclusive prefix. Consumers may inherit durable facts recorded for the copied prefix.
+
+```ts cordis-catalog
+/**
+ * A fork child was created from a source Session over an inclusive prefix.
+ * Consumers may inherit durable facts recorded for the copied prefix.
+ * @param sourceSessionId - source Session identity.
+ * @param childSessionId - created child Session identity.
+ * @param endSeq - inclusive event sequence of the copied prefix.
+ * @mode emit
+ */
+'session/forked'(sourceSessionId: SessionId, childSessionId: SessionId, endSeq: number): void
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
+
 <a id="timeline-events"></a>
 
 ### `timeline/*` events
