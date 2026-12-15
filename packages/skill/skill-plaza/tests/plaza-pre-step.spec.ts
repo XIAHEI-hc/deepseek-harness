@@ -5,9 +5,11 @@
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import {
+  createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { SESSION_FORMAT_VERSION, Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -88,15 +90,11 @@ interface Bench {
  * @param messages - user texts the Session holds.
  * @param id - Session identity the pin map keys by.
  */
-function fakeAgent(messages: readonly string[], id = 'session-pinned'): Agent {
+async function fakeAgent(messages: readonly string[], id = 'session-pinned'): Promise<Agent> {
   const sessionId = brandString<SessionId>(id)
-  const session = Session.create(sessionId, [], {
-    version: SESSION_FORMAT_VERSION,
-    id: sessionId,
-    createdAt: 0,
-    cwd: WORKSPACE,
-    isSeeded: false,
-  })
+  const sessionCtx = new Context()
+  new MemorySessionDataService(sessionCtx)
+  const session = await createUnpublishedSession(sessionCtx, { id: sessionId, meta: { createdAt: 0, cwd: WORKSPACE } })
   for (const text of messages) {
     session.append('user/message', createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), { surfaceOp: 'append' })
   }
@@ -133,7 +131,7 @@ async function mount(options: {
   stall?: boolean
 } = {}): Promise<Bench> {
   const ctx = new Context()
-  const agent = fakeAgent(options.messages ?? ['/release-metrics-compare compare two releases'])
+  const agent = await fakeAgent(options.messages ?? ['/release-metrics-compare compare two releases'])
   ctx.provide('agents', { get: (id: string) => id === agent.id ? agent : undefined } as never)
   ctx.provide('workingDirectory', { defaultDirectory: WORKSPACE, ensure: async () => WORKSPACE } as never)
   ctx.provide('sessionQuery', {
@@ -548,7 +546,7 @@ it('reports a Session inspection failure as an internal error', async () => {
 
 it('reports that a Session cannot be inspected without the query service', async () => {
   const ctx = new Context()
-  const agent = fakeAgent(['nothing claimed'])
+  const agent = await fakeAgent(['nothing claimed'])
   ctx.provide('agents', { get: () => undefined } as never)
   ctx.provide('workingDirectory', { defaultDirectory: WORKSPACE, ensure: async () => WORKSPACE } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'mock', model: 'mock' }) } as never)
@@ -638,7 +636,7 @@ it('refuses to generate from a Session holding no material', async () => {
 
 it('falls back to the first advertised model route', async () => {
   const ctx = new Context()
-  const agent = fakeAgent(['material to distill'])
+  const agent = await fakeAgent(['material to distill'])
   ctx.provide('agents', { get: () => agent } as never)
   ctx.provide('workingDirectory', { defaultDirectory: WORKSPACE, ensure: async () => WORKSPACE } as never)
   ctx.provide('sessionQuery', {
@@ -675,7 +673,7 @@ it('falls back to the first advertised model route', async () => {
 
 it('reads the working directory from the projection when the header has none', async () => {
   const ctx = new Context()
-  const agent = fakeAgent(['material'])
+  const agent = await fakeAgent(['material'])
   ctx.provide('agents', { get: () => undefined } as never)
   ctx.provide('workingDirectory', { defaultDirectory: '/fallback/dir', ensure: async () => WORKSPACE } as never)
   ctx.provide('sessionQuery', {
@@ -703,7 +701,7 @@ it('reads the working directory from the projection when the header has none', a
 
 it('falls back to the host default directory when the Session reports none', async () => {
   const ctx = new Context()
-  const agent = fakeAgent(['material'])
+  const agent = await fakeAgent(['material'])
   ctx.provide('agents', { get: () => undefined } as never)
   ctx.provide('workingDirectory', { defaultDirectory: '/fallback/dir', ensure: async () => WORKSPACE } as never)
   ctx.provide('sessionQuery', {
@@ -727,7 +725,7 @@ it('falls back to the host default directory when the Session reports none', asy
 
 it('skips a provider whose model listing fails', async () => {
   const ctx = new Context()
-  const agent = fakeAgent(['material to distill'])
+  const agent = await fakeAgent(['material to distill'])
   ctx.provide('agents', { get: () => agent } as never)
   ctx.provide('workingDirectory', { defaultDirectory: WORKSPACE, ensure: async () => WORKSPACE } as never)
   ctx.provide('sessionQuery', {

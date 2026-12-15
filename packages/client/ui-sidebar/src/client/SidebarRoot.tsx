@@ -18,7 +18,7 @@
  * scrollbar indirection away while it is elsewhere, so a list the user is not
  * pointing at carries no bar.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -121,7 +121,7 @@ type PanelMoreMenuProps =
 /** The panel list's More launcher: a panel-row button whose menu rows come from `sidebar.panellist.actions`. */
 function PanelMoreMenu({ wide, label, entries, onOpen, onPinnedChange, trackEntryClick, renderSlot }: PanelMoreMenuProps) {
   const [open, setOpen] = useState(false)
-  const onDismiss = (): void => { setOpen(false) }
+  const onDismiss = useCallback((): void => { setOpen(false) }, [])
   return (
     <Menu open={open} onClose={onDismiss} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
       anchor={(
@@ -154,17 +154,47 @@ type W3PanelMoreMenuProps = {
   readonly renderFactorySlot: SidebarRootComponentProps['renderFactorySlot']
 }
 
+type W3PanelMoreMenuItemProps = {
+  readonly panel: SidebarPanelMetadata
+  readonly active: boolean
+  readonly onOpen: (id: string) => void
+  readonly renderFactorySlot: SidebarRootComponentProps['renderFactorySlot']
+}
+
+/** One panel row inside the W3 More menu, with a stable selection callback. */
+function W3PanelMoreMenuItem({ panel, active, onOpen, renderFactorySlot }: W3PanelMoreMenuItemProps) {
+  const onSelect = useCallback((): void => { onOpen(panel.id) }, [onOpen, panel.id])
+  return (
+    <MenuItemButton
+      current={active}
+      icon={(
+        <span className={css.panelGlyph} aria-hidden="true">
+          {renderFactorySlot('sidebar.panel.icon', { id: panel.id, size: 16, active })}
+        </span>
+      )}
+      onSelect={onSelect}
+    >
+      {panel.label}
+    </MenuItemButton>
+  )
+}
+
 /** W3 More launcher: every non-top panel row is rendered directly, while the existing action slot contributes install/create rows. */
 function W3PanelMoreMenu({
   wide, label, panels, activePanelId, onOpen, onPinnedChange, onDismiss, trackEntryClick, renderSlot, renderFactorySlot,
 }: W3PanelMoreMenuProps) {
   const [open, setOpen] = useState(false)
-  const dismiss = (): void => {
-    setOpen(false)
+  const close = useCallback((): void => { setOpen(false) }, [])
+  const dismiss = useCallback((): void => {
+    close()
     onDismiss()
-  }
+  }, [close, onDismiss])
+  const openPanel = useCallback((id: string): void => {
+    dismiss()
+    onOpen(id)
+  }, [dismiss, onOpen])
   return (
-    <Menu open={open} onClose={() => { setOpen(false) }} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
+    <Menu open={open} onClose={close} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
       anchor={(
         <Tooltip label={label} delayMs={500} disabled={wide}>
           <button type="button" className={css.panelRow} aria-label={label} aria-haspopup="menu" aria-expanded={open}
@@ -178,25 +208,17 @@ function W3PanelMoreMenu({
         </Tooltip>
       )}>
       {panels.map(panel => (
-        <MenuItemButton
+        <W3PanelMoreMenuItem
           key={panel.id}
-          current={panel.id === activePanelId}
-          icon={(
-            <span className={css.panelGlyph} aria-hidden="true">
-              {renderFactorySlot('sidebar.panel.icon', { id: panel.id, size: 16, active: panel.id === activePanelId })}
-            </span>
-          )}
-          onSelect={() => {
-            dismiss()
-            onOpen(panel.id)
-          }}
-        >
-          {panel.label}
-        </MenuItemButton>
+          panel={panel}
+          active={panel.id === activePanelId}
+          onOpen={openPanel}
+          renderFactorySlot={renderFactorySlot}
+        />
       ))}
       {renderSlot('sidebar.panellist.actions', {
         entries: [],
-        onOpen: (id) => { dismiss(); onOpen(id) },
+        onOpen: openPanel,
         onPinnedChange,
         onDismiss: dismiss,
       })}
@@ -261,12 +283,6 @@ export function SidebarRoot({
     startSession()
   }
   const spacePanel = panels.find(panel => panel.id === W3_TOP_PANEL_ID)
-  const openMorePanel = (id: string): void => {
-    const entry = officialEntry(id)
-    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
-    const panel = panels.find(candidate => candidate.id === id)
-    if (panel !== undefined) selectPanel(panel.id)
-  }
   // The Windows caption menus occupy the strip to the right of these controls
   // (that is what --dsh-windows-menu-start reserves), so a right-side bubble
   // lands under their text. Below the caption is the only clear side.
@@ -317,6 +333,14 @@ export function SidebarRoot({
   // document-level outside-click listeners see it.
   // Each successful copy bumps the key so a repeated copy replays the toast.
   const [copiedToast, setCopiedToast] = useState<number | null>(null)
+  const clearCopiedToast = useCallback((): void => { setCopiedToast(null) }, [])
+  const openPanel = useCallback((id: string): void => {
+    const entry = officialEntry(id)
+    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
+    const panel = panels.find(candidate => candidate.id === id)
+    if (panel !== undefined) selectPanel(panel.id)
+  }, [panels, selectPanel, trackEntryClick])
+  const dismissMorePanel = useCallback((): void => {}, [])
   const copyVersion = (version: string) => (): void => {
     void writeClipboard(version).then((ok) => {
       if (ok) setCopiedToast(seq => (seq ?? 0) + 1)
@@ -484,9 +508,9 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   panels={panels.filter(panel => panel.id !== W3_TOP_PANEL_ID)}
                   activePanelId={activePanelId}
-                  onOpen={openMorePanel}
+                  onOpen={openPanel}
                   onPinnedChange={setPinned}
-                  onDismiss={() => {}}
+                  onDismiss={dismissMorePanel}
                   trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}
                   renderFactorySlot={renderFactorySlot}
@@ -517,7 +541,7 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={openMorePanel}
+                  onOpen={openPanel}
                   onPinnedChange={setPinned}
                   trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}
@@ -536,7 +560,7 @@ export function SidebarRoot({
       </div>
 
       {copiedToast !== null && (
-        <Toast key={copiedToast} tone="success" text={t('version.copied')} onDone={() => { setCopiedToast(null) }} />
+        <Toast key={copiedToast} tone="success" text={t('version.copied')} onDone={clearCopiedToast} />
       )}
 
       {/* Footer actions stack above Settings in both sidebar widths. */}

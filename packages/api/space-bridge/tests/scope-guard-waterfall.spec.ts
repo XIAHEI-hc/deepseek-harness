@@ -1,9 +1,11 @@
-﻿/** The project/directory guard rejects through the real agent/pre-step waterfall. */
+/** The project/directory guard rejects through the real agent/pre-step waterfall. */
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
-import { SESSION_FORMAT_VERSION, Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import {
+  createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { describe, expect, it } from 'vitest'
@@ -12,9 +14,11 @@ import { installSpaceScopeGuard } from '../src/scope-guard.ts'
 const DIR = '/workspace/project-a'
 
 /** Minimal Agent over a real Session header at DIR. */
-function fakeAgent(): Agent {
+async function fakeAgent(): Promise<Agent> {
   const sessionId = brandString<SessionId>('session-guard')
-  const session = Session.create(sessionId, [], { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 0, cwd: DIR, isSeeded: false })
+  const sessionCtx = new Context()
+  new MemorySessionDataService(sessionCtx)
+  const session = await createUnpublishedSession(sessionCtx, { id: sessionId, meta: { createdAt: 0, cwd: DIR } })
   return {
     ctx: new Context(), id: sessionId, options: {}, session, model: unsupportedModel(), inbox: unsupportedInbox(),
     status: 'idle', send: () => {}, followup: () => {}, steer: () => {},
@@ -49,18 +53,18 @@ describe('project/directory guard waterfall', () => {
     const a = brandString<WorkspaceId>('workspace-a')
     const b = brandString<WorkspaceId>('workspace-b')
     const ctx = await mount(a, b)
-    await expect(step(ctx, fakeAgent())).rejects.toThrow('does not match its working directory')
+    await expect(step(ctx, await fakeAgent())).rejects.toThrow('does not match its working directory')
   })
 
   it('admits a conversation whose project owns the execution directory', async () => {
     const a = brandString<WorkspaceId>('workspace-a')
     const ctx = await mount(a, a)
-    await expect(step(ctx, fakeAgent())).resolves.toMatchObject({ kind: 'enter' })
+    await expect(step(ctx, await fakeAgent())).resolves.toMatchObject({ kind: 'enter' })
   })
 
   it('admits a personal conversation with no project', async () => {
     const a = brandString<WorkspaceId>('workspace-a')
     const ctx = await mount(undefined, a)
-    await expect(step(ctx, fakeAgent())).resolves.toMatchObject({ kind: 'enter' })
+    await expect(step(ctx, await fakeAgent())).resolves.toMatchObject({ kind: 'enter' })
   })
 })

@@ -2,8 +2,10 @@
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { SESSION_FORMAT_VERSION, Session, type SessionId } from '@deepseek-ai/dsh-session'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import {
+  createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,11 +17,11 @@ import { installProjectContext } from '../src/project-context.ts'
 const DIR = '/workspace/project-a'
 
 /** Minimal Agent over a real Session header at the project directory. */
-function fakeAgent(): Agent {
+async function fakeAgent(): Promise<Agent> {
   const sessionId = brandString<SessionId>('session-project')
-  const session = Session.create(sessionId, [], {
-    version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 0, cwd: DIR, isSeeded: false,
-  })
+  const sessionCtx = new Context()
+  new MemorySessionDataService(sessionCtx)
+  const session = await createUnpublishedSession(sessionCtx, { id: sessionId, meta: { createdAt: 0, cwd: DIR } })
   return {
     ctx: new Context(),
     id: sessionId,
@@ -66,7 +68,7 @@ async function step(ctx: Context, agent: Agent) {
 
 it('prepends the project instructions with the revision the turn ran with', async () => {
   const ctx = await mount('Compare datasets before metrics.', 2)
-  const decision = await step(ctx, fakeAgent())
+  const decision = await step(ctx, await fakeAgent())
   expect(decision.kind).toBe('enter')
   if (decision.kind !== 'enter') return
   expect(decision.messages).toHaveLength(1)
@@ -86,7 +88,7 @@ it('lists project material with paths relative to the working directory', async 
       JSON.stringify({ name: '说明.txt', addedAt: '2026-01-01T00:00:00.000Z' }),
     )
     const ctx = await mount('', 0, root)
-    const decision = await step(ctx, fakeAgent())
+    const decision = await step(ctx, await fakeAgent())
     expect(decision.kind).toBe('enter')
     if (decision.kind !== 'enter') return
     expect(decision.messages).toHaveLength(1)
@@ -121,14 +123,14 @@ it('injects the instructions of the project that owns each turn', async () => {
   installProjectContext(ctx)
   try {
     await new Promise(resolve => setTimeout(resolve, 10))
-    const first = await step(ctx, fakeAgent())
+    const first = await step(ctx, await fakeAgent())
     expect(first.kind).toBe('enter')
     if (first.kind !== 'enter') return
     expect(JSON.stringify(first.messages[0]?.content)).toContain('Alpha rules')
     expect(first.messages[0]?.source).toMatchObject({ workspaceId: 'workspace-a', instructionsRevision: 1 })
 
     current = dirB
-    const second = await step(ctx, fakeAgent())
+    const second = await step(ctx, await fakeAgent())
     expect(second.kind).toBe('enter')
     if (second.kind !== 'enter') return
     expect(JSON.stringify(second.messages[0]?.content)).toContain('Beta rules')
@@ -142,6 +144,6 @@ it('injects the instructions of the project that owns each turn', async () => {
 
 it('leaves the turn untouched when the project has no instructions', async () => {
   const ctx = await mount('', 0)
-  const decision = await step(ctx, fakeAgent())
+  const decision = await step(ctx, await fakeAgent())
   expect(decision).toEqual({ kind: 'enter', messages: [] })
 })
