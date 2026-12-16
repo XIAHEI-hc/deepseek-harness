@@ -17,14 +17,16 @@
  * mounted-but-deciding step paints nothing here.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  ConnectionIndicator, Tooltip, useModalLayer,
+  ConnectionIndicator, Tooltip, focusWithoutRing, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
-  IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
+  IconLoadingOutlineRegular, IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
+import type { SettingsOnboardingStep, SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
+import { defaultSettingsSection, readSettingsRoute, writeSettingsRoute } from './settings-url.ts'
 import css from './SettingsRoot.module.css'
 import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
 
@@ -50,6 +52,7 @@ type PanelProps = {
   activeId: string | undefined
   onSelect: (id: string) => void
   onClose: () => void
+  t: SettingsRootComponentProps['t']
 }
 
 /**
@@ -58,18 +61,82 @@ type PanelProps = {
  * document-level Escape (mounted only while open, so the listener lifetime is
  * the panel's).
  */
-function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect, onClose }: PanelProps) {
-  // Opened without a requested section, the panel shows the first row and keeps showing that section when another
-  // row registers ahead of it, as the account section does once a sign-in completes.
-  const [openedOn] = useState(() => rows[0]?.id)
-  const wanted = activeId ?? openedOn
-  // Entries can unmount underneath the wanted id, so the render-time
-  // projection falls back to the first row when the id is gone.
-  const active = rows.find(r => r.id === wanted)?.id ?? rows[0]?.id
+function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect, onClose, t }: PanelProps) {
+  // Opened without a requested section, the panel shows General when present and keeps showing that section
+  // while other sections register or unregister around it.
+  const [openedOn] = useState(() => defaultSettingsSection(rows))
+  const explicit = activeId !== undefined
+  const resolvedExplicit = explicit && rows.some(row => row.id === activeId)
+  const lastResolved = useRef<string | undefined>(undefined)
+  let active: string | undefined
+  let pendingRequested = false
+  if (explicit) {
+    if (resolvedExplicit) active = activeId
+    else if (lastResolved.current === activeId) active = defaultSettingsSection(rows)
+    else pendingRequested = true
+  } else {
+    active = rows.some(row => row.id === openedOn) ? openedOn : defaultSettingsSection(rows)
+  }
   const titleId = useId()
 
   const panel = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLDivElement>(null)
+  const previousActive = useRef<string | undefined>(active)
   useModalLayer(panel, true, onClose)
+  useEffect(() => {
+    if (resolvedExplicit) lastResolved.current = activeId
+  }, [activeId, resolvedExplicit])
+  // An explicitly requested section that unregisters falls back to the default section instead of leaving
+  // the URL and the navigation pointing at a page that is no longer present.
+  const fallback = explicit && !resolvedExplicit && lastResolved.current === activeId
+  useEffect(() => {
+    if (fallback && active !== undefined) onSelect(active)
+  }, [active, fallback, onSelect])
+  // Pin the default section once available so the URL, navigation, and content cannot drift when the ledger changes.
+  useEffect(() => {
+    if (!explicit && active !== undefined) onSelect(active)
+  }, [active, explicit, onSelect])
+  // A requested section may register after the panel opens. Move initial focus from the title to the now
+  // available section so the first focused control is the active navigation entry.
+  useLayoutEffect(() => {
+    const previous = previousActive.current
+    previousActive.current = active
+    if (previous !== undefined || active === undefined) return
+    const focused = document.activeElement
+    if (focused !== null && focused !== document.body && focused !== panel.current && focused !== titleRef.current) return
+    const nav = navRef.current
+    /* v8 ignore next -- the navigation ref is attached while the panel is mounted */
+    if (nav === null) return
+    const button = [...nav.querySelectorAll<HTMLButtonElement>('[data-settings-section]')]
+      .find(candidate => candidate.dataset.settingsSection === active)
+    /* v8 ignore next -- every active row renders one navigation cell */
+    if (button === undefined) return
+    focusWithoutRing(button, { preventScroll: true })
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
+  const onNavKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (currentIndex < 0) return
+    let nextIndex: number
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % buttons.length
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + buttons.length) % buttons.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = buttons.length - 1
+    else return
+    event.preventDefault()
+    buttons[nextIndex]?.focus()
+  }
+  let optionsContent: ReactNode = null
+  if (active !== undefined) optionsContent = renderFactorySlot('settings.section.view', { id: active, close: onClose })
+  else if (pendingRequested) {
+    optionsContent = <div className={css.pending} role="status" aria-live="polite">
+      <IconLoadingOutlineRegular size={18} className={css.pendingIcon} aria-hidden="true" />
+      <span>{t('sectionLoading')}</span>
+    </div>
+  }
 
   // Portalled beside #root like the Modal primitive: a covering surface mounted
   // inside the root would precede the columns' chrome in document order, so a
@@ -81,14 +148,15 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
         {/* The four seats stay direct children of the panel and take their
             places from its grid: title and header share the first row, the
             navigation and the active section the second. */}
-        <div className={css.navTitle} id={titleId} tabIndex={-1}
+        <div ref={titleRef} className={css.navTitle} id={titleId} tabIndex={-1}
           data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</div>
         <nav className={css.nav}>
-          <div className={css.navList}>
+          <div ref={navRef} className={css.navList} onKeyDown={onNavKeyDown}>
             {rows.map(row => (
               <button
                 key={row.id}
                 type="button"
+                data-settings-section={row.id}
                 className={clsx(css.navCell, row.id === active && css.active)}
                 aria-current={row.id === active ? 'true' : undefined}
                 data-modal-autofocus={row.id === active ? '' : undefined}
@@ -112,9 +180,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
             <span className={css.hiddenLabel}>{renderSlot('settings.close', {})}</span>
           </button>
         </div>
-        <div className={css.options}>
-          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose })}
-        </div>
+        <div className={css.options}>{optionsContent}</div>
       </div>
     </div>
   )
@@ -151,6 +217,27 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   // freshly localized text on locale change, and the trigger/header/close
   // seats re-render through their own outlets' subscriptions.
   const rows = useSections(s => s)
+  useEffect(() => {
+    if (!open) {
+      writeSettingsRoute(window.location, window.history, undefined)
+      return
+    }
+    const section = activeId ?? defaultSettingsSection(rows)
+    if (section !== undefined) writeSettingsRoute(window.location, window.history, section)
+  }, [activeId, open, rows])
+  useEffect(() => {
+    const syncFromLocation = (): void => {
+      const route = readSettingsRoute(window.location)
+      if (!route.open) { close(); return }
+      if (route.sectionId === undefined) {
+        close()
+        actions.open()
+      }
+      else actions.openSection(route.sectionId)
+    }
+    window.addEventListener('popstate', syncFromLocation)
+    return () => { window.removeEventListener('popstate', syncFromLocation) }
+  }, [actions, close])
   const desktopUpdate = useDesktopUpdate(state => state)
   const connectionState = useConnectionState(state => state)
   const previousConnectionState = useRef(connectionState)
@@ -160,26 +247,15 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
       .find(session => (session.retainedBy.mainView ?? 0) > 0)
     return state.phase === 'ready' && (main === undefined || main.blank)
   })
-  const onboardingStep = requestedOnboarding !== undefined
-    ? onboardingSteps.find(step => step.id === requestedOnboarding)
-    : onboardingActive
-      ? onboardingSteps.find(step => !completedOnboarding.has(step.id))
-      : undefined
+  let onboardingStep: SettingsOnboardingStep | undefined
+  if (requestedOnboarding !== undefined) onboardingStep = onboardingSteps.find(step => step.id === requestedOnboarding)
+  // Automatic onboarding waits while Settings is open instead of tearing down the workspace.
+  else if (onboardingActive && !open) onboardingStep = onboardingSteps.find(step => !completedOnboarding.has(step.id))
 
   useEffect(() => {
     if (onboardingActive) return
     setCompletedOnboarding(new Set())
   }, [onboardingActive])
-
-  const onboardingStepSeen = useRef(onboardingStep)
-  // An onboarding step owns the viewport and marks `#root` inert. The panel portals
-  // beside `#root`, outside that mark, so a step that appears while the panel is open
-  // takes the panel down rather than leaving it focusable behind the onboarding mask.
-  useEffect(() => {
-    const appeared = onboardingStepSeen.current === undefined && onboardingStep !== undefined
-    onboardingStepSeen.current = onboardingStep
-    if (appeared && open) close()
-  }, [onboardingStep, open, close])
 
   useLayoutEffect(() => {
     const previous = previousConnectionState.current
@@ -282,6 +358,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             activeId={activeId}
             onSelect={actions.select}
             onClose={close}
+            t={t}
           />
         </Portal>
       )}

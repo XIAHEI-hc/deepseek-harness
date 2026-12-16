@@ -311,7 +311,7 @@ it('opens usage inside Desktop and returns to the same Account settings', async 
   expect(platform.open).toHaveBeenCalledWith('usage', { x: 0, y: 0, width: 0, height: 0 })
   const back = screen.getByRole('button', { name: en.backToHarness })
   await expect(`${back.parentElement!.parentElement!.textContent}\n`).toMatchFileSnapshot('./expected/platform-header-en.txt')
-  expect(screen.getByRole('dialog', { name: en.backToHarness }).dataset.shortcutModal).toBe('platform')
+  expect(screen.getByRole('dialog', { name: en.handoffUsageTitle }).dataset.shortcutModal).toBe('platform')
   await act(async () => { fireEvent.click(back) })
   expect(platform.close).toHaveBeenCalledOnce()
   expect(screen.queryByRole('button', { name: en.backToHarness })).toBeNull()
@@ -433,6 +433,31 @@ it.each([
     useTheme={selector => selector(themeOf('light'))}
     wide openSettings={() => {}} openOnboarding={() => {}} t={key => en[key as AccountKey]} />)
   expect(screen.getByRole('button', { name: en.menu }).textContent).toBe(expected)
+})
+
+it('renders a settings-only launcher in the embedded workspace iframe', async () => {
+  window.history.replaceState(null, '', '/#dsh-embed-workspace')
+  try {
+    const openSettings = vi.fn()
+    const operations = mount({ status: 'credential-stored', attempt: null }, en, {
+      profile: { status: 'ready', value: { id: null, name: 'User', contact: null } },
+    })
+    cleanup()
+    const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+    render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+      useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+      useTheme={selector => selector(themeOf('light'))}
+      wide openSettings={openSettings} openOnboarding={() => {}} settingsShortcut={{ keys: ['⌘', ','], aria: 'Meta+,' }}
+      t={key => en[key as AccountKey]} />)
+    const settings = screen.getByRole('button', { name: en.settings })
+    expect(settings.getAttribute('aria-keyshortcuts')).toBe('Meta+,')
+    expect(screen.queryByRole('button', { name: en.menu })).toBeNull()
+    expect(document.querySelector('img')).toBeNull()
+    fireEvent.click(settings)
+    expect(openSettings).toHaveBeenCalledOnce()
+  } finally {
+    window.history.replaceState(null, '', '/')
+  }
 })
 
 it('shows the same shared picture outcome in settings and the sidebar', async () => {
@@ -557,7 +582,7 @@ it.each(['failed', 'expired'] as const)('allows a new sign-in after the attempt 
   expect(screen.getByRole('button', { name: en.signIn }).hasAttribute('disabled')).toBe(false)
 })
 
-it('shows unavailable details and keeps external Platform links usable in a browser', () => {
+it('shows unavailable details and opens the unified handoff from each Platform link', async () => {
   mount({ status: 'credential-stored', attempt: null }, en, {
     profile: { status: 'failed' }, balance: { status: 'failed' },
   })
@@ -568,8 +593,11 @@ it('shows unavailable details and keeps external Platform links usable in a brow
   for (const link of unavailable) expect(link.getAttribute('href')).toBe('http://localhost:8081/usage')
   for (const name of [en.usage, en.topUp, en.balanceUnavailable]) {
     const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-    screen.getAllByRole('link', { name })[0]!.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    await act(async () => { screen.getAllByRole('link', { name })[0]!.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+    const back = screen.getByRole('button', { name: en.handoffBack })
+    await act(async () => { fireEvent.click(back) })
+    expect(screen.getByRole('region', { name: en.nav })).toBeTruthy()
   }
 })
 

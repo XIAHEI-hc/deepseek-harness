@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixLab 棱镜 · 项目、对话与技能广场</title>
+<meta name="req-type" content="feat">
+<meta name="req-status" content="active">
+<meta name="req-date" content="2026-12-16">
+<meta name="req-done-date" content="">
+<meta name="req-priority" content="P1">
+<meta name="req-owner" content="">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#151a23;background:#f5f7fa;font:14px/1.6 system-ui,"PingFang SC",sans-serif;--line:#e2e6ec;--blue:#2164ce;--dim:#646e7c}
+button,input,textarea{font:inherit;color:inherit}
+button,a{cursor:pointer}
+button{border:0;background:none;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 12px;white-space:nowrap}
+button:hover{background:#eff2f6}
+button:disabled{cursor:default;opacity:.42}
+:focus-visible{outline:2px solid #458aff;outline-offset:2px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none}
+h1,h2,h3,b,strong{font-weight:500;margin:0}
+[hidden]{display:none!important}
+.flex,nav,.tools,.logo,.slot{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+body{height:100dvh;display:flex;flex-direction:column}
+nav{position:sticky;top:0;z-index:10;background:#191f2b;color:white;padding:9px 18px;flex-wrap:wrap;gap:12px;font-size:13px}
+nav b{background:#235fd6;padding:3px 8px;border-radius:6px}
+nav small{color:#c1cbdc;font-size:12px}
+nav button{color:#cdd6e5;padding:6px 11px}
+nav button:hover,nav button.on{color:white;background:#3a465b}
+nav button.on{box-shadow:inset 0 -2px #79adff}
+nav .flex{gap:2px}
+nav select{font:inherit;background:#282f3c;color:white;padding:5px;border:1px solid #495367;border-radius:7px}
+label{cursor:pointer}
+input[type=checkbox]{accent-color:#246ce1;vertical-align:middle}
+#demo{display:flex;flex:1;min-height:0;background:white}
+aside{width:176px;flex:none;display:flex;flex-direction:column;background:#081f3a;color:#c7d3e2}
+.logo{height:62px;flex:none;padding:0 18px;border-bottom:1px solid #243953;color:white;font-weight:500;line-height:1.25}
+.logo b,.avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:7px;background:#2674de;color:white;font-size:19px}
+.logo small{font-size:10px;color:#a4b2c4}
+#modules{overflow:auto;padding:14px 8px;scrollbar-width:none;flex:1}
+.slot{padding:9px 12px;margin:3px 0;border-radius:4px}
+.slot.sub{padding-left:32px}
+.slot.red{background:#c41f2c;color:white}
+#collapse{color:inherit;border-top:1px solid #243953;border-radius:0}
+#collapse:hover{background:#183452}
+aside.mini{width:56px}
+.mini .slot,.mini .logo{padding-inline:0;justify-content:center}
+.mini span{display:none}
+#platform{background:white}
+#platform,#chat,#body{display:flex;flex-direction:column;min-height:0;flex:1;min-width:0}
+#chat{position:relative;overflow:hidden}
+.line{border:1px solid var(--line);border-radius:22px;font-size:13px}
+#body{align-items:center;justify-content:center;padding:12px 24px;overflow:auto}
+#body.home{padding-bottom:11vh}
+h1{font-size:clamp(23px,2.2vw,32px);letter-spacing:-.7px;margin-bottom:26px;text-align:center}
+#dock,.thread{width:min(740px,100%);flex:none}
+#box{border:1px solid #dcdfe4;border-radius:26px;box-shadow:0 4px 20px #192c4d0c,0 1px 4px #192c4d08;padding:14px;background:white}
+#box:focus-within{border-color:#b6c4d8}
+#draft{width:100%;border:0;outline:0;resize:none;padding:3px 7px;font-size:16px;display:block}
+#draft::placeholder{color:#8b929d}
+.tools{margin-top:10px;gap:4px}
+.tools button{padding:7px 10px;border-radius:24px}
+#send,#plus{width:36px;height:36px;padding:0;border-radius:50%}
+#plus{border:1px solid var(--line)}
+#send,.primary{background:#16191d;color:white}
+#send:hover,.primary:hover{background:#323947}
+#model{font-size:13px;color:var(--dim)}
+#ideas{margin-top:21px;display:flex;justify-content:center;flex-wrap:wrap;gap:9px}
+#ideas button{padding:9px 15px;color:#424956}
+#ideas svg{color:var(--tone);width:17px}
+#tags{display:flex;gap:6px;flex-wrap:wrap}
+#tags button{background:#eef4ff;color:#225caa;font-size:12px;margin-bottom:8px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+footer{text-align:center;color:var(--dim);font-size:12px;padding:6px 0 12px}
+#feed{overflow:auto;flex:1;width:100%;min-height:0;scrollbar-width:thin}
+.thread{margin:0 auto;font-size:15px;overflow-wrap:anywhere}
+.ask{width:fit-content;max-width:86%;background:#f1f3f6;padding:12px 18px;white-space:pre-wrap;margin:22px 0 20px auto;border-radius:22px}
+.answer{margin-bottom:22px;line-height:1.85}
+details,summary{color:#536174;font-size:13px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+th{background:#f6f8fb;font-weight:500}
+a{color:var(--blue)}
+#state{text-align:center;padding:22px}
+#state p,.muted{color:var(--dim)}
+.spin{display:inline-block;width:23px;height:23px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+dialog{margin:auto;border:1px solid var(--line);padding:22px;width:min(440px,93vw);border-radius:18px;box-shadow:0 18px 64px #0b193426;color:inherit}
+dialog::backdrop{background:#0b19342e}
+dialog h2{font-size:18px}
+#options{margin-top:12px;overflow-wrap:anywhere}
+.row{justify-content:flex-start;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere}
+#options .row small{color:var(--dim)}
+input[type=search],#rename,textarea:not(#draft){border:1px solid #d3dbe6;padding:10px 12px;border-radius:10px;width:100%}
+#drawer{position:absolute;inset:0 auto 0 0;width:min(312px,95%);border-right:1px solid var(--line);background:#fafbfc;z-index:5;padding:16px;overflow:auto;box-shadow:10px 0 32px #1c35500c}
+#drawer input{margin:14px 0}
+#drawer .row{min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shade{position:absolute;inset:0;background:#23344914;z-index:4}
+.review{overflow:auto;flex:1;padding:34px max(5vw,calc((100vw - 950px)/2)) 80px;overflow-wrap:anywhere}
+.review h1{text-align:left;margin-bottom:10px}
+.review article{padding:22px;background:white;border:1px solid var(--line);border-radius:14px;margin:16px 0}
+.review h2{font-size:19px}
+.review label{display:block;padding:5px 0}
+.review small,.review strong{color:var(--blue)}
+.review textarea{margin:10px 0;display:block;line-height:1.8}
+#prompt{height:45vh}
+.mark [data-note]{position:relative;outline:2px dashed #2469e4;outline-offset:-2px}
+.mark [data-note]::before{content:attr(data-id);position:absolute;top:-6px;left:2px;border-radius:13px;background:#2469e4;color:white;padding:1px 7px;font:500 12px/20px system-ui;z-index:2}
+#tip,#toast{position:fixed;max-width:min(300px,90vw);background:#172035;color:white;padding:10px 16px;border-radius:10px;z-index:20;pointer-events:none;font-size:13px}
+#toast{bottom:30px;left:50%;transform:translateX(-50%)}
+@media(max-width:970px){nav small,.search{display:none}aside{width:154px}.slot.sub{padding-left:18px}.logo{padding:0 9px}}
+@media(max-width:760px){aside,nav .brand,nav .grow{display:none}nav{padding:6px 10px;gap:5px;justify-content:center}nav button{padding:5px 7px}#body{padding:8px 12px}.tools{gap:0}.tools button{padding:6px}#box{padding:10px}#ideas button{padding:7px 10px}#body.home{padding-bottom:6vh}.review article{padding:14px}}
+@media(max-height:570px){#body.home{justify-content:flex-start;padding-bottom:10px}h1{margin:6px 0 12px}}
+#workspace{display:flex;flex:1;min-height:0;position:relative;overflow:hidden}
+#drawer{position:static;width:244px;flex:none;box-shadow:none;background:#f7f8fa;padding:14px 12px;scrollbar-width:thin}
+#drawer .row{display:flex;white-space:normal;gap:10px;padding:9px 10px;text-align:left}
+#drawer .row.grow{display:block;white-space:nowrap;text-overflow:ellipsis}
+#drawer button:hover,.chosen{background:#e9edf3}
+#drawer .flex{gap:1px}
+#drawer .flex button:not(.row){padding:6px}
+#drawer .section{color:#687283;font-size:12px;margin:19px 8px 6px}
+#drawer .start{background:#fff;border:1px solid #dce0e6;margin:12px 0 6px;box-shadow:0 1px 2px #00000006}
+#drawer .activeProject{background:#e4eeff;color:#1d54ad}
+#drawer .nest{padding-left:13px;border-left:1px solid #d5dce7;margin-left:17px}
+#drawer .nest button{font-size:13px}
+#drawer .section button{color:#335d99}
+#drawer h3{padding-left:8px}
+#drawer .empty{font-size:13px;margin-left:10px;color:var(--dim)}
+#drawer:not([hidden])+#chat #historyBtn{display:none}
+#page{overflow:auto;flex:1;padding:24px max(5%,calc((100% - 880px)/2)) 60px;overflow-wrap:anywhere}
+#page h1{text-align:left;margin:10px 0 16px;font-size:28px}
+#page h3{margin:14px 0 6px}
+#page input:not([type=checkbox]),#page textarea,#projectName,#skillQuery{border:1px solid #dce1ea;border-radius:10px;padding:10px 12px;width:100%;font:inherit}
+#page .flex{flex-wrap:wrap}
+#page .row{padding:14px 8px;border-bottom:1px solid #eef0f4;border-radius:0}
+#page .row svg{color:#627492}
+#page .row small{margin-left:auto}
+#page .chosen{color:#165ac2;background:#ecf3ff}
+#page .tablist{border-bottom:1px solid var(--line);padding:10px 0;gap:3px;margin-bottom:14px}
+#page .tablist button{padding:6px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px;margin-top:20px}
+.tile,.job,.preview{display:block;white-space:normal;border-radius:15px;text-align:left;border:1px solid var(--line);padding:16px;background:white;min-width:0;overflow-wrap:anywhere}
+.job,.preview{background:#f7f9fc;margin:14px 0;line-height:1.8}
+.job progress{width:100%;accent-color:#296ad3}
+.tile:hover{background:#fff;border-color:#aac2ec;box-shadow:0 5px 20px #12375d0a}
+.tile small,.eyebrow{color:#476397;font-size:12px}
+.flow{display:flex;align-items:center;justify-content:center;padding:22px 8px;background:radial-gradient(#385ea51f 1px,transparent 1px) 0 0/10px 10px,var(--tint,#eef4ff);border-radius:10px;color:#506399;margin-bottom:12px}
+.flow i{background:#fff;border:1px solid #d5dfea;display:grid;place-items:center;border-radius:10px;width:40px;height:40px}
+.flow em{width:14%;height:1px;background:#8598c5}
+#page .flow button{background:white;padding:7px;font-size:13px}
+#page .flow button.chosen{color:white;background:#245bc3}
+#page label{display:block;margin:12px 0}
+#page textarea{resize:vertical}
+#page .preview{white-space:pre-wrap}
+#page .primary,.job .primary{background:#235dc8}
+#thread .answer{margin-bottom:6px}
+#thread .flex{flex-wrap:wrap}
+#thread button{font-size:13px;padding:7px 9px}
+#thread .skillAction{color:#245cc4;background:#edf4ff;margin:3px}
+#scope{font-size:12px;color:#325a94;max-width:36%;overflow:hidden;text-overflow:ellipsis}
+#skillPick{color:#345d98}
+#shade{display:none}
+@media(max-width:600px){
+ #drawer{position:absolute;inset:0 auto 0 0;width:min(290px,93%);box-shadow:8px 0 36px #13264e20}
+ #shade{display:block}
+}
+@media(max-width:560px){#model{font-size:11px}.tools button{font-size:13px;gap:3px;padding:5px}#skillPick svg{display:none}#page{padding:12px}#scope{max-width:26%}#thread button{padding:6px}}
+.mark #drawer{outline-offset:-3px}@media(max-width:600px){.mark #drawer{position:absolute}}
+#reviewToggle{position:fixed;right:14px;top:13px;z-index:12;box-shadow:0 2px 9px #17284912;border:1px solid #dfe4ec;background:#fffffff5;color:#495569;font-size:12px;padding:6px 11px;border-radius:20px}
+#reviewToggle:hover{color:#174ca7;background:#edf4ff}
+nav{padding-right:102px}
+body{color:#20242b;--dim:#687180;--line:#e5e8ee;-webkit-font-smoothing:antialiased}
+button{transition:background-color .15s,color .15s}
+#drawer{width:254px;background:#f7f8fa;border-color:#edf0f4;padding:16px 13px;max-width:91vw}
+#drawer h3{display:flex;gap:9px;align-items:center;font-size:15px;letter-spacing:.2px}
+#drawer h3 svg{color:white;background:#2762da;border-radius:8px;width:27px;height:27px;padding:5px}
+#drawer .section{margin:22px 9px 7px;font-size:12px;color:#697587}
+#drawer .section button{color:#52637b;font-size:12px;gap:3px}
+#drawer .section svg{width:15px}
+#drawer .row{padding:9px 11px;font-size:14px;gap:12px;color:#313b4a}
+#drawer .row svg{color:#535f71;width:18px;height:18px}
+#drawer .start{background:#fff;margin:19px 0 9px;border-color:#e0e5ed;box-shadow:0 2px 4px #0e295109}
+#drawer .start svg,#projects .row svg{color:#3767b5}
+#drawer .chosen,#drawer .activeProject,#threads .selected{background:#e7edfa;color:#174ea4;border-radius:9px}
+#drawer .nest button,#threads .row{font-size:13px;line-height:20px}
+#threads .flex button:last-child{color:#657388}
+#historyBtn{position:absolute;z-index:3;top:12px;left:12px;background:#fffffff5;border:1px solid var(--line);padding:8px}
+#drawer[hidden]+#chat #page,#drawer[hidden]+#chat #body:not(.home){padding-top:54px}
+#page{padding-top:18px;padding-inline:max(5%,calc((100% - 920px)/2))}
+#page>.flex:first-child{padding-right:80px;min-height:36px}
+#backChat{font-size:13px;color:var(--dim);padding-left:0}
+#page h1{margin-top:30px;letter-spacing:-.5px}
+#page .tablist{gap:12px;margin:16px 0 20px;padding:0}
+#page .tablist button{border-radius:0;padding:10px 6px;border-bottom:2px solid transparent;color:#626e80}
+#page .tablist .chosen{background:transparent;border-bottom-color:#245fd5;color:#1e58bf}
+#page input:not([type=checkbox]),#page textarea{background:#fafbfd;padding:12px 15px}
+#page .row{padding:16px 12px;gap:12px}
+#page .row small{font-size:12px;color:var(--dim)}
+#page .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr))}
+.tile{display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:0;padding:0 17px 17px;overflow:hidden;box-shadow:0 2px 5px #0a224406;transition:box-shadow .18s,border-color .18s}
+.tile .flow{margin:0 -17px 16px;border-radius:0;padding:29px 10px;background-size:14px 14px}
+.tile .flow i{box-shadow:0 3px 6px #1536770a}
+.tile h3{font-size:17px}
+.tile p{margin:4px 0 18px;font-size:13px;flex:1}
+.tile small:last-child{font-family:ui-monospace,monospace;color:#576678}
+#body{padding:22px 32px 8px}
+#body.home{padding-bottom:9vh}
+#hello{font-size:clamp(24px,2.2vw,32px);margin:0 0 27px;letter-spacing:-.6px}
+#hello svg{display:block;margin:0 auto 19px;width:44px;height:44px;color:#3068dc;stroke-width:1.45}
+#feed{padding-top:12px}
+#dock,.thread{width:min(760px,100%)}
+#box{border-radius:23px;border-color:#dce1e9;padding:14px 15px 12px;box-shadow:0 4px 18px #22375b09,0 1px 4px #142b5010}
+#box:focus-within{border-color:#91b1ee;box-shadow:0 0 0 3px #3477ff0b,0 5px 24px #2446780a}
+#scope{display:flex;gap:5px;max-width:100%;background:#edf3ff;color:#215cba;padding:4px 10px;margin:0 0 7px;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
+#scope svg{width:15px}
+#draft{font-size:15px;line-height:24px;min-height:42px;max-height:160px;padding:4px 6px}
+.tools{gap:3px;color:#435064}
+.tools button{font-size:13px}
+.tools svg{width:18px}
+#plus{border-color:#e3e7ee}
+#send{background:#245ed0}
+#send:disabled{background:#e6eaf0;color:#798392;opacity:1}
+#send:not(:disabled):hover{background:#1749af}
+#ideas{margin-top:22px}
+#ideas button{font-size:13px;border-color:#e6e9ef;color:#49556a}
+#ideas button:hover{border-color:#c2d2ee;background:#f8faff}
+.ask{margin:24px 0 26px auto;background:#f1f4f8;border-radius:18px;padding:11px 17px}
+.answer{font-size:16px;line-height:1.85;letter-spacing:.05px}
+.answer a{display:inline-flex;padding:9px 14px;background:#f3f7fc;text-decoration:none;border-radius:10px;font-size:14px}
+.answer table{font-size:14px;margin:18px 0}
+.answer td,.answer th{padding:11px 14px}
+.answer details{font-size:13px;margin:10px 0}
+#thread>div{margin-bottom:32px}
+#thread .skillAction{color:#2a579c;background:none;margin:0;padding-left:0}
+#thread .skillAction:hover,#thread button:hover{background:#f1f5fa}
+#thread button svg{width:16px;height:16px}
+#thread .iconAction{vertical-align:middle;color:#606d7d;padding:8px}
+#thread .job{padding:16px 20px}
+footer{color:#747e8c}
+@media(max-width:760px){
+ #body{padding:10px 14px}#feed{padding-top:0}#page{padding:14px}
+ #page>.flex:first-child{padding-right:0}
+ #drawer{width:292px}#box{padding:10px}
+ #ideas{display:grid;grid-template-columns:repeat(2,auto)}
+ #ideas button{justify-content:flex-start;padding:9px 14px}
+ #page .tablist{gap:5px}#page .tablist button{padding:8px 5px}
+ nav{padding-right:84px}#reviewToggle{right:9px}
+ .answer{font-size:15px}.tools{gap:1px}.tools button{font-size:12px}
+ #body.home{padding-bottom:3vh}
+}
+@media(max-height:600px){#hello svg{display:none}#body.home{padding-top:60px}}
+#drawer .section{margin-top:16px}
+#page .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){#page .grid{grid-template-columns:1fr}}
+@media(max-width:760px){#page .flow button{padding:8px 5px}}
+#drawer[hidden]+#chat #body.home{padding-top:54px}
+#drawer .row.chosen svg{color:#174ea4}
+#drawer .row:hover,#drawer button:hover{background:#e8edf4}
+#thread .job button{margin-top:8px}
+#thread .job small{display:block}
+#thread .answer:has(details){padding-top:4px}
+#chat:has(#scope:not([hidden])) #draft{min-height:36px}
+#openSettings{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);border-radius:0}
+#settingsDialog{margin:auto;border:1px solid var(--line);padding:0;width:min(720px,94vw);border-radius:18px;box-shadow:0 18px 64px #0b193426;color:inherit;overflow:hidden}
+#settingsDialog::backdrop{background:#0b19342e}
+.settingsHead{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.settingsHead h2{font-size:18px}
+.settingsBody{display:grid;grid-template-columns:150px minmax(0,1fr);min-height:340px;max-height:70vh}
+.settingsNav{display:flex;flex-direction:column;gap:4px;padding:12px;border-right:1px solid var(--line);background:#fafbfc}
+.settingsNav button{justify-content:flex-start;padding:8px 10px;border-radius:8px;white-space:normal}
+.settingsNav button.on{background:#e7edfa;color:#174ea4;font-weight:500}
+.settingsMain{padding:18px 20px;overflow:auto;min-width:0}
+.settingsMain h3{font-size:17px;margin-bottom:6px}
+.settingsCard{border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin-top:12px;background:white}
+.settingsRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0}
+.settingsRow+.settingsRow{border-top:1px solid var(--line)}
+.settingsRow small{display:block;color:var(--dim);font-weight:400;font-size:12px;margin-top:2px}
+.transitionCard{border:1px solid var(--line);border-radius:14px;padding:22px 18px;text-align:center;margin-top:12px;background:white}
+.transitionBadge{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;margin:0 auto 10px;background:#16191d;color:white}
+.transitionCard h3{font-size:18px;margin-bottom:6px}
+.transitionSteps{display:flex;justify-content:center;gap:14px;list-style:none;padding:0;margin:14px 0;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.transitionBox{border-radius:10px;padding:10px 12px;text-align:left;font-size:12px;background:#f6f8fb;margin:12px 0;color:#4b5565;overflow-wrap:anywhere}
+.transitionActions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.settingsBody{grid-template-columns:1fr}.settingsNav{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}}
+#assistantFrame{display:block;border:0;flex:1;min-width:0;height:100%;background:white}
+#side.mini{width:56px}
+#side.mini .slot{padding-inline:0}
+#side .slot{border-radius:8px}
+#collapse{min-height:46px}
+</style>
+</head>
+<body>
+<button id="reviewToggle" aria-expanded="false">评审 ⌄</button>
+<nav id="review" hidden>
+<b>[FEAT]</b><span class="brand">PixLab 棱镜</span><small>2026-12-16　评审中 · P1</small>
+<div class="grow"></div>
+<div class="flex" id="tabs"><button class="on">交互原型</button><button>实施与验收</button><button>执行 Prompt</button></div>
+<div class="grow"></div>
+<div id="modes" class="flex">
+<select id="mode" aria-label="切换仿真状态"><option>正常态</option><option>空数据态</option><option>加载态</option><option>异常态</option></select>
+<label><input id="high" type="checkbox">高亮变更</label>
+<label><input type="checkbox" id="host" checked>AAE 嵌入</label><button id="sample">演示对话 ↗</button>
+</div></nav>
+<div id="demo">
+<aside id="side" class="mini"><div class="logo"><b>A</b><span>AAE 管理平台<br><small>PIXEL LAB</small></span></div>
+<div id="modules"></div><button id="collapse" title="切换平台导航">⇤ <span>收起菜单</span></button></aside>
+<div id="platform">
+<div id="workspace"><div id="shade" hidden></div><section id="drawer" data-note="桌面常驻工作台侧栏。个人新对话与项目内新对话分开，广场跟随当前工作区。">
+<div class="flex"><h3 class="grow"><i data-icon="prism"></i>PixLab 棱镜</h3><button id="closeDrawer" aria-label="折叠侧栏"><i data-icon="panel"></i></button></div>
+<button class="row start" id="newPersonal"><i data-icon="edit"></i>新对话</button>
+<button class="row" id="lookup"><i data-icon="search"></i>搜索</button>
+<button class="row" id="market"><i data-icon="grid"></i>技能广场</button>
+<button class="row" id="library"><i data-icon="book"></i>资料空间</button>
+<button class="row" id="inbox"><i data-icon="pulse"></i>待处理</button>
+<div class="section flex"><span class="grow">项目</span><button id="addProject" title="新建项目"><i data-icon="plus"></i>新建项目</button></div>
+<div id="projects"></div>
+<div class="section">最近对话</div>
+<input type="search" id="find" placeholder="搜索对话" aria-label="搜索对话" hidden><div id="threads"></div><button class="row" id="openSettings" data-note="页面嵌入保留仅设置入口；设置面板、账户分区与用量/充值转跳在 iframe 内可用，宿主身份仍由 AAE 提供。"><i data-icon="sliders"></i>设置</button></section>
+<div id="chat">
+<button id="historyBtn" aria-label="展开侧栏" title="展开侧栏"><i data-icon="panel"></i></button>
+<section data-note="项目主页与技能广场共用当前工作区。草稿与发布版本分开，使用时只插入指令。" id="page" hidden></section><div id="body" class="home">
+<div id="state" hidden></div>
+<h1 id="hello" data-note="新会话优先呈现任务入口。发出第一条消息后，输入框移至底部。">今天有什么可以帮你？</h1>
+<div data-note="从指定回复生成 Skill，在原轮次跟踪进度，完成后自主打开草稿。" id="feed" hidden><div class="thread" id="thread"></div></div>
+<div id="dock" data-note="加号添加附件或资料，工具按需选择。默认使用可用模型，发送前可移除引用。">
+<div id="box">
+<button id="scope" hidden></button><div id="tags"></div>
+<textarea id="draft" rows="2" aria-label="输入消息" placeholder="有问题，尽管问"></textarea>
+<div class="tools">
+<button id="plus" aria-label="添加附件或资料" title="添加附件或资料"><i data-icon="plus"></i></button>
+<button id="tools"><i data-icon="sliders"></i>工具</button><button id="skillPick"><i data-icon="spark"></i>技能</button><div class="grow"></div>
+<button id="model">自动选择 ⌄</button><button id="send" aria-label="发送"></button>
+</div></div></div>
+<div id="ideas" data-note="快捷操作只填入可编辑的草稿。示例使用标定业务数据，生产按授权显示。"></div>
+</div>
+<footer>AI 生成的内容可能有误，请核实重要信息</footer>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle" data-note="设置页在嵌入 iframe 内提供统一转跳卡；用量与充值复用同一状态模型，不暴露凭据。">
+<div class="settingsHead"><h2 class="grow" id="settingsTitle">设置</h2><button id="closeSettings" aria-label="关闭设置">✕</button></div>
+<div class="settingsBody"><nav class="settingsNav" aria-label="设置分类"><button class="on" data-settings="general">通用</button><button data-settings="models">模型与能力</button><button data-settings="account">账户</button></nav><div class="settingsMain" id="settingsMain"></div></div>
+</dialog>
+</div>
+</div></div></div>
+<section id="plan" class="review" hidden>
+<h1>让一次对话成为整个项目可复用的技能</h1>
+<p>平台负责身份与导航，助手负责完成任务。首版只改全页嵌入。默认展示 PixLab 棱镜嵌入 AAE 管理平台的效果。左下角按钮可展开平台导航。右上角「评审」取消勾选「AAE 嵌入」可单独查看工作台。页面嵌入保留仅设置入口，打开后可体验账户用量/充值的安全转跳卡。所有对话和权限演示都在本页模拟，不会访问真实文件或服务。</p>
+<p class="muted">试用路径　展开低照度标定项目 → 打开标定对比 → 生成 Skill → 打开草稿 → 预览并发布 → 在对话中使用。新建项目后可设置指令、添加资料和开始独立对话。所有更改仅在本页模拟。</p>
+<article><h2>待人工确认的决策点</h2><p>已给出首版选择。取消勾选会在执行指令中标注待复核项。</p><div id="decisions"></div>
+<textarea id="comment" placeholder="填写评审批注，将同步到执行 Prompt" aria-label="决策批注"></textarea></article>
+<h2 id="progress"></h2><div id="phases"></div>
+<p>勾选与批注仅保留在当前页面，关闭前请复制执行指令。</p>
+</section>
+<section id="execution" class="review" hidden>
+<h1>开发执行指令</h1><p>包含当前决策和评审批注。验收勾选仅用于本页核对。</p>
+<label>完整 Prompt<textarea id="prompt" readonly></textarea></label>
+<label>追加我的评审修改意见<textarea rows="3" id="extra" placeholder="输入后自动追加到指令末尾"></textarea></label>
+<button class="primary" id="copy">一键复制完整 Prompt</button>
+</section>
+<dialog id="modal"><div class="flex"><h2 class="grow" id="title"></h2><button id="close" aria-label="关闭">✕</button></div><div id="options"></div></dialog>
+<input type="file" id="file" hidden><div id="tip" hidden></div><div id="toast" role="status" hidden></div>
+<script>
+const frame=document.createElement('iframe')
+frame.title='PixLab 棱镜'
+frame.id='assistantFrame'
+document.getElementById('demo').append(frame)
+const embedded=frame.contentDocument
+embedded.documentElement.lang='zh-CN'
+embedded.head.append(document.querySelector('style').cloneNode(true))
+embedded.body.append(document.getElementById('platform'),document.getElementById('tip'))
+const $=id=>document.getElementById(id)||embedded.getElementById(id)
+$('reviewToggle').onclick=()=>{
+ const open=$('review').hidden
+ $('review').hidden=!open
+ $('reviewToggle').textContent=open?'收起 ⌃':'评审 ⌄'
+ $('reviewToggle').setAttribute('aria-expanded',open)
+}
+$('host').onchange=()=>{$('side').hidden=!$('host').checked;setRail(true)}
+const paths={
+ prism:'M12 2 2 20h20L12 2zM7 20l5-9 5 9M12 2v9',
+ copy:'M8 8h12v13H8zM4 16H3V3h12v1',
+ refresh:'M3 4v6h6M3 10a9 9 0 1 1 1 7',
+ folder:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z',
+
+ panel:'M3 4h18v16H3z M10 4v16',edit:'M12 5H4v15h15v-8M10 14l1-4 8-8 3 3-8 8z',
+ search:'M18 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 15l6 6',
+ plus:'M12 4v16M4 12h16',sliders:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+ arrow:'M12 21V4m-7 7 7-7 7 7',stop:'M6 6h12v12H6z',
+ chart:'M4 3v17h17M9 15v-4m5 4V5m5 10V8',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6',
+ image:'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15 8h1',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+ cube:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 5l9 5',
+ spark:'M10 3l2.5 7L20 13l-7.5 2L10 22l-2-7-7-2 7-3zM19 2v6m-3-3h6',
+ pulse:'M2 12h5l3-9 4 18 3-9h5',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+embedded.querySelectorAll('i[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
+$('modules').innerHTML='审计日志 我的提权申请 算子广场 知识服务 智能工作区 技能广场 技能审核 智能工作台 CIS标定监控 Pipeline平台 算子可视化 Raw图分析 仿真实验室 小工具 系统管理 用户管理'.split(' ').map((s,i)=>
+ '<div title="'+(i===7?'PixLab 棱镜':s)+'" class="slot '+([5,6,7,15].includes(i)?'sub ':'')+(i===7?'red':'')+'">'+icon('book file cube book spark cube file spark pulse grid chart image cube sliders grid file'.split(' ')[i])+'<span>'+(i===7?'PixLab 棱镜':s)+'</span></div>').join('')
+function setRail(compact){
+ $('side').classList.toggle('mini',compact)
+ const b=$('collapse')
+ b.title=compact?'展开 PixLab 导航':'收起 PixLab 导航'
+ b.setAttribute('aria-label',b.title)
+ b.setAttribute('aria-expanded',String(!compact))
+ b.innerHTML=icon('panel')+'<span>收起菜单</span>'
+}
+setRail(true)
+$('collapse').onclick=()=>setRail(!$('side').classList.contains('mini'))
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let toastTimer
+function notify(text){
+ $('toast').textContent=text
+ $('toast').hidden=false
+ clearTimeout(toastTimer)
+ toastTimer=setTimeout(()=>$('toast').hidden=true,2500)
+}
+function btn(parent,text,action,cls=''){
+ const el=document.createElement('button')
+ el.textContent=text
+ el.className=cls
+ el.onclick=action
+ parent.append(el)
+ return el
+}
+function popup(title,body,choices){
+ $('title').textContent=title
+ $('options').innerHTML=body
+ for(const [name,act] of choices)btn($('options'),name,()=>{$('modal').close();act()},'row')
+ $('modal').showModal()
+}
+$('close').onclick=()=>$('modal').close()
+$('modal').onclick=e=>{const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}
+const prompts=[
+ ['对比标定','chart','#4073d2','对比两组标定结果，指出需要复测的指标。'],
+ ['分析图像','image','#14866d','分析这张 Raw 图像的暗部噪声和亮度分布。'],
+ ['查询算子','book','#9566c9','解释黑电平校正算子的作用和输入参数。'],
+ ['生成报告','file','#c57a27','将标定结论整理成报告，保存到项目资料。']
+]
+const blank=(project=null)=>({project,name:'智能助手',turns:[],draft:'',tags:[],model:'自动选择'})
+const sampleQ='对比 A、B 两组标定结果，哪一组更适合低照度场景？'
+const csv='指标,A 组,B 组\n暗部噪声 (DN),2.1,1.8\n亮度均值 (DN),125.6,128.3\n'
+const result='<details><summary>已完成对比 · 查看执行详情</summary>读取 A.csv 和 B.csv → 核对曝光条件与单位 → 计算两组均值变化</details><p><b>建议优先复测 B 组。</b> 在相同曝光条件下，B 组暗部噪声低了 14.3%，亮度均值提高了 2.7 DN。</p><table><tr><th>指标</th><th>A 组</th><th>B 组</th></tr><tr><td>暗部噪声</td><td>2.1 DN</td><td>1.8 DN</td></tr><tr><td>亮度均值</td><td>125.6 DN</td><td>128.3 DN</td></tr></table><p>还需用同一场景的连续帧检查暗部细节，排除过度降噪。</p><a download="标定对比.csv" href="data:text/csv;charset=utf-8,'+encodeURIComponent('\uFEFF'+csv)+'">↓ 下载标定对比.csv</a>'
+const operator='黑电平校正用于去除传感器在无光照时的固定偏移。请先确认位深、通道顺序和各通道黑电平，再用暗帧检查是否出现截断。'
+const seeded=()=>[{...blank(projects[0]),name:'低照度标定对比',turns:[{q:'对比前先检查哪些采集条件？',a:'先核对传感器型号、曝光时间、模拟增益和温度。标记条件不一致的样本，并排除饱和帧。'},{q:sampleQ,a:result}]},{...blank(),name:'黑电平校正参数',turns:[{q:prompts[2][3],a:operator}]}]
+const projects=[{name:'低照度标定',files:['A.csv','B.csv'],instructions:'按相同曝光条件比较噪声，统一使用 DN。',open:true},{name:'Raw 图像质量评估',files:['暗场参考.raw'],instructions:'优先核查黑电平与暗部细节。'}]
+let sessions=seeded(),current=blank(),busy=null
+const idle=()=>!busy
+function controls(){
+ $('send').disabled=idle()&&!$('draft').value.trim()
+ $('send').innerHTML=icon(idle()?'arrow':'stop')
+ $('send').setAttribute('aria-label',idle()?'发送':'停止生成')
+ $('model').textContent=current.model+' ⌄'
+ $('tags').replaceChildren()
+ current.tags.forEach((s,i)=>btn($('tags'),s+' ×',()=>{current.tags.splice(i,1);controls()}))
+}
+function add(s){if(!current.tags.includes(s))current.tags.push(s);controls();$('draft').focus()}
+function fill(s){$('draft').value=current.draft=s;controls();$('draft').focus()}
+for(const [name,k,color,text] of prompts){
+ const b=btn($('ideas'),name,()=>fill(text),'line')
+ b.insertAdjacentHTML('afterbegin',icon(k))
+ b.style.setProperty('--tone',color)
+}
+$('draft').oninput=()=>{current.draft=$('draft').value;controls()}
+$('draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(idle())send()}}
+$('plus').onclick=()=>popup('添加到对话','<p class="muted">仅展示文件名，不读取或上传文件</p>',[
+ ['从设备选择文件',()=>$('file').click()],['引用项目资料',()=>current.project?projectPage(current.project,'资料'):lookup(true)],['引用知识库 · 算子手册',()=>add('算子手册')]])
+$('file').onchange=e=>{if(e.target.files.length)add(e.target.files[0].name);e.target.value=''}
+$('tools').onclick=()=>popup('选择工具','<p>选择后仅对下一条消息生效</p>',prompts.map(([name,,,text])=>[name,()=>{add(name);if(!current.draft)fill(text)}]))
+$('model').onclick=()=>popup('模型偏好','',['自动选择','快速回答','深度推理'].map(m=>[m,()=>{current.model=m;controls()}]))
+const narrow=frame.contentWindow.matchMedia('(max-width:600px)')
+function drawer(open){
+ if(!narrow.matches&&!$('drawer').inert)desktopOpen=open
+ $('drawer').hidden=$('shade').hidden=!open
+ if(open)historyList()
+}
+function dismiss(){if(narrow.matches)drawer(false)}
+let desktopOpen=true
+narrow.onchange=()=>drawer(!narrow.matches&&desktopOpen)
+$('historyBtn').onclick=()=>drawer(true)
+$('closeDrawer').onclick=$('shade').onclick=()=>drawer(false)
+embedded.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)dismiss()})
+$('find').oninput=historyList
+function historyList(){
+ for(const [id,title] of Object.entries({market:'技能',lookup:'搜索',library:'资料空间',inbox:'待处理'})){
+  $(id).classList.toggle('chosen',!$('page').hidden&&$('page').dataset.title?.includes(title))
+ }
+
+
+ sideProjects()
+ const el=$('threads')
+ el.replaceChildren()
+ for(const s of sessions.filter(s=>!s.project&&s.name.toLowerCase().includes($('find').value.trim().toLowerCase()))){
+  const div=document.createElement('div')
+  div.className='flex'
+  el.append(div)
+  if(current===s&&$('page').hidden)div.className+=' selected'
+  btn(div,s.name,()=>openChat(s),'row grow')
+  btn(div,'···',()=>popup(s.name,'',[
+   ['重命名',()=>{popup('重命名对话','<input id="rename" maxlength="60" aria-label="对话名称">',[['保存',()=>{s.name=$('rename').value.trim()||s.name;historyList();render()}]]);$('rename').value=s.name}],
+   ['删除对话',()=>popup('删除这条对话？','<p>仅删除本次演示中的记录。</p>',[['确认删除',()=>{sessions=sessions.filter(x=>x!==s);if(current===s)openChat(blank());historyList()}]])]
+  ])).setAttribute('aria-label','管理 '+s.name)
+ }
+ if(!el.children.length){el.className='empty';el.textContent=sessions.some(s=>!s.project)?'没有匹配的对话':'暂无对话，发送第一条消息后会出现在这里'}else el.className=''
+}
+function stop(){
+ if(!busy)return
+ clearTimeout(busy.timer)
+ busy.turn.a='已停止生成'
+ busy=null
+ render()
+}
+$('drawer').addEventListener('keydown',e=>{if(e.key==='Escape')$('historyBtn').focus()})
+function openChat(s){
+ if(current!==s)stop()
+ dismiss()
+ $('page').hidden=true
+ current=s
+ render()
+}
+function action(div,label,k,fn){
+ const b=btn(div,'',fn,'iconAction')
+ b.title=label
+ b.setAttribute('aria-label',label)
+ b.innerHTML=icon(k)
+}
+function render(){
+ const home=!current.turns.length,mode=$('mode').selectedIndex,blocked=mode>1
+ historyList()
+ $('scope').hidden=blocked||!current.project
+ $('scope').innerHTML=icon('folder')+esc(current.project?.name||'')
+ $('scope').onclick=()=>projectPage(current.project)
+ if(!$('page').hidden&&!blocked)return
+ $('page').hidden=true
+ $('drawer').inert=blocked
+ $('body').hidden=false
+ embedded.querySelector('footer').hidden=false
+ $('body').classList.toggle('home',home)
+ $('state').hidden=!blocked
+ $('hello').hidden=$('ideas').hidden=!home||blocked
+ $('feed').hidden=home||blocked
+ $('dock').hidden=blocked
+ $('historyBtn').disabled=blocked
+ $('hello').textContent=current.project?current.project.name:mode===1?'开始第一段对话':'今天有什么可以帮你？'
+ $('hello').insertAdjacentHTML('afterbegin',icon(current.project?'folder':'prism'))
+ $('state').innerHTML=mode===2?'<div class="spin"></div><p>正在连接智能助手…</p>':'<h2>暂时无法连接</h2><p>请检查网络后重试，草稿会保留。</p>'
+ if(mode===3)btn($('state'),'重新连接',()=>{$('mode').selectedIndex=0;render();drawer(!narrow.matches&&desktopOpen)},'primary')
+ $('draft').value=current.draft
+ $('draft').placeholder=home?'有问题，尽管问':'继续追问'
+ controls()
+ $('thread').replaceChildren()
+ for(const t of current.turns){
+  const div=document.createElement('div')
+  div.innerHTML='<div class="ask">'+esc(t.q)+'</div><div class="answer">'+t.a+'</div>'
+  $('thread').append(div)
+  if(t.approval){
+   for(const allow of [false,true])btn(div,allow?'允许本次写入':'拒绝',()=>{
+    t.saved=allow
+    t.approval=false
+    t.a=allow?'已模拟将《标定复测报告》保存至项目资料。<p>建议复测 B 组，补充暗场连续帧，并在同一曝光条件下核对细节保留情况。</p>':'已拒绝，未写入任何文件。你仍可在本对话中查看分析结果。'
+    render()
+   },allow?'primary':'')
+  }else if(t!==busy?.turn){
+   if(t.a!=='已停止生成')skillAction(div,t,current)
+   action(div,'复制回答','copy',()=>copyText(div.querySelector('.answer').innerText))
+   if(!t.job)action(div,'重新生成','refresh',()=>send(t.q,t))
+   if(t.a===result)btn(div,'生成报告',()=>{fill(prompts[3][3]);send()},'line')
+  }
+ }
+ $('feed').scrollTop=$('feed').scrollHeight
+}
+function send(question,previous){
+ if(busy||$('mode').selectedIndex>1)return
+ const q=question||[...current.tags,current.draft.trim()].join('\n')
+ if(!q)return
+ const t=previous||{q}
+ if(!previous&&current.pin&&q.split('\n').some(line=>line.startsWith('/'+current.pin.slug+' ' )||line==='/'+current.pin.slug))t.skill=current.pin
+ if(!previous)delete current.pin
+ if(previous&&t.job){notify('此轮已关联技能任务，请在新一轮追问');return}
+ if(!previous){
+  if(!current.turns.length)current.name=q.slice(0,24)
+  current.turns.push(t)
+  current.tags=[]
+  current.draft=''
+ }
+ sessions=[current,...sessions.filter(x=>x!==current)]
+ t.a='正在处理…'
+ busy={turn:t}
+ render()
+ const approval=/保存|写入|生成报告/.test(q)
+ let answer='这是交互演示，未连接真实模型。可以试试“对比标定”，查看示例数据和执行详情。'
+ if(t.skill&&!approval)answer='<p>已模拟调用 '+esc(t.skill.name)+' · v'+t.skill.version+'</p>'+esc(t.skill.example)
+ else if(approval)answer='<b>需要你确认写入</b><p>将在当前项目的资料目录新建《标定复测报告》。仅本次有效，拒绝后不会写入。</p>'
+ else if(/黑电平|算子/.test(q))answer=operator
+ else if(/图像/.test(q))answer='请附上相同曝光条件的暗帧和亮帧，以便分开评估随机噪声与亮度差异。此演示不读取文件内容。'
+ else if(/对比|标定/.test(q))answer=result
+ busy.timer=setTimeout(()=>{
+  t.a=approval?'正在核对写入范围…':answer.replace(/<[^>]*>/g,'').slice(0,22)+'…'
+  render()
+  busy.timer=setTimeout(()=>{t.approval=approval;t.a=answer;busy=null;render()},850)
+ },700)
+}
+$('send').onclick=()=>busy?stop():send()
+$('sample').onclick=()=>{$('mode').selectedIndex=0;const s=seeded()[0];sessions=[s,...sessions.filter(x=>x.name!==s.name)];openChat(s)}
+$('mode').onchange=()=>{
+ const mode=$('mode').selectedIndex
+ if(mode<2){
+  $('drawer').inert=false
+  if(mode===1){sessions=[];openChat(blank());drawer(!narrow.matches&&desktopOpen)}
+  else if(!sessions.length&&!current.draft){sessions=seeded();openChat(blank())}
+  else render()
+ }
+ else{stop();render();drawer(false)}
+}
+function link(el,label,action,k='file',hint=''){
+ const b=btn(el,label,action,'row')
+ b.insertAdjacentHTML('afterbegin',icon(k))
+ if(hint)b.insertAdjacentHTML('beforeend','<small>'+esc(hint)+'</small>')
+ return b
+}
+function sideProjects(){
+ const el=$('projects')
+ el.replaceChildren()
+ for(const p of projects){
+  const line=document.createElement('div')
+  line.className='flex'
+  el.append(line)
+  const b=link(line,p.name,()=>projectPage(p),'folder')
+  if(current.project===p&&!$('page').hidden&&$('page').dataset.title==='项目主页')b.classList.add('activeProject')
+  btn(line,p.open?'⌃':'⌄',()=>{p.open=!p.open;historyList()}).title='切换项目列表'
+  if(p.open){
+   const nest=document.createElement('div')
+   nest.className='nest'
+   el.append(nest)
+   btn(nest,'＋ 项目内新对话',()=>openChat(blank(p)),'row')
+   for(const s of sessions.filter(s=>s.project===p))btn(nest,s.name,()=>openChat(s),'row grow'+(current===s&&$('page').hidden?' chosen':''))
+  }
+ }
+ if(!projects.length)el.innerHTML='<p class="empty">尚未创建项目</p>'
+}
+function page(title,html){
+ dismiss()
+ $('body').hidden=embedded.querySelector('footer').hidden=true
+ $('page').hidden=false
+ $('page').dataset.title=title
+ $('page').innerHTML='<div class="flex"><button id="backChat">← 返回对话</button><span class="grow"></span><span class="eyebrow">'+esc(current.project?.name||'个人空间')+'</span></div>'+html
+ $('backChat').onclick=()=>openChat(current)
+ $('page').scrollTop=0
+ historyList()
+}
+let settingsSection='general',handoff=null
+function renderSettings(section=settingsSection){
+ settingsSection=section
+ for(const b of $('settingsDialog').querySelectorAll('.settingsNav button'))b.classList.toggle('on',b.dataset.settings===section)
+ const main=$('settingsMain')
+ if(handoff){
+  const kind=handoff.kind,opened=handoff.state==='opened',title=kind==='usage'?'正在打开用量页面':'正在打开充值页面'
+  main.innerHTML='<div class="transitionCard" data-handoff-state="'+handoff.state+'"><div class="transitionBadge">'+icon('arrow')+'</div><h3>'+title+'</h3><p class="muted">正在准备安全跳转，请稍候。页面不会在地址栏暴露账户凭据。</p><ol class="transitionSteps"><li>✓ 确认请求</li><li>'+(opened?'✓':'2')+' 建立连接</li><li>'+(opened?'✓':'3')+' 打开服务页</li></ol><div class="transitionBox"><b>platform/account</b> '+(opened?'目标页面已在新标签页中打开。':'目标页面将在新标签页中打开。')+'</div><div class="transitionActions"><button class="line" id="handoffBack">返回设置</button><button class="primary" id="handoffOpen">'+(opened?'重新打开':'打开页面')+'</button></div><p class="muted" style="font-size:12px;margin-top:12px">目标页面关闭后，可从设置继续原来的操作。</p></div>'
+  $('handoffBack').onclick=()=>{handoff=null;renderSettings('account')}
+  $('handoffOpen').onclick=()=>{handoff={kind,state:'opened'};renderSettings('account')}
+  return
+ }
+ if(section==='account'){
+  main.innerHTML='<h3>账户与访问</h3><p class="muted">管理账户信息、用量和登录后的服务页面。</p><div class="settingsCard"><div class="settingsRow"><span><b>本地开发用户</b><small>已连接 · 当前会话安全有效</small></span></div><div class="settingsRow"><span>查看用量与余额<small>在服务页面查看用量明细和剩余额度</small></span><button class="line" id="usageBtn">查看用量 ↗</button></div><div class="settingsRow"><span>充值账户<small>前往安全的账户页面完成充值</small></span><button class="primary" id="topUpBtn">去充值 ↗</button></div></div>'
+  $('usageBtn').onclick=()=>{handoff={kind:'usage',state:'normal'};renderSettings('account')}
+  $('topUpBtn').onclick=()=>{handoff={kind:'top-up',state:'normal'};renderSettings('account')}
+ }else if(section==='models'){
+  main.innerHTML='<h3>模型与能力</h3><p class="muted">模型默认按平台策略选择，无可用模型时显示处理建议。</p><div class="settingsCard"><div class="settingsRow"><span>默认模型<small>跟随平台策略</small></span><span class="muted">自动选择</span></div><div class="settingsRow"><span>会话默认权限<small>新会话的默认权限模式</small></span><span class="muted">工作区内修改</span></div></div>'
+ }else{
+  main.innerHTML='<h3>通用设置</h3><p class="muted">外观、语言与会话偏好保存在当前账户设置。</p><div class="settingsCard"><div class="settingsRow"><span>语言<small>界面显示语言</small></span><span class="muted">中文</span></div><div class="settingsRow"><span>工作步骤展示<small>工具调用细节程度</small></span><span class="muted">详细</span></div></div>'
+ }
+}
+$('openSettings').onclick=()=>{handoff=null;renderSettings('general');$('settingsDialog').showModal()}
+$('closeSettings').onclick=()=>$('settingsDialog').close()
+$('settingsDialog').onclick=e=>{const r=$('settingsDialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('settingsDialog').close()}
+for(const b of $('settingsDialog').querySelectorAll('.settingsNav button'))b.onclick=()=>{handoff=null;renderSettings(b.dataset.settings)}
+
+$('newPersonal').onclick=()=>openChat(blank())
+$('addProject').onclick=()=>popup('新建项目','<p>项目内的对话共用项目资料和指令。</p><input id="projectName" maxlength="40" placeholder="输入项目名称">',[['创建项目',()=>{
+ const name=$('projectName').value.trim()
+ if(!name||projects.some(p=>p.name===name))return notify('请填写未使用的项目名称')
+ const p={name,files:[],instructions:'',open:true}
+ projects.unshift(p)
+ projectPage(p)
+}]])
+function projectPage(p,tab='对话'){
+ if(current.project!==p)openChat(blank(p))
+ p.open=true
+ page('项目主页','<h1>'+esc(p.name)+'</h1><div class="flex" id="projectActions"></div><div class="flex tablist" id="pt"></div><div id="records"></div>')
+ btn($('projectActions'),'＋ 项目内新对话',()=>openChat(blank(p)),'primary')
+ btn($('projectActions'),'项目技能',()=>plaza(),'line')
+ for(const name of ['对话','资料','任务','成果','项目指令'])btn($('pt'),name,()=>projectPage(p,name),name===tab?'chosen':'')
+ const el=$('records')
+ const chats=sessions.filter(s=>s.project===p)
+ if(tab==='对话')for(const s of chats){
+  const row=document.createElement('div')
+  row.className='flex'
+  el.append(row)
+  link(row,s.name,()=>openChat(s),'edit',s.turns.length+' 轮').classList.add('grow')
+  btn(row,'···',()=>popup(s.name,'',[
+   ['重命名',()=>{popup('重命名','<input id="rename" maxlength="60">',[['保存',()=>{s.name=$('rename').value.trim()||s.name;projectPage(p)}]]);$('rename').value=s.name}],
+   ['删除',()=>popup('确认删除对话？','',[['确认删除',()=>{sessions=sessions.filter(x=>x!==s);if(current===s)openChat(blank(p));projectPage(p)}]])]
+  ]))
+ }
+ if(tab==='资料'){
+  btn(el,'＋ 添加资料',()=>{
+   const input=document.createElement('input')
+   input.type='file'
+   input.onchange=()=>{if(input.files.length){p.files.push(input.files[0].name);projectPage(p,tab)}}
+   input.click()
+  },'line')
+  for(const f of p.files)link(el,f,()=>{openChat(current);add(f)},'file','引用到对话')
+  if(!p.files.length)el.insertAdjacentHTML('beforeend','<p>暂无资料。模拟添加仅保存文件名。</p>')
+ }
+ if(tab==='任务')tasks(el,chats)
+ if(tab==='成果')for(const s of chats)for(const t of s.turns){
+  if(t.a===result)link(el,'标定对比.csv',()=>openChat(s),'chart','查看来源及下载')
+  if(t.saved)link(el,'标定复测报告',()=>openChat(s),'file','查看报告')
+ }
+ if(tab==='项目指令'){
+  el.innerHTML='<label>适用于该项目后续对话<textarea rows="6" id="instructions"></textarea></label>'
+  $('instructions').value=p.instructions
+  btn(el,'保存指令',()=>{p.instructions=$('instructions').value;notify('已保存项目指令')},'primary')
+ }
+ if(!el.children.length)el.textContent='暂无'+tab
+}
+function tasks(el,chats){
+ for(const s of chats)for(const t of s.turns){
+  if(t.approval||t.job)link(el,s.name,()=>openChat(s),'pulse',t.approval?'等待确认':t.job.state)
+ }
+}
+$('inbox').onclick=()=>{
+ page('待处理','<h1>待处理与生成记录</h1><div id="queue"></div>')
+ tasks($('queue'),sessions.filter(s=>s.project===current.project))
+ if(!$('queue').children.length)$('queue').textContent='当前空间暂无任务'
+}
+function lookup(filesOnly){
+ page(filesOnly?'资料空间':'搜索','<h1>'+(filesOnly?'资料空间':'搜索工作台')+'</h1><input id="filter" type="search" placeholder="输入关键词"><div id="matches"></div>')
+ function list(){
+  const el=$('matches'),q=$('filter').value.toLowerCase()
+  el.replaceChildren()
+  const match=s=>s.toLowerCase().includes(q)
+  if(!filesOnly)for(const s of sessions)if(match(s.name))link(el,s.name,()=>openChat(s),'edit',s.project?.name||'个人对话')
+  for(const p of projects){
+   if(!filesOnly&&match(p.name))link(el,p.name,()=>projectPage(p),'cube','项目')
+   for(const f of p.files)if(match(f))link(el,f,()=>projectPage(p,'资料'),'file',p.name)
+  }
+  if(!el.children.length)el.textContent='没有匹配内容'
+ }
+ $('filter').oninput=list
+ list()
+ $('filter').focus()
+}
+$('lookup').onclick=()=>lookup(false)
+$('library').onclick=()=>lookup(true)
+const skills=[
+ ['标定结果对比','compare-cis','数据分析','对齐曝光条件，比较噪声和亮度，生成复测建议。','B 组噪声降低 14.3%，建议复测。'],
+ ['Raw 暗场检查','dark-frame','图像处理','核对位深和黑电平，识别暗部异常。','输出异常通道与暗场检查清单。'],
+ ['复测报告整理','test-report','报告','整理实验表格、复测结论及待办事项。','生成含数据来源的复测报告。'],
+ ['算子说明助手','operator-guide','知识检索','查询输入参数、适用范围和注意事项。','黑电平校正的输入格式与操作说明。']
+].map(([name,slug,category,body,example])=>({name,slug,category,body,example,version:1}))
+const drafts=[]
+const inScope=s=>s.project===undefined||s.project===current.project
+function catalog(){return skills.filter(inScope).filter((s,i,all)=>all.findIndex(x=>x.slug===s.slug)===i)}
+function use(skill){
+ openChat(current)
+ current.pin=skill
+ fill('/'+skill.slug+' '+current.draft.replace(/^\/[^ ]+ /,''))
+ notify('已选 '+skill.name+' v'+skill.version+'，确认后发送')
+}
+$('skillPick').onclick=()=>{
+ popup('选择技能','<input id="skillQuery" placeholder="搜索已发布技能"><div id="choices"></div>',[])
+ function choices(){
+  const el=$('choices')
+  el.replaceChildren()
+  for(const s of catalog())if((s.name+s.slug+s.body).toLowerCase().includes($('skillQuery').value.toLowerCase()))link(el,s.name,()=>{$('modal').close();use(s)},'spark','/'+s.slug)
+  btn(el,'前往技能广场',()=>{$('modal').close();plaza()},'row')
+ }
+ $('skillQuery').oninput=choices
+ choices()
+}
+$('market').onclick=()=>plaza()
+function plaza(tab='已发布'){
+ page('技能广场','<h1>技能广场</h1><p class="muted">选择现有技能，或从一条已完成的回复生成自己的技能。</p><input type="search" id="query" placeholder="搜索名称、用途或命令"><div id="categories" class="tablist flex"></div><div id="cards" class="grid"></div>')
+ const all=tab==='草稿箱'?drafts.filter(inScope):catalog()
+ for(const key of ['已发布','数据分析','图像处理','报告','知识检索','我的技能','草稿箱'])btn($('categories'),key,()=>plaza(key),tab===key?'chosen':'')
+ function draw(){
+  const el=$('cards')
+  el.replaceChildren()
+  for(const s of all){
+   if(![s.category,'已发布','草稿箱'].includes(tab))continue
+   if(!(s.name+s.body+s.slug).toLowerCase().includes($('query').value.toLowerCase()))continue
+   const tile=btn(el,'',()=>s.version?detail(s):editSkill(s),'tile')
+   tile.innerHTML='<div class="flow" style="--tint:'+['#edf3ff','#ecf7f3','#fff5e7','#f3efff'][el.children.length%4]+'"><i>'+icon('file')+'</i><em></em><i>'+icon(s.category==='图像处理'?'image':'sliders')+'</i><em></em><i>'+icon('chart')+'</i></div><small>'+s.category+'　·　'+(s.version?'v'+s.version:'草稿')+'</small><h3>'+esc(s.name)+'</h3><p class="muted">'+esc(s.body.slice(0,70))+'</p><small>/'+esc(s.slug)+'</small>'
+  }
+  if(!el.children.length)el.textContent='暂无匹配项。可在已完成的回复下点击「生成 Skill」。'
+ }
+ $('query').oninput=draw
+ draw()
+}
+function detail(s){
+ page('技能详情','<div class="flex" id="versions"></div><h1>'+esc(s.name)+'</h1><p>/'+esc(s.slug)+'　·　'+s.category+'</p><div id="useRow" class="flex"></div><h3>结果示例</h3><div class="preview">'+esc(s.example)+'</div><h3>执行流程</h3><div class="flow" id="steps"></div><p id="stepText"></p><h3>适用场景与技能正文</h3><div class="preview">'+esc(s.body)+'</div>')
+ btn($('versions'),'技能广场',()=>plaza(),'line')
+ for(const v of skills.filter(v=>inScope(v)&&s.slug===v.slug))btn($('versions'),'v'+v.version,()=>detail(v),v===s?'chosen':'')
+ btn($('useRow'),'在对话中使用',()=>use(s),'primary')
+ btn($('useRow'),'编辑新版本',()=>{
+  const d={...s,project:current.project,version:0,category:'我的技能',rev:1}
+  drafts.unshift(d)
+  editSkill(d)
+ },'line')
+ for(const [step,txt] of [['输入','核对用户提供的资料与授权范围。'],['执行',s.body],['输出',s.example]]){
+  if($('steps').children.length)$('steps').insertAdjacentHTML('beforeend','<em></em>')
+  btn($('steps'),step,()=>{$('stepText').textContent=txt;for(const b of $('steps').querySelectorAll('button'))b.classList.toggle('chosen',b.textContent===step)})
+ }
+ $('steps').firstChild.click()
+}
+function editSkill(d){
+ page('技能草稿','<div class="eyebrow">草稿 · '+esc(d.source||d.name)+'</div><h1>编辑技能</h1><label>技能名称<input id="sn"></label><label>调用名<input id="slug"></label><label>技能正文<textarea rows="5" id="sb"></textarea></label><label>结果示例<textarea rows="2" id="se"></textarea></label><div class="flex" id="actions"></div><div id="check" role="status"></div><div id="preview" class="preview" hidden></div>')
+ $('sn').value=d.name
+ $('slug').value=d.slug
+ $('sb').value=d.body
+ $('se').value=d.example
+ function read(){return {name:$('sn').value.trim(),slug:$('slug').value.trim(),body:$('sb').value.trim(),example:$('se').value.trim()}}
+ function save(){
+  const v=read()
+  if(!v.name||!v.body||!v.example||!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v.slug)){
+   $('check').textContent='请填写全部字段。调用名只能使用小写字母、数字和单个连接短横线。'
+   return false
+  }
+  Object.assign(d,v)
+  d.rev++
+  $('check').textContent='已保存修订 '+d.rev
+  return true
+ }
+ btn($('actions'),'保存草稿',save,'line')
+ btn($('actions'),'预览',()=>{const v=read();$('preview').hidden=false;$('preview').textContent=v.name+'　/'+v.slug+'\n\n'+v.body+'\n\n结果示例\n'+v.example},'line')
+ btn($('actions'),'检查并发布',()=>{
+  if(!save())return
+  const version=1+Math.max(0,...skills.filter(s=>inScope(s)&&s.slug===d.slug).map(s=>s.version))
+  popup('确认发布 v'+version+'？','<p>'+esc(d.name)+' 将在当前空间可用。发布后该版本不可修改。</p>',[['确认发布',()=>{
+   d.published={...d,version}
+   skills.unshift(d.published)
+   drafts.splice(drafts.indexOf(d),1)
+   detail(d.published)
+  }]])
+ },'primary')
+}
+function skillAction(div,t,s){
+ const job=t.job
+ if(!job){btn(div,'生成 Skill',()=>generate(t,s),'skillAction').insertAdjacentHTML('afterbegin',icon('spark'));return}
+ const card=document.createElement('div')
+ card.className='job'
+ div.append(card)
+ card.innerHTML='<b>生成 Skill　·　'+job.state+'</b><div class="muted">'+esc(t.q.slice(0,55))+'</div>'
+ if(job.draft){
+  const d=job.draft
+  btn(card,d.published?'查看已发布技能':'打开草稿',()=>d.published?detail(d.published):editSkill(d),'primary')
+ }else if(job.cancelled)btn(card,'重试生成',()=>generate(t,s),'line')
+ else{
+  card.insertAdjacentHTML('beforeend','<progress max="3" value="'+job.n+'"></progress><small>提取步骤 → 编写指令 → 检查草稿　·　'+job.n+' 秒　·　'+job.n*38+' 字</small> ')
+  btn(card,'取消生成',()=>{job.cancelled=true;job.state='已取消';render()})
+ }
+}
+function generate(t,s){
+ const job=t.job={n:0,state:'提取步骤'}
+ function advance(){
+  if(job.cancelled||job!==t.job)return
+  if(job.n===3){
+   const d=job.draft={name:s.name+' · 第 '+(s.turns.indexOf(t)+1)+' 轮',slug:'workflow-'+(skills.length+drafts.length+1),category:'我的技能',project:s.project,rev:1,source:s.name+' · 第 '+(s.turns.indexOf(t)+1)+' 轮',body:'核对用户输入和授权范围。\n根据任务「'+t.q+'」提取关键指标，给出结论和可复核的操作步骤。',example:new DOMParser().parseFromString(t.a,'text/html').body.textContent.slice(0,140)}
+   drafts.unshift(d)
+   job.state='已生成'
+  }else{
+   job.state=['提取步骤','编写指令','检查草稿'][job.n++]
+   setTimeout(advance,1000)
+  }
+  if(current===s&&$('page').hidden){const y=$('feed').scrollTop;render();$('feed').scrollTop=y}
+ }
+ advance()
+}
+drawer(!narrow.matches&&desktopOpen)
+render()
+const decisions=[
+ '全页入口采用专属布局，保留独立 Web 与悬浮助手。首版不做通用主题配置后台。',
+ '桌面常驻可折叠侧栏，窄容器为抽屉。完整保留项目、搜索、资料、待处理、技能广场及从已完成回复生成 Skill。',
+ '模型默认按平台策略选择。没有可用模型时显示处理建议，禁止静默降级。',
+ 'AAE 仅在智能工作台路由移除全局顶栏与常驻授权行，进入 PixLab 棱镜时由宿主将平台侧栏收为 56px 图标栏，允许手动展开。退出时恢复进入前的状态，不改全局偏好。对话区取消标题栏和重复新建按钮，当前会话在侧栏选中，项目范围在输入框标明。',
+ '页面嵌入保留仅设置入口：全页嵌入隐藏品牌与账号身份，但保留仅打开的设置启动器；Settings Shell、账户分区与用量/充值转跳在 iframe 内可用，?settings=<section> 深链在嵌入认证后保留。'
+]
+const phases=[
+ ['让全页嵌入拥有独立布局','services/platform/src/embed/page.ts、services/platform/src/gateway/index.ts、packages/client/ui-layout/src/client/AppFrame.tsx、DocumentTitle.tsx、ui-workspace/src/client/rows/w3/embed-inner.ts',
+ '现有 workspace 认证后跳到 /，assistant 使用带信道的内层页面。为全页提供可回退的专用展示模式，首帧即选择布局。宿主顶栏由 AAE 路由布局控制，iframe 不操作父页面。',
+ ['以 AAE 智能工作台路由中的实际 iframe 为首要验收环境。进入时只收起深蓝色 PixLab 平台导航。桌面端浅色 AI 侧栏保持展开，用户手动折叠后也不随平台导航切换。退出恢复原外栏。展开和折叠宿主导航时保持当前对话、项目与草稿。工作台顶部无面包屑、全局搜索栏或会话栏占位。冷启动、刷新、重连及错误页均无鲸鱼、DSH 标题、版本、重复账号；保留仅设置的入口，打开后提供完整 Settings Shell、账户分区与用量/充值转跳，?settings=<section> 在嵌入认证后保留。','未就绪前不展示用户数据。超时可重试，过期重新认证，切换身份清除上一个用户的视图。','原生 / 和 /embed/assistant 的导航、授权与会话恢复保持原行为。'],
+ '假设使用 /embed/workspace，联调确认实际入口和宿主可改范围。下一步接入会话与草稿。'],
+ ['组织个人对话和项目工作','packages/client/ui-workspace/src/client/rows/w3/{W3Home.tsx,W3Nav.tsx,W3SearchDialog.tsx,store.ts}、packages/client/ui-conversation/src/client/{skeleton/ConversationContent.tsx,input/,draft.ts} 与 ui-model-selection',
+ '复用现有 Session、Workspace 快照和输入接口。新对话居中，首条消息后底部固定输入，消息独立滚动。侧栏及项目主页支持搜索、切换、重命名和删除确认。',
+ ['快捷任务只填草稿。中文输入法确认不误发，Enter 发送，Shift+Enter 换行，空白不可发。','切换再返回保留对应草稿，取消删除不丢记录，流式回答可停止、复制和重试。断线恢复不重复提交。','无历史可发起第一条对话。无模型时禁发并说明原因。窄至 360px、桌面 1280px 无页面横向滚动，键盘可关闭抽屉并恢复焦点。'],
+ '仅展示当前用户可访问的会话与真实模型选项。下一步接入文件、工具和授权。'],
+ ['让任务结果可用、可核验','packages/client/{file-upload,ui-tool,ui-approval,ui-permission-presets,ui-workspace}、services/platform/tests/embed.*、packages/client/ui-workspace/tests/w3-embed-inner.client.spec.ts',
+ '引用项目资料，执行工具时给出简明进度和可展开详情。区分只读分析、下载到本地和写入项目。保留授权对象、实际路径、影响范围与拒绝入口。',
+ ['附件可移除，失败可重试。未授权资料不出现，跨项目切换后不携带旧引用。','仅在真实结果返回后提供下载。拒绝写入不产生文件，授权后只写入确认范围，失败可见，未知结果先核实再重试。','分别回归正常、空、加载、异常、断网、无权限、长对话和大表格，验证普通 Web 与悬浮助手不受影响。'],
+ '演示数据不代表现有工具清单。缺少能力时隐藏对应快捷入口。下一步验证技能生成与复用。'],
+ ['从任一已完成回复提炼技能并复用','packages/client/ui-skill-plaza/src/client/{Actions.tsx,generation-store.ts,PlazaPage.tsx,SkillDetailPage.tsx,WorkflowView.tsx,DraftEditorPage.tsx}、packages/skill/skill-plaza、ui-workspace 的 W3ProjectFiles、W3ProjectTasks 与 W3Activity',
+ '使用现有 skillPlaza Remote、conversation.chat.assistant-actions、conversation.chat.turnTail、conversation.input.left、sidebar.panellist 与 main。保留工作区内技能目录、搜索分类、流程缩略图、结果示例、可交互步骤、正文、草稿箱、预览和版本选择。',
+ ['个人与项目内新建入口分离。项目可创建、展开、检索、配置指令、添加资料、管理会话、查看任务和成果，资料空间与待处理均有入口。','对话中任选一条已完成回复生成 Skill。按会话和收尾消息关联原轮次，同任务不重复启动。显示真实进度、耗时、字数，取消或失败可重试。切换后能恢复，完成不强制跳页。','编辑时保留 revision，冲突保留本地内容。校验失败阻止发布，成功追加不可变版本，草稿不进入已发布列表。沿用真实可见范围和平台审核策略。','详情使用前先绑定所选版本。选择器按名称或用途筛选并插入 /name，保留原输入且不发送。跨工作区清除过期视图、图片和异步结果。'],
+ '外层 AAE 广场的跨平台分发、审核与本地工作区发布分别核实。按现有能力提供入口，禁止将工作区发布视为全平台上架。回归 ui-skill-plaza 及 skill-plaza 测试和宿主联调。']
+]
+for(const name of decisions)$('decisions').insertAdjacentHTML('beforeend','<label><input type="checkbox" checked> '+name+'</label>')
+phases.forEach(([name,paths,goal,tests,next],i)=>{
+ $('phases').insertAdjacentHTML('beforeend','<article><strong>Phase '+(i+1)+'</strong><h2>'+name+'</h2><p>'+goal+'</p><p class="muted">'+paths+'</p>'+tests.map(x=>'<label><input type="checkbox"> '+x+'</label>').join('')+'<p><small>'+next+'</small></p></article>')
+})
+function sync(){
+ $('progress').textContent='验收进度　'+document.querySelectorAll('#phases :checked').length+' / '+document.querySelectorAll('#phases input').length
+ $('prompt').value=[
+ '一、终极目标与视觉基准',
+ '实现 AAE 智能工作台 iframe 专属对话页。以 docs/requirements/active/2026-12-16_[FEAT]_embedded-chat-ui.html 为 UI 布局、交互状态与文案的唯一基准。仅实现助手内容区，排除评审栏、宿主模拟外框、示例数据与评审开关。用真实会话与授权能力替换模拟逻辑。',
+ '二、代码库约束与红线',
+ '先读 AGENTS.md、需求规范、架构、核心与防御指南、客户端规则及 services/platform/EMBED-INTEGRATION.md。核实现有入口和配置。通过 Cordis 插件与现有 React 插槽 conversation.hero.home、conversation.session、conversation.input.dock 组合界面，复用 ui-primitives、CSS Modules、--dsw-alias-label-primary、--dsw-alias-label-secondary、typed locales、W3 store 与现有 composer。保留 /api/embed/v1/status、refs、resolve 的身份与引用校验。展示模式不授予权限。禁止全局 CSS 隐藏、修改 Agent 循环、另建会话库、绕开审批、泄露内部 ID 或将用户数据发送至外部服务。保持原生页面和悬浮助手兼容。',
+ ...decisions.map((x,i)=>($('decisions').querySelectorAll('input')[i].checked?'采用　':'待复核，执行前确认　')+x),
+ $('comment').value,
+ '三、分阶段自主执行协议',
+ '按 Phase 1 → 2 → 3 → 4 执行。每阶段检查下列验收项，运行受影响的聚焦测试和 pnpm run build:check，平台侧在 services/platform 运行 npm test -- embed.shell 及相关测试。每阶段列出改动文件、检查结果和剩余风险。无阻断自动推进，失败先修复，未定义的架构级歧义立即暂停提问。',
+ ...phases.map(([name,paths,goal,tests,next],i)=>['Phase '+(i+1)+'　'+name,goal,paths,...tests,next].join('\n')),
+ '四、最终完成定义',
+ '更新相关 README、类型文档与录制快照，跑相关 lint、快照、构建和宿主端到端验证。无控制台或编译错误，覆盖各异常态与边界。列出人工步骤及预期结果，按进入工作台、新建项目并添加指令、打开项目对话、从指定回复生成技能、取消重试、保存预览、发布、切换版本并在对话中使用、切换项目验证隔离、发问、停止与重试、引用资料、对比数据、下载、拒绝与批准写入、恢复历史、断线重连、切换账号、两个旧入口回归逐项验证。未验证项如实列出。提醒验收通过后更新 req-status 和 req-done-date，移至 docs/requirements/done/YYYY-Q#/ 并运行 python docs/requirements/build_index.py。',
+ $('extra').value?'追加评审意见\n'+$('extra').value:''
+ ].filter(Boolean).join('\n\n')
+}
+$('plan').oninput=$('extra').oninput=sync
+sync()
+async function copyText(text){
+ try{await navigator.clipboard.writeText(text);notify('已复制')}
+ catch(error){popup('请手动复制','<textarea rows="8" id="fallback"></textarea>',[]);$('fallback').value=text;$('fallback').select()}
+}
+$('copy').onclick=()=>copyText($('prompt').value)
+const tabs=[...$('tabs').children]
+tabs.forEach((tab,i)=>tab.onclick=()=>{
+ dismiss()
+ tabs.forEach((x,j)=>{x.classList.toggle('on',i===j);$(['demo','plan','execution'][j]).hidden=i!==j})
+ $('modes').hidden=i!==0
+})
+$('high').onchange=()=>embedded.body.classList.toggle('mark',$('high').checked)
+embedded.querySelectorAll('[data-note]').forEach((el,i)=>{
+ el.dataset.id=i+1
+ el.onpointerenter=()=>{
+  if(!$('high').checked)return
+  const rect=el.getBoundingClientRect()
+  $('tip').textContent=el.dataset.note
+  $('tip').hidden=false
+  $('tip').style.left=Math.max(5,Math.min(rect.left,frame.clientWidth-310))+'px'
+  $('tip').style.top=(rect.bottom+95>frame.clientHeight?rect.top-85:rect.bottom+6)+'px'
+ }
+ el.onpointerleave=()=>$('tip').hidden=true
+})
+</script>
+</body>
+</html>

@@ -240,4 +240,11 @@ describe('SidebarRoot.module.css', () => {
     expect(collapsed?.get('right')).toBe('5px')
     expect(collapsed?.get('top')).toBe('5px')
   })
+
+  it('keeps the settings seat reachable in the embedded workspace iframe', () => {
+    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    expect(withoutComments).not.toMatch(/:global\((?:html\[data-dsh-embed-workspace\]|\[data-embed-workspace\])\)[^{}]*\.settingsArea/)
+    expect(declarations(':global(html[data-dsh-embed-workspace]) .brand')?.get('display')).toBe('none')
+    expect(declarations(':global([data-embed-workspace]) [data-platform-identity-launcher]')?.get('display')).toBe('none')
+  })
 })

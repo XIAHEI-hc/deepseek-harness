@@ -264,6 +264,33 @@
   overflow-y: auto;
 }
 
+.pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pendingIcon {
+  animation: settingsPendingSpin 1s linear infinite;
+}
+
+@keyframes settingsPendingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pendingIcon {
+    animation: none;
+  }
+}
+
 /* Browsers below 768px use the full-viewport panel and horizontal navigation.
    Windows custom captions and macOS native titlebars retain the desktop rail;
    their independent root markers exclude both window-chrome layouts. Linux
@@ -337,6 +364,15 @@
 
   :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .options {
     padding: 0 16px 24px;
+  }
+}
+
+/* Narrow browsers: keep the navigation cells compact enough that the strip
+   scrolls inside itself instead of widening the document at 360px. */
+@media (max-width: 420px) {
+  :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .navCell {
+    min-width: 92px;
+    padding: 0 12px;
   }
 }
 

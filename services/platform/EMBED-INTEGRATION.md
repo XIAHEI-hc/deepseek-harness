@@ -68,8 +68,8 @@ PixLab 是**父页面**（trusted parent），DSH 是**被嵌入的子页面**�
 
 `AUTH_OK` 之后的两种收尾（`page.ts`）：
 
-- **workspace 模式**：120ms 后 `location.replace('/')`，进入 DSH 原生界面，后续请求带 `dsh_embed_session`。
-- **assistant 模式**：在壳内再嵌一个 `/` 的 iframe，并在 URL fragment 中写入只属于这一层同源信道的随机 channel：`/#dsh-embed-inner=<channel>`。内层 DSH 客户端在身份快照与 Workspace/Session 列表就绪后向壳发送 `INNER_READY`；壳随后才转发导航，不再查找或点击任何中文按钮。
+- **workspace 模式**：120ms 后 `location.replace('/' + location.search + '#dsh-embed-workspace')`，进入 DSH 原生界面，后续请求带 `dsh_embed_session`；保留查询参数以便 iframe 内的 `?settings=<section>` 深链在认证后恢复，并用 fragment 标记 iframe 工作台形态。
+- **assistant 模式**：在壳内再嵌一个 `/` 的 iframe，并在 URL fragment 中写入只属于这一层同源信道的随机 channel：`/?<search>#dsh-embed-inner=<channel>`；壳的查询参数同样保留到内层页面。内层 DSH 客户端在身份快照与 Workspace/Session 列表就绪后向壳发送 `INNER_READY`；壳随后才转发导航，不再查找或点击任何中文按钮。
 
 同源内层信道（`dsh.embed.inner`，v1）只接受壳与本页 iframe 之间通过 `event.source`、`event.origin` 与 channel 精确匹配的消息：
 

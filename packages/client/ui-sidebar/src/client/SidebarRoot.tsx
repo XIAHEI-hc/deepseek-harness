@@ -152,6 +152,7 @@ type W3PanelMoreMenuProps = {
   readonly trackEntryClick: InjectFace<SidebarRootInjected>['trackEntryClick']
   readonly renderSlot: SidebarRootComponentProps['renderSlot']
   readonly renderFactorySlot: SidebarRootComponentProps['renderFactorySlot']
+  readonly pendingInMore: boolean
 }
 
 type W3PanelMoreMenuItemProps = {
@@ -181,7 +182,7 @@ function W3PanelMoreMenuItem({ panel, active, onOpen, renderFactorySlot }: W3Pan
 
 /** W3 More launcher: every non-top panel row is rendered directly, while the existing action slot contributes install/create rows. */
 function W3PanelMoreMenu({
-  wide, label, panels, activePanelId, onOpen, onPinnedChange, onDismiss, trackEntryClick, renderSlot, renderFactorySlot,
+  wide, label, panels, activePanelId, onOpen, onPinnedChange, onDismiss, trackEntryClick, renderSlot, renderFactorySlot, pendingInMore,
 }: W3PanelMoreMenuProps) {
   const [open, setOpen] = useState(false)
   const close = useCallback((): void => { setOpen(false) }, [])
@@ -222,6 +223,7 @@ function W3PanelMoreMenu({
         onPinnedChange,
         onDismiss: dismiss,
       })}
+      {pendingInMore ? renderSlot('sidebar.w3.nav.after', { wide }) : null}
     </Menu>
   )
 }
@@ -252,6 +254,7 @@ export function SidebarRoot({
   renderSlot,
   renderFactorySlot,
 }: SidebarRootComponentProps) {
+  const embeddedWorkspace = typeof window !== 'undefined' && window.location.hash === '#dsh-embed-workspace'
   const panels = usePanels(snapshot => snapshot)
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
@@ -501,12 +504,21 @@ export function SidebarRoot({
                   renderFactorySlot={renderFactorySlot}
                 />
               )}
-              {renderSlot('sidebar.w3.nav.after', { wide })}
+              {embeddedWorkspace && (() => {
+                const skillPanel = panels.find(panel => panel.id === 'skill-plaza')
+                if (skillPanel === undefined) return null
+                return <PanelRow key={skillPanel.id} id={skillPanel.id} label={skillPanel.label} wide={wide}
+                  unpinLabel={t('panels.unpin', { name: skillPanel.label })} unpinTooltip={t('panels.unpinTooltip')}
+                  canUnpin={false} setPinned={setPinned} usePanelInfo={usePanelInfo} selectPanel={selectPanel}
+                  trackEntryClick={trackEntryClick} renderFactorySlot={renderFactorySlot} />
+              })()}
+              {!embeddedWorkspace && renderSlot('sidebar.w3.nav.after', { wide })}
               {(panels.length > 0 || hasEntryActions) && (
                 <W3PanelMoreMenu
                   wide={wide}
                   label={t('panels.more')}
-                  panels={panels.filter(panel => panel.id !== W3_TOP_PANEL_ID)}
+                  panels={panels.filter(panel => panel.id !== W3_TOP_PANEL_ID && !(embeddedWorkspace && panel.id === 'skill-plaza'))}
+                  pendingInMore={embeddedWorkspace}
                   activePanelId={activePanelId}
                   onOpen={openPanel}
                   onPinnedChange={setPinned}

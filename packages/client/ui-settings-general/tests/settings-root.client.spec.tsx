@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createSettingsShellStore } from '../src/client/shell-store.ts'
+import type { SettingsShellInitialState } from '../src/client/shell-store.ts'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -32,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/')
   if (scrollIntoViewDescriptor === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   else Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
   vi.useRealTimers()
@@ -65,6 +67,7 @@ function mount({
   desktopUpdate = { failed: false, opening: false },
   onboardingActive = true,
   mainView = true,
+  initialShell,
   rows = [
     { id: 'general', order: 0, label: 'General' },
     { id: 'models', order: 10, label: 'Models' },
@@ -82,6 +85,7 @@ function mount({
   desktopUpdate?: DesktopUpdateView
   onboardingActive?: boolean
   mainView?: boolean
+  initialShell?: SettingsShellInitialState
   rows?: Row[]
   steps?: Step[]
 } = {}) {
@@ -116,7 +120,7 @@ function mount({
     phase: 'ready', projectionsBySession: {},
   }
   const unusedHook = (() => { throw new Error('unused by SettingsRoot') }) as never
-  const shell = createSettingsShellStore().create()
+  const shell = createSettingsShellStore(initialShell).create()
   const props: SettingsRootComponentProps = {
     useStore: bindSnapshotSelector(shell), actions: shell.actions,
     useShortcuts: select => select(shortcuts),
@@ -457,14 +461,19 @@ describe('SettingsPanel navigation', () => {
     expect(inactive).toHaveLength(0)
   })
 
-  it('takes the panel down when an onboarding step appears beneath it', () => {
-    const { setOnboardingActive } = mount({ onboardingActive: false })
+  it('defers automatic onboarding while the panel is open and mounts it after close', () => {
+    const { setOnboardingActive, renderSlot } = mount({ onboardingActive: false })
     openPanel()
     expect(screen.getByRole('dialog')).toBeDefined()
 
-    // The step's overlay marks only #root inert, and the panel is portalled beside it.
+    // The automatic step waits while the user is in Settings instead of tearing the panel down.
     setOnboardingActive(true)
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(renderSlot.mock.calls.some(call => call[0] === 'settings.onboarding')).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)?.[1])
+      .toMatchObject({ stepId: 'welcome' })
   })
 
   it('keeps onboarding active before a main Session is retained', () => {
@@ -495,20 +504,20 @@ describe('SettingsPanel navigation', () => {
     const { bump } = mount({ rows: [general] })
     openPanel()
     expect(screen.getByTestId('section-general')).toBeTruthy()
-    // A sign-in adds the account section in front of the list while the panel is open.
+    // A section registering ahead of General does not change the default page.
     bump([account, general])
     expect(screen.getByRole('button', { name: 'Account' }).getAttribute('aria-current')).toBeNull()
     expect(screen.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('true')
     expect(screen.getByTestId('section-general')).toBeTruthy()
     expect(screen.queryByTestId('section-account')).toBeNull()
-    // The next opening starts from the first row again.
+    // The next opening still starts on the default General section.
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     openPanel()
-    expect(screen.getByTestId('section-account')).toBeTruthy()
-    // The section it opened on leaves: the panel shows the first remaining row.
-    bump([general])
     expect(screen.getByTestId('section-general')).toBeTruthy()
+    // When General itself leaves, the panel falls back to the first remaining row.
+    bump([account])
+    expect(screen.getByTestId('section-account')).toBeTruthy()
   })
 
   it('shows a requested section once it registers', () => {
@@ -516,10 +525,27 @@ describe('SettingsPanel navigation', () => {
     const { bump, renderSlot } = mount({ rows: [general] })
     const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')
     act(() => { (launcher?.[1] as { openSettings: (id: string) => void }).openSettings('account') })
-    // The requested section is not registered yet, so the first row stands in for it.
-    expect(screen.getByTestId('section-general')).toBeTruthy()
+    // A requested section that is not registered yet must not flash General; the panel waits for it.
+    expect(screen.queryByTestId('section-general')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Loading settings…')
+    expect(screen.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByText('Settings Title'))
     bump([{ id: 'account', order: -10, label: 'Account' }, general])
     expect(screen.getByTestId('section-account')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Account' }).getAttribute('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account' }))
+  })
+
+  it('does not steal focus from another control when a requested section registers', () => {
+    const general = { id: 'general', order: 0, label: 'General' }
+    const { bump, renderSlot } = mount({ rows: [general] })
+    const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')
+    act(() => { (launcher?.[1] as { openSettings: (id: string) => void }).openSettings('account') })
+    const close = screen.getByRole('button', { name: 'Close' })
+    close.focus()
+    bump([{ id: 'account', order: 10, label: 'Account' }, general])
+    expect(screen.getByTestId('section-account')).toBeTruthy()
+    expect(document.activeElement).toBe(close)
   })
 
   it('falls back to the first row when the active entry unregisters', () => {
@@ -544,6 +570,91 @@ describe('SettingsPanel navigation', () => {
     expect(listeners.size).toBe(1)
     view.unmount()
     expect(listeners.size).toBe(0)
+  })
+
+  it('restores an open section from the URL, records selections, and clears the URL on close', () => {
+    window.history.replaceState(null, '', '/?keep=1&settings=models#panel')
+    mount({
+      initialShell: { open: true, activeId: 'models' },
+      rows: [{ id: 'general', order: 0, label: 'General' }, { id: 'models', order: 10, label: 'Models' }],
+    })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByTestId('section-models')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Models' }).getAttribute('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Models' }))
+    expect(window.location.search).toBe('?keep=1&settings=models')
+    expect(window.location.hash).toBe('#panel')
+    fireEvent.click(screen.getByRole('button', { name: 'General' }))
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('general')
+    expect(new URLSearchParams(window.location.search).get('keep')).toBe('1')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(new URLSearchParams(window.location.search).has('settings')).toBe(false)
+    expect(new URLSearchParams(window.location.search).get('keep')).toBe('1')
+  })
+
+  it('defaults to General when the panel opens without a requested section', () => {
+    mount({
+      rows: [
+        { id: 'account', order: -10, label: 'Account' },
+        { id: 'general', order: 0, label: 'General' },
+        { id: 'models', order: 10, label: 'Models' },
+      ],
+    })
+    openPanel()
+    expect(screen.getByTestId('section-general')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('true')
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('general')
+  })
+
+  it('follows URL history changes while the panel is open', () => {
+    mount({
+      rows: [{ id: 'general', order: 0, label: 'General' }, { id: 'models', order: 10, label: 'Models' }],
+    })
+    openPanel()
+    window.history.replaceState(null, '', '/?settings=models')
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(screen.getByTestId('section-models')).toBeTruthy()
+    window.history.replaceState(null, '', '/')
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    window.history.replaceState(null, '', '/?settings')
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByTestId('section-general')).toBeTruthy()
+  })
+
+  it('moves keyboard focus through the section navigation with arrow, Home, and End keys', () => {
+    mount({
+      rows: [
+        { id: 'general', order: 0, label: 'General' },
+        { id: 'models', order: 10, label: 'Models' },
+        { id: 'account', order: 20, label: 'Account' },
+      ],
+    })
+    openPanel()
+    const general = screen.getByRole('button', { name: 'General' })
+    const models = screen.getByRole('button', { name: 'Models' })
+    const account = screen.getByRole('button', { name: 'Account' })
+    general.focus()
+    fireEvent.keyDown(general, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(models)
+    fireEvent.keyDown(models, { key: 'End' })
+    expect(document.activeElement).toBe(account)
+    fireEvent.keyDown(account, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(general)
+    fireEvent.keyDown(general, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(account)
+    fireEvent.keyDown(account, { key: 'Home' })
+    expect(document.activeElement).toBe(general)
+    // Modified keys and unsupported keys leave focus alone, and a keydown outside a cell is ignored.
+    fireEvent.keyDown(general, { key: 'ArrowDown', ctrlKey: true })
+    expect(document.activeElement).toBe(general)
+    fireEvent.keyDown(general, { key: 'Enter' })
+    expect(document.activeElement).toBe(general)
+    const close = screen.getByRole('button', { name: 'Close' })
+    close.focus()
+    fireEvent.keyDown(screen.getByRole('navigation').firstElementChild!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(close)
   })
 })
 

@@ -33,7 +33,8 @@ import type {
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { compareGroupOrder } from './group-order.ts'
-import { createSettingsShellStore } from './shell-store.ts'
+import { createSettingsShellStore, type SettingsShellInitialState } from './shell-store.ts'
+import { readSettingsRoute } from './settings-url.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
@@ -255,7 +256,11 @@ export function apply(ctx: ClientContext): void {
   // The settings shell reads this host's configuration, so it follows access to its description.
   ctx.remoteAccess.whenAccess('settings/describe', () =>
     ctx.slots.inject('sidebar.settings', () => {
-      const shellHandle = createSettingsShellStore()
+      const route = readSettingsRoute(globalThis.location)
+      const initialState: SettingsShellInitialState = route.open
+        ? { open: true, activeId: route.sectionId }
+        : {}
+      const shellHandle = createSettingsShellStore(initialState)
       const shellInstance = shellHandle.create()
       const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
       const disposeCommand = ctx.shortcuts.register({

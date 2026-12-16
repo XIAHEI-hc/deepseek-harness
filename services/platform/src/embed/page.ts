@@ -269,7 +269,7 @@ small { color: #748198; font-size: 12px; }
     innerChannel = randomHex(32);
     const frame = document.createElement('iframe');
     frame.title = 'DSH 助手';
-    frame.src = '/#dsh-embed-inner=' + innerChannel;
+    frame.src = '/' + window.location.search + '#dsh-embed-inner=' + innerChannel;
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#f5f7fa;display:none';
     innerFrame = frame;
     document.body.appendChild(frame);
@@ -392,7 +392,10 @@ small { color: #748198; font-size: 12px; }
           queuedAfterAuth.length = 0;
           for (const queuedFrame of queued) handleParentCommand(queuedFrame);
         } else {
-          setTimeout(() => { window.location.replace('/'); }, 120);
+          // Preserve the embed posture and any settings deep link across the
+          // authenticated navigation; the application reads the marker before
+          // its first frame render.
+          setTimeout(() => { window.location.replace('/' + window.location.search + '#dsh-embed-workspace'); }, 120);
         }
       }).catch(() => {
         authState = 'failed';

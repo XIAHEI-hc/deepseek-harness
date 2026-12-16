@@ -276,19 +276,19 @@ it('stays in the import dialog while the account signs in from it', async () => 
     onTestFailed(() => saveFailureShot(page, 'web-e2e-deepseek-chat-import-sign-in'))
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
-    // Signed out, Settings has no Account section, so it opens on General; no section is chosen by hand.
+    // Signed out, the Account section carries the sign-in prompt; Settings opens on General without choosing a section.
     await openSettings(page, 'en')
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByText('Import DeepSeek chats', { exact: true }).waitFor({ timeout: 15_000 })
-    expect(await settings.getByRole('button', { name: 'Account', exact: true }).count()).toBe(0)
+    expect(await settings.getByRole('button', { name: 'Account', exact: true }).getAttribute('aria-current')).toBeNull()
     await settings.getByRole('button', { name: 'Import', exact: true }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Import DeepSeek chats', exact: true })
     await expect.poll(() => dialog.getByRole('tab', { selected: true }).textContent(), { timeout: 15_000 }).toBe('From account')
     expect(await dialog.getByRole('button', { name: 'Import', exact: true }).isDisabled()).toBe(true)
-    // The double approves in the tab the page opens; the Account section then joins Settings ahead of General.
+    // The double approves in the tab the page opens; the Account section updates in place while Settings stays on General.
     await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await settings.getByRole('button', { name: 'Account', exact: true }).waitFor({ timeout: 30_000 })
+    await expect.poll(() => settings.getByRole('button', { name: 'Account', exact: true }).getAttribute('aria-current'), { timeout: 30_000 }).toBeNull()
 
     // Settings stays on General, so the dialog is still open and now names the account it can import.
     await dialog.getByText('Ada', { exact: true }).waitFor({ timeout: 15_000 })

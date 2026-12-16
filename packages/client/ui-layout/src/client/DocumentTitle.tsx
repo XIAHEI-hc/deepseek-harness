@@ -15,6 +15,7 @@ export type DocumentTitleProps = Pick<PropsRuntime<'root'>, 'useSessions' | 'use
  * @returns No rendered content.
  */
 export function DocumentTitle({ useSessions, usePanelInfo, productTitle }: DocumentTitleProps): null {
+  const embeddedWorkspace = typeof window !== 'undefined' && window.location.hash === '#dsh-embed-workspace'
   const showSessionTitle = usePanelInfo(info => info.activePanelId === null)
   const title = useSessions((state) => {
     const current = Object.values(state.byId)
@@ -22,8 +23,12 @@ export function DocumentTitle({ useSessions, usePanelInfo, productTitle }: Docum
     return !showSessionTitle || current === undefined ? undefined : state.byId[current]?.title
   })
   useEffect(() => {
+    if (embeddedWorkspace) {
+      document.title = 'PixLab 棱镜'
+      return () => { document.title = 'PixLab 棱镜' }
+    }
     document.title = title === undefined ? productTitle : `${title} — ${productTitle}`
     return () => { document.title = productTitle }
-  }, [productTitle, title])
+  }, [embeddedWorkspace, productTitle, title])
   return null
 }

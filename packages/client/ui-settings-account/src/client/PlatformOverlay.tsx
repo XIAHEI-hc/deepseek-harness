@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { PlatformPage } from './platform-pages.ts'
+import type { PlatformDestination } from './platform-pages.ts'
+import type { PlatformHandoffPhase } from './platform-handoff.ts'
 import css from './PlatformOverlay.module.css'
 import { acquireOverlayInert } from './overlay-inert.ts'
 
 /** Non-secret commands supplied by the desktop application preload. */
 export interface PlatformBridge {
   /** @param page - supported Platform destination. @param bounds - viewport rectangle. @returns after document load. */
-  open(this: void, page: PlatformPage, bounds: { x: number; y: number; width: number; height: number }): Promise<void>
+  open(this: void, page: PlatformDestination, bounds: { x: number; y: number; width: number; height: number }): Promise<void>
   /** @param bounds - viewport rectangle. @returns after native bounds update. */
   setBounds(this: void, bounds: { x: number; y: number; width: number; height: number }): Promise<void>
   /** @returns after the native document is destroyed. */
@@ -19,7 +20,8 @@ export interface PlatformBridge {
 /** Native commands, localized copy, and return action of the Platform container. */
 interface PlatformLayerProps {
   bridge: PlatformBridge
-  page: PlatformPage
+  page: PlatformDestination
+  title: string
   backLabel: string
   loadingLabel: string
   failureLabel: string
@@ -38,12 +40,12 @@ export function PlatformOverlay({ Portal, ...props }: PlatformLayerProps & {
   return <Portal><PlatformLayer {...props} /></Portal>
 }
 
-function PlatformLayer({ bridge, page, backLabel, loadingLabel, failureLabel, retryLabel, onClose }: PlatformLayerProps) {
+function PlatformLayer({ bridge, page, title, backLabel, loadingLabel, failureLabel, retryLabel, onClose }: PlatformLayerProps) {
   const layer = useRef<HTMLDivElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const [status, setStatus] = useState<Extract<PlatformHandoffPhase, 'loading' | 'opened' | 'failed'>>('loading')
   // Restore inertness and focus in the layout cleanup, so a Modal mounted by the
   // same commit records the restored focus before it takes its own.
   useLayoutEffect(() => {
@@ -69,7 +71,7 @@ function PlatformLayer({ bridge, page, backLabel, loadingLabel, failureLabel, re
     }
     const fail = () => { if (!closed) setStatus('failed') }
     setStatus('loading')
-    void bridge.open(page, bounds()).then(() => { if (!closed) setStatus('loaded') }, fail)
+    void bridge.open(page, bounds()).then(() => { if (!closed) setStatus('opened') }, fail)
     const observer = new ResizeObserver(() => { void bridge.setBounds(bounds()).catch(fail) })
     observer.observe(element)
     return () => {
@@ -81,18 +83,18 @@ function PlatformLayer({ bridge, page, backLabel, loadingLabel, failureLabel, re
     }
   }, [bridge, page, attempt])
   const retry = useCallback((): void => { setAttempt(value => value + 1) }, [])
-  return <div ref={layer} className={css.overlay} role="dialog" aria-modal="true" aria-label={backLabel}
-    data-shortcut-modal="platform">
+  return <div ref={layer} className={css.overlay} role="dialog" aria-modal="true" aria-label={title}
+    data-shortcut-modal="platform" data-platform-destination={page}>
     <header className={css.header} data-window-drag>
       <div className={css.controls}>
         <span className={css.trafficLights} aria-hidden="true" />
-        <button ref={back} className={css.back} onClick={onClose}>
+        <button ref={back} type="button" className={css.back} onClick={onClose}>
           <IconChevronLeftOutlineRegular size={16} />{backLabel}
         </button>
       </div>
     </header>
-    <div ref={viewport} className={css.viewport}>
-      {status !== 'loaded' && <div className={css.status} role="status" aria-label={status === 'loading' ? loadingLabel : undefined}>
+    <div ref={viewport} className={css.viewport} aria-busy={status === 'loading'}>
+      {status !== 'opened' && <div className={css.status} role="status" aria-label={status === 'loading' ? loadingLabel : undefined}>
         {status === 'failed' ? <>
           <span className={css.failure}>{failureLabel}</span>
           <Button variant="outline" className={css.retry} onClick={retry}>{retryLabel}</Button>

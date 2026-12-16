@@ -25,6 +25,16 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
+/* The AAE full-page host supplies its own identity and chrome. The native
+   DSH brand and platform identity stay hidden; the settings seat remains
+   visible so Settings and account-page handoffs work inside the iframe. */
+:global(html[data-dsh-embed-workspace]) .brand,
+:global(html[data-dsh-embed-workspace]) [data-platform-identity-launcher],
+:global([data-embed-workspace]) .brand,
+:global([data-embed-workspace]) [data-platform-identity-launcher] {
+  display: none;
+}
+
 /* macOS desktop: the AppFrame column owns the translucent sidebar tint; an
    opaque fill here would sit on top of it and block the window vibrancy. */
 :global([data-platform='darwin']) .root {

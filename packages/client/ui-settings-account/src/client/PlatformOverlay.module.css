@@ -78,9 +78,12 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
+  padding: 24px;
+  box-sizing: border-box;
 }
 
 .failure {
+  max-width: 360px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 14px;
   line-height: 22px;
@@ -118,3 +121,20 @@
 
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+@media (max-width: 480px) {
+  .header {
+    padding: 6px 12px;
+  }
+
+  .controls {
+    gap: 12px;
+  }
+
+  .back {
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+}

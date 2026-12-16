@@ -222,3 +222,208 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Safe external-page handoff card shown inside the Account settings section. */
+.handoffCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 32px 24px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+  text-align: center;
+}
+
+.handoffLogo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-button-primary-fill);
+  flex: none;
+}
+
+.handoffSpinner {
+  animation: handoffSpin 1s linear infinite;
+}
+
+@keyframes handoffSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handoffSpinner {
+    animation: none;
+  }
+}
+
+.handoffTitle {
+  margin: 0 0 10px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.handoffTitle:focus {
+  outline: none;
+}
+
+.handoffBody {
+  max-width: 450px;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.handoffSteps {
+  display: flex;
+  width: 100%;
+  margin: 26px 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.handoffStep {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.stepConnector {
+  position: absolute;
+  top: 11px;
+  left: 60%;
+  width: 80%;
+  height: 0.5px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.handoffStep.done {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.handoffStep.current {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.handoffStepMark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-skeleton);
+  color: var(--dsw-alias-label-secondary);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.handoffStep.done .handoffStepMark {
+  background: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.handoffStep.current .handoffStepMark {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+}
+
+.handoffStepLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.handoffState {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  margin-bottom: 20px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.handoffStateWarn {
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.handoffStateError {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.routePill {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.handoffStateText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.handoffActions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.handoffAction {
+  min-width: 104px;
+}
+
+.handoffTiny {
+  margin: 22px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@media (max-width: 420px) {
+  .handoffCard {
+    padding: 24px 16px;
+  }
+
+  .handoffStepLabel {
+    font-size: 11px;
+  }
+}

@@ -155,6 +155,12 @@ export function AppFrame({
   renderSlot,
   t,
 }: AppFrameProps) {
+  const embedWorkspace = typeof window !== 'undefined' && window.location.hash === '#dsh-embed-workspace'
+  useEffect(() => {
+    if (!embedWorkspace) return
+    document.documentElement.dataset.dshEmbedWorkspace = 'true'
+    return () => { delete document.documentElement.dataset.dshEmbedWorkspace }
+  }, [embedWorkspace])
   const layoutInfo = useStore(state => state.layoutInfo)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
@@ -326,6 +332,7 @@ export function AppFrame({
       data-rightbar-instant={layoutInfo.rightbarInstant || undefined}
       data-dragging={dragging || undefined}
       data-animating={animateTracks || undefined}
+      data-embed-workspace={embedWorkspace || undefined}
     >
       <DocumentTitle
         productTitle={productTitle}

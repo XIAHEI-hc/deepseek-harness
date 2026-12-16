@@ -123,7 +123,7 @@ it('withdraws every account surface and the account stream on revocation, and re
   }
 })
 
-it('drops reads a revoked grant started, and the next grant shows no account section before its first frame', async () => {
+it('drops reads a revoked grant started, and the next grant restores the account section before its first frame', async () => {
   vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test')
   const links = { usageUrl: 'https://example.test/usage', topUpUrl: 'https://example.test/top_up' }
   const signedIn: AccountView = { status: 'credential-stored', links, attempt: null }
@@ -203,7 +203,7 @@ it('drops reads a revoked grant started, and the next grant shows no account sec
     expect(operations!.hooks.account.getSnapshot().details).toBeUndefined()
 
     grant(guards)
-    expect(registered.get('settings.section')).toBe(0)
+    expect(registered.get('settings.section')).toBe(1)
     firstFrames[1]!.release()
     await firstFrames[1]!.accepted
     expect(registered.get('settings.section')).toBe(1)

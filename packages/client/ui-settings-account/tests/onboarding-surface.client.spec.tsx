@@ -88,7 +88,7 @@ it('restores interaction when onboarding and its recharge overlay unmount togeth
   try {
     const bridge = { open: async () => {}, close: async () => {}, setBounds: async () => {} }
     const view = render(<><OnboardingSurface>onboarding</OnboardingSurface>
-      <PlatformOverlay Portal={Portal} bridge={bridge} page="top-up" backLabel="Back" loadingLabel="Loading" failureLabel="Failed" retryLabel="Retry" onClose={() => {}} /></>)
+      <PlatformOverlay Portal={Portal} bridge={bridge} page="top-up" title="Opening top-up page" backLabel="Back" loadingLabel="Loading" failureLabel="Failed" retryLabel="Retry" onClose={() => {}} /></>)
     expect(appRoot.inert).toBe(true)
     view.unmount()
     expect(appRoot.inert).toBe(false)

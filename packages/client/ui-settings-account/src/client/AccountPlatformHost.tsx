@@ -28,7 +28,8 @@ export function AccountPlatformHost({ platform, usePage, closePage, t, useDocume
   const Portal = useDocumentPortal()
   const claim = usePage(current => current)
   if (claim === null) return null
-  return <PlatformOverlay Portal={Portal} bridge={platform} page={claim.page} backLabel={t('backToHarness')}
+  return <PlatformOverlay Portal={Portal} bridge={platform} page={claim.page}
+    title={t(claim.page === 'usage' ? 'handoffUsageTitle' : 'handoffTopUpTitle')} backLabel={t('backToHarness')}
     loadingLabel={t('loading')} failureLabel={t('platformFailed')} retryLabel={t('platformRetry')}
     onClose={closePage} />
 }

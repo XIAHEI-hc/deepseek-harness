@@ -127,3 +127,7 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 ## Vendoring policy
 
 `vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `pnpm run test && pnpm run build`.
+
+## 需求管理与可视化评审
+
+凡是新建需求、需求拆解、可视化评审或归档需求任务，必须先读取并严格遵守 [docs/requirements/README.md](docs/requirements/README.md)，严禁在需求评审阶段改动业务代码。

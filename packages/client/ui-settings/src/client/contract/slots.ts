@@ -74,6 +74,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * position), `label` (registrant-localized display text, usually a thunk
      * that each projection re-reads on locale change). An entry renders
      * wherever a caller renders `settings.section.view` with its id.
+     * The Settings shell records the selected id in the `settings` URL query
+     * parameter, restores it on refresh, and focuses the matching navigation
+     * entry; General is the default when present.
      * General Settings hosts the `settings.general.group` list; each group
      * owns its content and any child preference slots.
      */

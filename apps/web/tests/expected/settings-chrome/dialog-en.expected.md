@@ -3,6 +3,7 @@
   - navigation:
     - button "General"
     - button "Models"
+    - button "Account"
     - button "Agent presets"
     - button "Remote connection"
   - button "Open configuration file"

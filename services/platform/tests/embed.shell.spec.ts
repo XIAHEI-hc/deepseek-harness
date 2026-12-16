@@ -95,7 +95,7 @@ function harness(mode: EmbedShellMode = 'assistant') {
 
   const fakeWindow = {
     parent,
-    location: { origin: ORIGIN, hash: '', replace: vi.fn() },
+    location: { origin: ORIGIN, hash: '', search: '', replace: vi.fn() },
     addEventListener(type: string, listener: (event: unknown) => void) {
       if (type === 'message') windowListeners.add(listener)
     },
@@ -232,13 +232,27 @@ function harness(mode: EmbedShellMode = 'assistant') {
     return requests.filter(request => request.url === url).length
   }
   return {
-    elements, main, parent, created, requests, windowListeners, timers,
+    elements, main, parent, created, requests, windowListeners, timers, window: fakeWindow,
     frame, fromParent, deliver, parentFrames, lastFrame, frameById, channelOf, innerMessage, runTimers, handshake,
     requestCount, nextSeq: () => ++requestSeq,
   }
 }
 
 describe('embed assistant shell', () => {
+  it('preserves query parameters across the workspace auth redirect and inner iframe', async () => {
+    const workspace = harness('workspace')
+    workspace.window.location.search = '?settings=account&keep=1'
+    await workspace.handshake()
+    workspace.runTimers()
+    await settle()
+    expect(workspace.window.location.replace).toHaveBeenCalledWith('/?settings=account&keep=1#dsh-embed-workspace')
+
+    const assistant = harness('assistant')
+    assistant.window.location.search = '?settings=account'
+    const { innerFrame } = await assistant.handshake()
+    expect(innerFrame?.src).toContain('?settings=account#dsh-embed-inner=')
+  })
+
   it('accepts the host ACK and sequence, opens one default personal chat with no button matching', async () => {
     const h = harness()
     const { innerFrame, channel } = await h.handshake()

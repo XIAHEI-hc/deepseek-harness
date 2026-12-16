@@ -10,6 +10,9 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 /** Platform destinations the shared native host can show. */
 export type PlatformPage = 'usage' | 'top-up'
 
+/** Platform destinations shared by the Web transition page and the Desktop overlay. */
+export type PlatformDestination = PlatformPage
+
 /** The live request the shared host renders. */
 export interface PlatformPageClaim {
   /** Requested destination. */
