@@ -12,6 +12,7 @@ services/platform/
   src/identity/         # W3/Mock 身份核心：用户、Session、OAuth state、CSRF、SQLite 迁移、/auth/* 与 /internal/*
   src/runtime/          # Runtime Manager + Supervisor：注册表、状态机、幂等 ensure、进程/容器后端、空间目录、空闲回收
   src/gateway/          # 公网网关：Session 校验、Ed25519 v2 断言、HTTP/SSE/WS 代理、登录页、/api/runtime/*
+  src/embed/            # iframe 嵌入：dsh.embed 协议、空壳、父侧 Host、一次性码/embed session 与私有控制口（父系统接入规范见 EMBED-PARENT-GUIDE.md）
   src/integration/      # 可选系统融合：配置/预检、只读 Adapter、快照、工作区、分析 Job、/api/integration/*
   src/app.ts            # 组合 identity + runtime + integration + gateway（lead 维护）
   src/main.ts           # 进程入口（lead 维护）

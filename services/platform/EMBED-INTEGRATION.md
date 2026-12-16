@@ -3,6 +3,8 @@
 > 协议：`dsh.embed` 2.0 ｜ 部署形态：两套独立 Compose（`pixlab` + `dsh-platform`）｜
 > 本文所有命令、默认值、退出码均在本机实机核对过，第 9 节是本次实测记录。
 >
+> **父系统（PixLab / AAE 或任何宿主）必须实现的 iframe 接入协议、消息格式、接口契约与验收清单，见 [`EMBED-PARENT-GUIDE.md`](EMBED-PARENT-GUIDE.md)。**
+>
 > 相关代码位置（各自仓库）：
 >
 > - DSH：`services/platform/src/embed/`（config / protocol / host / page / control / runtime / isolation）、`src/gateway/index.ts`、`src/app.ts`
